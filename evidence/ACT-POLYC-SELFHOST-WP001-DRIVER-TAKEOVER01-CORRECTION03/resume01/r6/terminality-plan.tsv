@@ -1,0 +1,13 @@
+STEP	REQUIREMENT	STATE	BLOCKING_FACT
+CLOSE_COMMIT	create a Factory-v2 CLOSE for this ACT id	UNREACHABLE	range FIRST must carry ACT-Phase=RED; measured FIRST is 81a8f90f with ACT-Phase=IMPL
+FINAL_HEAD	derive after CLOSE	NOT_PRODUCIBLE	no CLOSE exists
+FINAL_TREE	derive after CLOSE	NOT_PRODUCIBLE	no CLOSE exists
+FINAL_RANGE_STATUS	run factory-v2-range-check on CLOSE	NOT_RUN	no CLOSE exists; isolated probe of a hypothetical CLOSE returns STATUS=FAIL
+ACT_PHASE_SEQUENCE	RED..CLOSE contiguous	INVALID	sequence observed as IMPL,EVIDENCE (no RED)
+TERMINAL_CLOSE_COUNT	exactly 1	0	no CLOSE exists and none can be created legally
+TERMINAL_VERDICT	from CLOSE trailer	ABSENT	no CLOSE exists
+WORKTREE_STATUS	clean b132ac9308128fd17727adb7bc2b251ab980d2d0	PASS	git status --porcelain empty after the halt record
+POST_CLOSE_COMMIT_COUNT	0	NOT_APPLICABLE	no CLOSE exists
+EXTERNAL_RECEIPT	required by AC34	NOT_PRODUCED	no CLOSE exists; an external receipt cannot be claimed before it exists
+POST_CLOSE_COMMIT_RULE	no further commit may carry this ACT id	NOT_BINDING	no CLOSE exists
+CORRECT_RECOVERY_PATH	open ACT-<id>-CORRECTION04 with its own RED..CLOSE range	RECOMMENDED	requires operator authorization; not self-authorized here

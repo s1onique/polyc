@@ -1,0 +1,27 @@
+GROUP	OBLIGATION	FINAL_STATE	EVIDENCE_OR_REASON
+R0	entry identity, preserved chain, append-only ancestry, patch hygiene	COMPLETE	resume01/r0/entry-identity.tsv, preserved-history.tsv
+R0	legal continuation path	DISTINCT_ACT_AUTHORIZATION_REQUIRED	resume01/r0/lifecycle-reconciliation.tsv (validator + isolated CLOSE probe)
+R0	original M01-M16 and AC01-AC35 rosters with provenance	COMPLETE	resume01/r0/original-mutations.tsv, original-acceptance-criteria.tsv, original-contract-provenance.tsv, contract-recovery.sha256
+R1	fresh baseline of G0/G1/oracle/controls	BLOCKED	halted at R0 per authorization section 4 R0.3
+R1	residual executable RED witnesses	BLOCKED	halted at R0
+R2	W1 ParseInt addition-boundary repair	BLOCKED	defect source-confirmed at HEAD, unqualified, unrepaird
+R2	W2 observation presence and capacity	BLOCKED	halted at R0
+R2	W3 filesystem observation integrity	BLOCKED	halted at R0
+R2	W4 archive equivalence sensitivity	BLOCKED	halted at R0
+R2	W5 symbol definition vs occurrence	BLOCKED	halted at R0
+R2	W6 remaining table grammar	BLOCKED	halted at R0
+R3	W8 canonical executing caller	BLOCKED	halted at R0
+R4	M01-M16 mutation execution (0 of 16 executed)	BLOCKED	halted at R0
+R5	production differential, negative controls, parser/lexer/driver conservation, gates, AC/RC adjudication	BLOCKED	halted at R0; AC01..AC35 all undischarged
+R6	legal CLOSE and external terminality receipt	UNREACHABLE	resume01/r6/terminality-plan.tsv
+AC01..AC35	TOTAL	0 PASS	none claimed; no AC may be discharged from prose or file existence
+RC01,RC02,RC04,RC05	continuation criteria measured	PASS by observation	see r0 artifacts
+RC03	legal continuation path established	FAIL	resume01/r0/lifecycle-reconciliation.tsv
+RC06..RC20	continuation criteria	NOT_RUN	no implementation or qualification was performed
+PRODUCTION_DELTA	src/, src/holyc-lib/, tools/bootstrap/, scripts/quality/, tools/quality/, tests/, Makefile	0	git diff --name-only 6719adb2..b132ac93 over those paths is empty
+EVIDENCE_CONSERVATION	c0..c3 and historical artifacts	PASS	frozen-path-manifest.tsv; targeted delta 0
+GATE_FAST	fast gate	PASS	ran standalone and during commit b132ac93
+GATE_PUSH	push gate	NOT_RUN	not required for a NO_PUSH halt record, still owed
+PUSH_PERFORMED	NO	-	no push attempted
+ACT_VERDICT	NONE	this commit carries no ACT-Verdict trailer; the ACT is legally unclosed
+ACT_DISPOSITION	HALT_LIFECYCLE_UNRESOLVED / DISTINCT_ACT_AUTHORIZATION_REQUIRED	operator authorization required for a distinct successor ACT
