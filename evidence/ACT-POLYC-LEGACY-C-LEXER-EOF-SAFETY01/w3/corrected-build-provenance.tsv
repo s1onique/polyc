@@ -1,0 +1,11 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+CORRECTED_SRC_LEXER_C_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c
+INSTRUMENTED_OBJECT_REBUILD	cc -std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc -c -o build/eof-sanitize/CMakeFiles/hcc.dir/lexer.c.o src/lexer.c	actual invocation
+CORRECTED_RED01_SUBJECT_SHA256	3b922ae050fb5e1976189a919a8a2668af3ed35802d9c0b6c6642f5b3f61433d	shasum -a 256 build/eof-asan/eof-push-asan
+CORRECTED_ROSTER_SUBJECT_SHA256	1149a351bfb9af5aa046de3a7ff82b9e5f46660e8bb8fc7d93eef2f4dedbd329	shasum -a 256 build/eof-asan/eof-safety-asan
+ENTRY_RED01_SUBJECT_SHA256	15d59a1ec7a882ee4dbdd55997e85d46699c26aa21ecbf72068139f5e9afad05	shasum -a 256 (the entry subject that produced the ASAN diagnostic)
+ENTRY_ROSTER_SUBJECT_SHA256	b26ee487b6da53629e9c612831d2f7a6043f7a6db122efa1f3162d2ee0364ae3	shasum -a 256
+SUBJECT_DISCRIMINATION	YES -- the entry and corrected subjects are separately built and separately digested, both linking the REAL production src/lexer.c with the sanitizer enabled; they differ ONLY in the lexer translation unit	measured digests
+SANITIZER_CONFIGURATION_IDENTICAL	YES -- both subjects use -fsanitize=address,undefined -fno-omit-frame-pointer -O0 -g and the same object set and the same link line	actual invocations
+SOURCE_BOUND_TO_PRODUCTION	YES -- both subjects link src/lexer.c itself; neither copies or shadows lexNextChar	nm and the ASAN stack trace
+PRODUCTION_DEFAULTS_UNCHANGED	YES -- the ordinary production build directory and the root ./hcc artifact were not reconfigured, relinked or modified by the correction	git status and measured digests

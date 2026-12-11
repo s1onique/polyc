@@ -1,0 +1,18 @@
+PROPERTY	VALUE	MEASUREMENT_SOURCE
+PRODUCTION_FILES_CHANGED	1 (src/lexer.c)	git diff --stat src/lexer.c
+PRODUCTION_FUNCTIONS_CHANGED	2 (lexNextChar; lexAtInputEnd added as a directly necessary helper in the same file)	git diff src/lexer.c
+DIRECTLY_NECESSARY_HELPERS_CHANGED	1 (lexAtInputEnd -- new static helper; it is the smallest directly necessary supporting logic for the input-boundary invariant, and it is called ONLY from lexNextChar)	git diff src/lexer.c
+LINES_ADDED	49	git diff --numstat src/lexer.c
+LINES_REMOVED	3	git diff --numstat src/lexer.c
+PUBLIC_API_DELTA	0	no exported symbol changed; lexAtInputEnd is static; src/lexer.h is byte-identical (SHA-256 6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9)
+ABI_DELTA	0	no struct layout changed; src/lexer.h unchanged; no exported function signature changed
+TOKEN_REPRESENTATION_DELTA	0	the token kinds, the Lexeme fields and the token stream are unchanged; the roster's LAST_TYPE/LAST_LEN observations are identical before and after
+DRIVER_SELECTOR_DELTA	0	no selector define changed; no #ifdef added, removed or altered
+INPUT_OWNERSHIP_DELTA	0	the correction only READS l->cur_file->src->len; it does not take, copy, re-allocate or free any buffer, and it does not change the lifetime or the owner of the source buffer
+UNAUTHORIZED_UNRELATED_CHANGE	0	git diff --name-only shows src/lexer.c as the only modified path; the diff contains two hunks, both in the lexNextChar region
+HUNK_1_CLASSIFICATION	DIRECT_EOF_SAFETY_CORRECTION -- adds the static helper lexAtInputEnd, which reports whether the cursor has reached the logical end of the CURRENT input using the length the caller already supplied (l->cur_file->src->len)
+HUNK_2_CLASSIFICATION	DIRECTLY_NECESSARY_SUPPORT -- bounds the two reads in lexNextChar by that helper and stops the file-pop branch from advancing the cursor when the popped file is already at its logical end
+UNAUTHORIZED_UNRELATED_CHANGE_COUNT	0	measured
+ENTRY_SRC_LEXER_C_SHA256	4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213	the entry source
+CORRECTED_SRC_LEXER_C_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	the corrected source
+SRC_LEXER_H_SHA256_UNCHANGED	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 src/lexer.h

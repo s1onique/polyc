@@ -617,11 +617,52 @@ void lexemePrint(Lexeme *le) {
     }
 }
 
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 -- the EOF boundary.
+ *
+ * The logical end of the current input.
+ *
+ * The legacy C lexer detects EOF by reading ONE byte at the cursor and
+ * asking whether it is NUL. That is only correct when the input
+ * HAPPENS to carry a NUL sentinel at its logical end. `lexPushString`
+ * does not promise one: it takes a caller buffer and a length
+ * verbatim, and the REPL and the LSP routes both use it. On such an
+ * input the byte read is one past the valid input-storage extent, and
+ * the cursor is then advanced past the logical end as well, so the
+ * overread repeats and is not bounded by the input.
+ *
+ * The logical end is ALREADY known: `l->cur_file->src->len` is the
+ * length the caller passed, maintained by `lexPushFile` and by
+ * `lexPushString`. This helper reports whether the cursor has reached
+ * that end, so the read below is bounded by the input the caller
+ * actually supplied. No new caller obligation is created, and the
+ * buffer's ownership and lifetime are unchanged.
+ *
+ * The sentinel contract is preserved: a NUL byte inside the input is
+ * still logical EOF, exactly as before. This only adds the case where
+ * the input ends without one.
+ */
+static int lexAtInputEnd(Lexer *l) {
+    if (!l->ptr || !l->cur_file || !l->cur_file->src) {
+        /* No file context: the incumbent behaviour applies unchanged. */
+        return 0;
+    }
+    char *base = l->cur_file->src->data;
+    if (!base) {
+        return 0;
+    }
+    s64 len = (s64)l->cur_file->src->len;
+    if (len < 0) {
+        len = 0;
+    }
+    return (s64)(l->ptr - base) >= len;
+}
+
 static char lexNextChar(Lexer *l) {
     l->start = l->ptr;
     LexFile *lex_file;
     char ch = '\0';
-    if (l->ptr) {
+    if (l->ptr && !lexAtInputEnd(l)) {
         ch = *l->ptr;
     }
     if (ch == '\0') {
@@ -633,10 +674,15 @@ static char lexNextChar(Lexer *l) {
         l->ptr = lex_file->ptr;
         l->lineno = lex_file->lineno;
         l->line_start_ptr = lex_file->line_start_ptr;
-        ch = *l->ptr;
+        ch = '\0';
+        if (l->ptr && !lexAtInputEnd(l)) {
+            ch = *l->ptr;
+        }
         l->cur_ch = ch;
         l->start = l->ptr;
-        l->ptr++;
+        if (ch != '\0') {
+            l->ptr++;
+        }
         return ch;
     } else {
         l->cur_ch = ch;
