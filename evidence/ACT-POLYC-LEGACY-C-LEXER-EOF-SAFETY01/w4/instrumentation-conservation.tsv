@@ -1,0 +1,8 @@
+PROPERTY	VALUE	MEASUREMENT
+SANITIZER_INSTRUMENTATION_PRESERVED_IN_THE_CORRECTED_SUBJECT	YES -- the corrected subject links libclang_rt.asan_osx_dynamic.dylib and its lexer translation unit carries 746 ASAN symbols	otool -L + nm
+NO_INSTRUMENTATION_WAS_DISABLED_FOR_THE_AFFECTED_FUNCTION	YES -- lexNextChar is instrumented in BOTH the entry and the corrected objects; the correction did not add any pragma, attribute or conditional to exclude it	nm on both objects
+NO_SANITIZER_DIAGNOSTIC_WAS_SUPPRESSED	YES -- no ASAN_OPTIONS suppression of the specific check was used (detect_leaks=0 disables LEAK detection only, which is unrelated to the heap-buffer-overflow finding), and no suppression pragma was added to the source	actual invocation + git diff src/lexer.c
+NO_EXPECTATION_WAS_WEAKENED	YES -- the frozen witness source and the frozen expectations are byte-identical to the RED commit's version; FROZEN_WITNESS_DELTA=0	git diff between the RED commit and the corrected tree over tools/quality/legacy-c-lexer-eof-safety.c
+SANITIZER_CONFIGURATION_UNCHANGED	YES -- the entry and the corrected subjects use the same flags (-fsanitize=address,undefined -fno-omit-frame-pointer -O0 -g), the same object set and the same link line; only the lexer translation unit differs	actual invocations
+ORDINARY_SUBJECT_HAS_NO_SANITIZER	YES -- the ordinary production subject was built with -O2 and NO sanitizer flag and links only libSystem	otool -L
+INSTRUMENTATION_CONSERVATION	PASS

@@ -1,0 +1,6 @@
+RERUN_ID	COMMAND	WITNESS	PROCESS_EXIT	DIAGNOSTIC	OBSERVATION	VERDICT
+RERUN01	ASAN_OPTIONS=detect_leaks=0 ./build/eof-asan/eof-push-asan	RED01 (unchanged frozen witness)	0	NONE	PUSHSTRING len=6 (no NUL sentinel); TOK type=768 len=3; TOK type=768 len=1; TOK type=809 len=1; END rc=0	PASS -- the result remains reproducible
+RERUN02	ASAN_OPTIONS=detect_leaks=0 ./build/eof-asan/eof-safety-asan	EOF01..EOF08 (unchanged frozen roster)	0	NONE	EOF_SAFETY_FAILURES=0; STATUS=PASS; every case RESULT=PASS with the expected token count, lineno and cursor	PASS -- the result remains reproducible
+SUBJECT_IDENTITY_OF_THE_RERUN	build/eof-asan/eof-push-asan SHA-256 3b922ae050fb5e1976189a919a8a2668af3ed35802d9c0b6c6642f5b3f61433d; build/eof-asan/eof-safety-asan SHA-256 1149a351bfb9af5aa046de3a7ff82b9e5f46660e8bb8fc7d93eef2f4dedbd329	shasum -a 256 -- the SAME subjects as the first corrected execution, so the rerun re-executes the qualified subject rather than a different one
+RERUN_IS_INDEPENDENT_OF_THE_FIRST_EXECUTION	YES -- the rerun was a fresh process invocation of the same committed-source-derived subjects after the first execution had completed; the outcome was identical
+CORRECTED_RERUN	PASS

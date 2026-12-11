@@ -1,0 +1,11 @@
+RESIDUE	DESCRIPTION	FINAL_DISPOSITION	EVIDENCE
+R01	directory-shaped FileRead observation hang	PRESERVED; OUTSIDE SCOPE	not touched by this ACT
+R02	existing Python files and execution edges	PRESERVED; EXISTING VIOLATION	the repository-wide checker still reports STATUS=FAIL with POLYC_TOOLS_TRACKED_PYTHON=12, identical to the W0 baseline
+R03	unlanded F-POLYC-TOOLS checker	PRESERVED; OUTSIDE SCOPE	the checker is not wired into gate-fast and was not wired by this ACT
+R04	legacy C lexer EOF overread	REPAIRED AND INDEPENDENTLY QUALIFIED	see w4/ and the RED01 discrimination; the frozen witnesses and the sanitizer qualification all pass
+R05	remaining D01-D10 compiler findings	PRESERVED, EXCEPT the specifically repaired R04	finding	no other finding was repaired or altered
+R06	predecessor Factory rule-6 violation	PRESERVED; PREDECESSOR FACTORY RANGE STILL FAIL	the actual validator was re-run: STATUS=FAIL, REASON names commit 09009b921b8bdbd5afbe5894fb4cf8c9cf571501, exit 1
+R07	ignored experimental artifacts	PRESERVED; NO UNRELATED CLEANUP	no .gitignore change and no cleanup
+CANONICAL_CALLER_SIGNAL_TERMINATION_UNQUALIFIED	source-review finding on the canonical caller's signal handling	REGISTERED; UNQUALIFIED; AUTHORIZED_REPAIR=NO	STATUS=SOURCE_REVIEW_FINDING_NOT_EXECUTABLY_REPRODUCED; the cold-build evidence records OWNED_LOCK_RELEASED=YES on normal completion only, and does NOT claim signal safety
+NEW_FINDING_LEXER_BLOCK_COMMENT_SCANNER	one-past-NUL read at src/lexer.c:815 in the block-comment scanner	REGISTERED; UNQUALIFIED; OUTSIDE SCOPE	see w4/additional-findings.tsv
+NEW_FINDING_LEXER_OTHER_DIRECT_PTR_READS	the lexer's other direct *l->ptr reads outside the corrected helper	REGISTERED; UNQUALIFIED; OUTSIDE SCOPE	the correction REDUCES rather than increases their exposure

@@ -10093,3 +10093,47 @@ Handoff:
 `docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04.md`.
 
 `docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02.md`.
+
+## ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01
+
+The `LEGACY_C_LEXER_EOF_OVERREAD` defect that the WP-001 qualification
+recorded and explicitly excluded is now REPAIRED and independently
+qualified.
+
+`lexNextChar` decided EOF by reading one byte at the cursor and asking
+whether it was NUL. It had no access to the logical input length, so EOF
+detection rested on an incidental property of the input -- that a NUL byte
+happened to sit at the logical end. `lexReadfile` allocates `len+1` and
+writes that NUL, so the file route happens to satisfy the property, but
+`lexPushString` promises no sentinel and the REPL and the LSP both use
+that route. On such an input the read was one byte past the valid
+input-storage extent.
+
+The correction adds a directly necessary helper, `lexAtInputEnd`, which
+compares the cursor against the length the caller already supplies
+(`LexFile->src->len`), and guards both reads in `lexNextChar` with it.
+The sentinel contract is preserved exactly: a NUL byte inside the input is
+still logical EOF. The only new case is an input that ends WITHOUT a
+sentinel, which previously read out of bounds. The production delta is
+confined to `src/lexer.c`; `src/lexer.h` is byte-identical.
+
+The RED was reproduced against the REAL production `lexPushString` route
+under AddressSanitizer (a one-byte `heap-buffer-overflow` in
+`lexNextChar`, one byte past the 6-byte logical end), and the unchanged
+frozen witness now exits 0 with no diagnostic. The frozen EOF roster,
+the 30/30 WP-001 production matrix, the 16/16 negative controls, the 157
+mandatory direct lexer differential cases, the parser conservation
+contract, the E08-E11 driver causal witnesses, the canonical fast and push
+gates and the 11/11 append-only suite all pass against the corrected
+subject.
+
+The predecessor `ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04`
+is NOT laundered: its engineering verdict is PASS and accepted, while its
+Factory range still reports FAIL under rule 6 at commit
+`09009b921b8bdbd5afbe5894fb4cf8c9cf571501`. That residue R06 is preserved
+and disclosed. No CORRECTION05 was created.
+
+Evidence:
+`evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01.md`.

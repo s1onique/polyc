@@ -1,0 +1,14 @@
+METRIC	VALUE	OBSERVATION
+COMMAND	make -j4 wp001-takeover-execute	cold canonical caller, parallel make options inherited
+EXIT	0	command exit status
+INVALIDATION	build/wp001-takeover-diff, build/wp001-oracle-controls and their objects were removed before the run	bounded invalidation of the two qualification binaries only
+LOCK_ACQUIRED_BEFORE_DEPENDENCY_BUILD	YES	WP001_TAKEOVER_LOCK_ACQUIRED=build/wp001-takeover.lock
+BOTH_QUALIFICATION_BINARIES_REBUILT	YES	both were absent before the run and were produced by it
+DEPENDENCY_BUILD_SERIALIZED	YES	the incumbent caller serializes the recursive dependency build under the lock even under -j4
+WORKSPACE_PREPARED_AFTER_DEPENDENCY_BUILD	YES	WP001_TAKEOVER_WORKSPACE_PREPARED=build/wp001-takeover-run
+MATRIX_EXECUTED	YES	CASES=30 CASES_EXECUTED=30
+CONTROLS_EXECUTED	YES	SUITE_CONTROLS=16 SUITE_SENSITIVE=16 SUITE=PASS
+OWNED_LOCK_RELEASED	YES	the caller released its own lock on normal completion; the signal-termination concern is registered separately and is NOT claimed safe here
+WP001_TAKEOVER_EXECUTE	PASS	target verdict
+CANONICAL_CALLER_MODIFIED	NO	the existing canonical caller was not modified to satisfy this check
+PRODUCTION_SUBJECT_HEAD	9d651fd39b8d05e8477a00147800087bdc88d98e	committed IMPL subject

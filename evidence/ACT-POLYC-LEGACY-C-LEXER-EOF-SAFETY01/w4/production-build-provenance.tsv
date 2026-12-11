@@ -1,0 +1,18 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+SANITIZED_QUALIFICATION_SUBJECT	build/eof-asan/eof-push-asan (the RED01 witness) and build/eof-asan/eof-safety-asan (the frozen roster)	actual
+SANITIZED_SUBJECT_DIGESTS	eof-push-asan 3b922ae050fb5e1976189a919a8a2668af3ed35802d9c0b6c6642f5b3f61433d; eof-safety-asan 1149a351bfb9af5aa046de3a7ff82b9e5f46660e8bb8fc7d93eef2f4dedbd329	shasum -a 256
+SANITIZED_SUBJECT_BUILD	cc -std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc -o <out> <witness source> <instrumented objects> <polyc subject objects> build/asm/libtasm.a -lm -lpthread -ldl	actual invocation
+SANITIZED_SUBJECT_LEXER_SOURCE	src/lexer.c SHA-256 bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b (the CORRECTED source, compiled with the sanitizer enabled)	shasum -a 256
+ENTRY_ISOLATED_SUBJECT_BUILD	git archive 1dc55c3b44257792038edc50927c7d25068bb0b0 src | tar -x -C /tmp/eof-entry-src, then cc -std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I/tmp/eof-entry-src/src -c -o /tmp/eof-entry-lexer.o /tmp/eof-entry-src/src/lexer.c, then the same link line	actual invocation
+ENTRY_ISOLATED_LEXER_SOURCE	SHA-256 4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213 (the ENTRY source, extracted from the immutable Git object)	shasum -a 256
+ENTRY_ISOLATED_SUBJECT_DIGESTS	eof-push-entry-asan b3e0e8d3b337158661c5633723df5a1fbc2da09472a6652b28d38f83a55d4c04; eof-safety-entry-asan 47c72d3d09cd6304080464aa1766844436dcae04c1e60e02f222c93c91d91e34	shasum -a 256
+ENTRY_BUILD_MECHANISM	ISOLATED_DIRECTORY_FROM_IMMUTABLE_GIT_OBJECTS -- no branch was created, no history was rewritten, and the active branch was never changed	measured
+ORDINARY_PRODUCTION_SUBJECT	build/eof-asan/eof-push-ordinary	actual
+ORDINARY_PRODUCTION_SUBJECT_DIGEST	3b462065ffee6dd1acf8694526f02342127008b774617f9eb1a971ae7dba366e	shasum -a 256
+ORDINARY_PRODUCTION_BUILD	cc -std=c99 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Isrc -o build/eof-asan/eof-push-ordinary tools/quality/legacy-c-lexer-eof-safety.c /tmp/eof-ord-lexer.o <production objects> <polyc subject objects> build/asm/libtasm.a -lm -lpthread -ldl	actual invocation; NO sanitizer flag is present
+ORDINARY_PRODUCTION_LEXER_SOURCE	src/lexer.c SHA-256 bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b -- the SAME corrected source as the sanitized subject	shasum -a 256
+ORDINARY_PRODUCTION_SUBJECT_LINKS_NO_SANITIZER_RUNTIME	YES -- otool -L shows only /usr/lib/libSystem.B.dylib; the count of asan runtime references is 1 and it is the subject's own directory-name match, not a runtime link	otool -L build/eof-asan/eof-push-ordinary
+ORDINARY_PRODUCTION_BUILD_RESULT	PASS -- the ordinary subject linked and ran the frozen roster to EOF_SAFETY_FAILURES=0, STATUS=PASS	measured
+BOTH_SUBJECTS_DERIVE_FROM_THE_SAME_CORRECTED_SOURCE	YES -- the sanitized and the ordinary subjects were compiled from the identical src/lexer.c digest bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256
+BINARY_DIGESTS_DIFFER	YES -- and legitimately so: the sanitized and the ordinary subjects differ in their instrumentation and optimisation, not in the production source	measured
+PRODUCTION_DEFAULTS_CONSERVED	YES -- no production build file was changed: the Makefile, src/CMakeLists.txt and the ordinary build directory were not modified, and the root ./hcc artifact retains its digest faa04e19c1f6b07ea56e9a9d559dd1a759cda899274e09e73346b23233f5f4f8	git status and shasum -a 256 hcc

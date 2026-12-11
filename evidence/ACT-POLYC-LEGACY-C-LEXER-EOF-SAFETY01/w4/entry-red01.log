@@ -1,0 +1,58 @@
+PUSHSTRING len=6 (no NUL sentinel)
+=================================================================
+==80958==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x000107b00716 at pc 0x000104b24df4 bp 0x00016b2e5310 sp 0x00016b2e5308
+READ of size 1 at 0x000107b00716 thread T0
+==80958==WARNING: failed to spawn external symbolizer (errno: 9)
+==80958==WARNING: failed to spawn external symbolizer (errno: 9)
+==80958==WARNING: failed to spawn external symbolizer (errno: 9)
+==80958==WARNING: failed to spawn external symbolizer (errno: 9)
+==80958==WARNING: failed to spawn external symbolizer (errno: 9)
+==80958==WARNING: Failed to use and restart external symbolizer!
+    #0 0x104b24df0 in lexNextChar+0x3e4 (/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/eof-asan/eof-push-entry-asan:arm64+0x10000cdf0)
+    #1 0x104b314d8 in lexCore+0x1bc (/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/eof-asan/eof-push-entry-asan:arm64+0x1000194d8)
+    #2 0x104b30ee4 in lex+0x30 (/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/eof-asan/eof-push-entry-asan:arm64+0x100018ee4)
+    #3 0x104b19368 in main+0x28c (/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/eof-asan/eof-push-entry-asan:arm64+0x100001368)
+    #4 0x19aebf150 in start+0x9a8 (/usr/lib/dyld:arm64e+0xfffffffffff4d150)
+
+0x000107b00716 is located 0 bytes after 6-byte region [0x000107b00710,0x000107b00716)
+allocated by thread T0 here:
+    #0 0x1056daba4 in wrap_malloc+0x94 (/Library/Developer/CommandLineTools/usr/lib/clang/15.0.0/lib/darwin/libclang_rt.asan_osx_dynamic.dylib:arm64e+0x52ba4)
+    #1 0x104b19284 in main+0x1a8 (/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/eof-asan/eof-push-entry-asan:arm64+0x100001284)
+    #2 0x19aebf150 in start+0x9a8 (/usr/lib/dyld:arm64e+0xfffffffffff4d150)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow (/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/eof-asan/eof-push-entry-asan:arm64+0x10000cdf0) in lexNextChar+0x3e4
+Shadow bytes around the buggy address:
+  0x000107b00480: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00500: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00580: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00600: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00680: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+=>0x000107b00700: fa fa[06]fa fa fa 00 00 fa fa 00 04 fa fa 01 fa
+  0x000107b00780: fa fa fd fd fa fa fd fd fa fa fa fa fa fa fa fa
+  0x000107b00800: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00880: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00900: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x000107b00980: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==80958==ABORTING
+TOK type=768 len=3
+TOK type=768 len=1
+TOK type=809 len=1

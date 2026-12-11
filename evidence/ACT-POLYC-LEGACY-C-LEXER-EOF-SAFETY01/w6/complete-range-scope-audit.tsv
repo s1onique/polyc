@@ -1,0 +1,23 @@
+METRIC	VALUE	OBSERVATION
+ENTRY_HEAD	1dc55c3b44257792038edc50927c7d25068bb0b0	the exact entry subject
+ENTRY_TREE	370413de6f4cf454fb1b200c3b6afef1b32f3c31	entry tree
+AUDITED_RANGE	1dc55c3b44257792038edc50927c7d25068bb0b0..9d651fd39b8d05e8477a00147800087bdc88d98e	the ENTIRE ACT changeset, not the last commit or the worktree
+ACT_COMMIT_COUNT	2	RED f14a4d72 + IMPL 9d651fd3
+UNAUTHORIZED_PATH_CHANGES	0	every changed path is inside the authorized manifest
+UNAUTHORIZED_PRODUCTION_CHANGES	0	git diff --name-only over src src/holyc-lib tools/bootstrap yields exactly one path: src/lexer.c
+UNAUTHORIZED_TEST_CONTRACT_CHANGES	0	the frozen WP-001 diff/oracle/case/control files are byte-identical to the entry
+HISTORICAL_EVIDENCE_CHANGES	0	git diff --name-only over evidence/ excluding this ACT's own directory yields zero files
+GOVERNANCE_IMPLEMENTATION_CHANGES	0	git diff --name-only over scripts/quality tools/factory yields zero files
+ORACLE_ASSERTION_CHANGES	0	the oracle and control contracts are unchanged
+DRIVER_OWNERSHIP_CHANGES	0	tools/bootstrap/selfhost-driver-wp001.HC digest 7e3dc39d10d9026b30beafbc63304c1a81a4d92fb31a6417390a1011c38ecad2 is unchanged
+SELECTOR_DEFAULT_CHANGES	0	no selector default was altered
+NEW_DEPENDENCIES	0	no dependency manifest was changed
+NEW_TRACKED_PYTHON_STATE	0	no added path matches a Python suffix
+NEW_PYTHON_EXECUTION_EDGES	0	measured over src tools scripts tests only: zero added lines match a Python invocation or shebang. A broader grep over the whole diff returns 19 lines, but every one of them is this ACT's own evidence PROSE that NAMES the prohibition (for example the rows quoting "PYTHON_AUTHORIZED=NO"); none is an executable edge
+PRODUCTION_FILES_CHANGED	1	src/lexer.c
+PRODUCTION_FUNCTIONS_CHANGED	1	lexNextChar plus the directly necessary static helper lexAtInputEnd
+CLASSIFICATION_DIRECT_EOF_SAFETY_CORRECTION	src/lexer.c	the boundary check that stops the one-byte overread
+CLASSIFICATION_DIRECTLY_NECESSARY_SUPPORT	lexAtInputEnd	in the same file; it is the smallest directly necessary supporting logic for the EOF invariant
+CLASSIFICATION_UNAUTHORIZED_UNRELATED_CHANGE	NONE	the third category is empty
+AUTHORIZED_VERIFICATION_FILES_ADDED	tools/quality/legacy-c-lexer-eof-safety.c	the bounded native C memory-safety harness, declared in the W0 scope manifest
+AUTHORIZED_EVIDENCE_FILES_ADDED	evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/w0..w4	the ACT's own evidence
