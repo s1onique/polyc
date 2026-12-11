@@ -1,0 +1,26 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+PRODUCTION_HCC	./hcc	Makefile line 771 (PRODUCTION_HCC = ./hcc)
+PRODUCTION_HCC_ABSOLUTE	/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/hcc	resolved from CURDIR
+PRODUCTION_HCC_SHA256	faa04e19c1f6b07ea56e9a9d559dd1a759cda899274e09e73346b23233f5f4f8	shasum -a 256 hcc
+PRODUCTION_HCC_FILE	Mach-O 64-bit executable arm64	file -b hcc
+PRODUCTION_HCC_MTIME	2025-11-06 (pre-existing artifact)	ls -la hcc
+BUILD_HCC_SHA256	df60dea84616bad22b2a129713667d190a318c47e9c617bf228f095504820228	shasum -a 256 build/hcc
+BUILD_HCC_DIFFERS_FROM_ROOT_HCC	YES	different digests; build/hcc is the CMake runtime-output copy produced later (Dec 11) than the root ./hcc (Nov 6)
+PROVENANCE_CAVEAT	The root ./hcc artifact PREDATES the current HEAD (Nov 6 vs HEAD 1dc55c3b). It is the artifact the canonical WP-001 caller invokes (PRODUCTION_HCC = ./hcc). Its source-to-binary provenance is the CMake hcc target driven by the production-hcc rule; the file is NOT newer than src/lexer.c (Dec 11) so a file-timestamp-triggered rebuild does not occur. The ACT's canonical caller therefore exercises THIS artifact; the digest is recorded as the actual observed producer identity.
+PRODUCTION_BUILD_COMMAND	make production-hcc -> cmake configure of build/ with the digest-bound producer declarations, then $(MAKE) -C ./build -j2	Makefile production-hcc rule
+PRODUCTION_SELECTORS_ENABLED	HCC_USE_SELFHOST_DRIVER_WP001=ON; HCC_USE_SELFHOST_ABI_CPA=ON; HCC_USE_SELFHOST_CORE_OPERATOR_CLASSIFY=ON; HCC_USE_SELFHOST_A64_CMP_CC=ON; HCC_USE_SELFHOST_PARSER_* family	Makefile production-hcc rule -D flags
+PRODUCTION_LEXER_SELECTOR_STATE	HCC_USE_SELFHOST_COMPONENTS NOT passed by the production build; src/lexer.c compiles its LEGACY C lexer path; the legacy macro alias HCC_BOOTSTRAP02_STAGE1 is NOT defined either	Makefile production-hcc rule + src/lexer.c lines 915-940
+WP001_TAKEOVER_DIFF_BIN	build/wp001-takeover-diff	Makefile line 1011
+WP001_TAKEOVER_DIFF_SRC	tools/quality/wp001-driver-takeover01-diff.HC	Makefile line 1006
+WP001_TAKEOVER_DIFF_SRC_SHA256	a3bae54aa2c235ee6f8c70625ea95986bcce1e123e61190da6c34f3c2ec60c37	shasum -a 256
+WP001_TAKEOVER_DIFF_BIN_SHA256	67594d3a07ba90250967c0578a7dee7d8356842e6292f3eef5efb2c4a5ed0ad6	shasum -a 256 build/wp001-takeover-diff
+WP001_TAKEOVER_CONTROLS_BIN	build/wp001-oracle-controls	Makefile line 1060
+WP001_TAKEOVER_CONTROLS_SRC	tools/quality/wp001-driver-takeover01-oracle-controls.HC	Makefile line 1061
+WP001_TAKEOVER_CONTROLS_SRC_SHA256	d0f0b757723d962b07137b88119653de7d2eb4d557f85c90c3653a6d05f72124	shasum -a 256
+WP001_TAKEOVER_CONTROLS_BIN_SHA256	9eeb2ec946288381391503f88dec6f2bf0823e0f4f75916f017e48d9ae660274	shasum -a 256 build/wp001-oracle-controls
+ORACLE_CONTROLS_LINKED_LIB	build/test-prefix/lib/libtos.0.0.1.dylib	otool -L build/wp001-takeover-diff
+FROZEN_CASE_TABLE	tests/driver-wp001/takeover/cases.tsv	Makefile WP001_TAKEOVER_CASES
+FROZEN_CASE_TABLE_SHA256	0004c4f6267a66cdf668956f78dbb9529d82fbc92f7b0e3dd166c051e8896577	shasum -a 256
+FROZEN_CONTROL_TABLE	tests/driver-wp001/takeover/control-cases.tsv	Makefile WP001_TAKEOVER_CONTROL_CASES
+FROZEN_CONTROL_TABLE_SHA256	6025382e0155663003e9832e757570bad6c568b4935deedbeb785992af506bc6	shasum -a 256
+FIXTURES	tests/driver-wp001/takeover/fixtures (broken.HC, input.HC, other.HC, runtime-other.HC)	Makefile WP001_TAKEOVER_FIXTURES

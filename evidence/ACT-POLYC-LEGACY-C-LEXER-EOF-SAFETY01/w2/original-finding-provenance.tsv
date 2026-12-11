@@ -1,0 +1,13 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+FINDING_ID	D01	docs/acts/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION03.md section 4
+FINDING_TEXT	D01  LEGACY_C_LEXER_EOF_OVERREAD (src/lexer.c) -> successor ACT	CORRECTION03 section 4, verbatim
+RESIDUE_ID	R04	evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04/resume02/residue-register.tsv row R04
+RESIDUE_TEXT	R04  PRODUCTION_FINDING  LEGACY_C_LEXER_EOF_OVERREAD (src/lexer.c). The successor ACT named by this ACT's own recommendation. NOT REPAIRED HERE: explicitly a non-goal of this ACT. Carried forward to the successor.	predecessor residue register, verbatim
+SUCCESSOR_RECOMMENDATION	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 -- recommendation only, not authorization to execute inside the predecessor ACT	CORRECTION03 section 6, verbatim
+PREDECESSOR_DISPOSITION	SEPARATE_COMPILER_FIX. Not repaired here (out of scope).	docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02.md
+PRIMARY_SOURCE	src/lexer.c	ACT_TEXT
+PRIMARY_FUNCTION	lexNextChar (src/lexer.c line 620)	ACT_TEXT + source inspection
+AFFECTED_FUNCTION_SELECTOR_DEPENDENCE	lexNextChar is OUTSIDE every #ifdef HCC_USE_SELFHOST_COMPONENTS block (blocks at lines 764, 1128-1263, 1265-1372, 1389, 1605, 1632, 1966); it is compiled identically in every selector state	src/lexer.c
+DEFECT_ROOT_CAUSE_ESTABLISHED	YES -- the defect is that lexNextChar determines EOF ONLY by reading the byte at l->ptr (src/lexer.c line 625) and has NO knowledge of the logical input length. When the input buffer does not carry a NUL sentinel at the logical end, the lexer reads one byte PAST the valid input-storage extent.	established executably (see red-results.tsv) and by source inspection
+EOF_SENTINEL_CONTRACT	INCUMBENT: the lexer treats a NUL byte at the cursor as logical EOF. That contract is preserved by the correction; the correction adds a LENGTH-based bound so EOF is detected even when no sentinel byte exists.	src/lexer.c lines 625-627 and the fix design
+LEGACY_C_LEXER_ROUTE	ACTIVE in the production ./hcc: the production build passes no -DHCC_USE_SELFHOST_COMPONENTS, so the legacy C lexer paths in src/lexer.c are the shipped implementation	Makefile production-hcc rule

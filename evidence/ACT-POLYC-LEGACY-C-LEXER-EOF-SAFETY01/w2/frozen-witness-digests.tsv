@@ -1,0 +1,9 @@
+ARTIFACT	SHA256	NOTE
+src/lexer.c	4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213	the ENTRY production lexer source (unchanged at RED time)
+src/lexer.h	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	the ENTRY production lexer header (unchanged at RED time)
+tools/quality/legacy-c-lexer-eof-safety.c	(RECORDED AT RED COMMIT)	the frozen native witness harness with its eight frozen cases
+build/eof-asan/eof-push-asan	15d59a1ec7a882ee4dbdd55997e85d46699c26aa21ecbf72068139f5e9afad05	the RED01 instrumented subject that produced the ASAN diagnostic
+build/eof-asan/eof-safety-asan	(RECORDED AT RED COMMIT)	the instrumented eight-case roster subject
+FROZEN_EXPECTATIONS	8 cases (EOF01..EOF08) with per-case expected token count range, expected final lineno and expected final cursor offset, all derived from the incumbent lexer contract	tools/quality/legacy-c-lexer-eof-safety.c EOF_CASES
+RED_EXPECTATION	"lexNextChar must not read any byte outside the valid input-storage extent" -- a property of the production implementation, not of the current defect	red-results.tsv
+FROZEN_BEFORE_IMPLEMENTATION	YES -- the RED commit contains the harness, the frozen expectations and the evidence, and does NOT contain the production correction	git log of the RED commit

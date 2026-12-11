@@ -1,0 +1,10 @@
+PROPERTY	VALUE	SOURCE
+LEGACY_C_LEXER_SELECTOR_NAME	HCC_USE_SELFHOST_COMPONENTS (the generic lexer selector); legacy compatibility alias HCC_BOOTSTRAP02_STAGE1	src/lexer.c lines 764, 922-940, 1128, 1263, 1265
+PRODUCTION_BUILD_SELECTOR_STATE	NOT DEFINED	Makefile production-hcc rule -- no -DHCC_USE_SELFHOST_COMPONENTS and no -DHCC_BOOTSTRAP02_STAGE1 is passed
+CONSEQUENCE	The shipped ./hcc compiles the LEGACY C lexer paths in src/lexer.c: lexNextChar, lexCore, lexIdentifier, lexCharConst, lexNumeric, lexClassifyOperator, lexLink, lexSkipCodeComment	Makefile + src/lexer.c
+LEGACY_C_LEXER_IS_DORMANT_ON_ANY_SHIPPED_ROUTE	NO -- the legacy C lexer is the ACTIVE lexer in the production binary on every route; the PolyC-owned surfaces are the narrower component-scoped selectors (e.g. HCC_USE_SELFHOST_DRIVER_WP001), not the generic lexer selector	Makefile production-hcc rule; src/CMakeLists.txt selector list
+LEGACY_C_DRIVER_DORMANT_IMPLIES_LEGACY_C_LEXER_DORMANT	FALSE -- explicitly not claimed; the driver dormancy (E10) and the lexer dormancy are separate observations and the ACT forbids conflating them	ACT W1.2 / W5.6
+LEXER_ROUTE_EVIDENCE_INDEPENDENT_OF_DRIVER_OWNERSHIP	Established by the build selector state of src/lexer.c itself (no -DHCC_USE_SELFHOST_COMPONENTS), which is independent of who owns the driver route	Makefile production-hcc rule
+AFFECTED_PRODUCTION_FUNCTION	lexNextChar (src/lexer.c line 620)	ACT_TEXT
+AFFECTED_FUNCTION_SELECTOR_DEPENDENCE	lexNextChar is OUTSIDE every #ifdef HCC_USE_SELFHOST_COMPONENTS block (blocks at 764, 1128-1263, 1265-1372, 1389, 1605, 1632, 1966); it is compiled identically in every selector state	src/lexer.c
+LEGACY_C_LEXER_ROUTE_IDENTITY	ESTABLISHED -- the legacy C lexer is compiled into and ACTIVE in the production ./hcc on the exercised route	measured

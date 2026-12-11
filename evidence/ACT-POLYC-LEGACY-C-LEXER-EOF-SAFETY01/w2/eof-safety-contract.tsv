@@ -1,0 +1,11 @@
+ID	PROPERTY	STATUS_AT_ENTRY	HOW_ESTABLISHED
+S01	Every character access respects the valid input-storage extent	VIOLATED	The ASAN heap-buffer-overflow is a READ of size 1 at 0 bytes after the 6-byte region, in lexNextChar (red-results.tsv)
+S02	Logical EOF is represented according to the existing lexer contract	VIOLATED	The contract requires EOF to be recognised at the logical end of the input; at entry the lexer recognises EOF only by finding a NUL byte, so on a buffer without a sentinel it does not recognise EOF at all
+S03	Repeated EOF operations do not cause out-of-bounds access	VIOLATED	A repeated EOF observation is precisely the access that overreads: the cursor is left past the logical end and the next read is out of bounds
+S04	Valid final input characters are not silently discarded	HELD_AT_ENTRY	EOF03/EOF04/EOF05/EOF06 witnesses show the final valid byte is consumed as part of a token (last token len covers it)
+S05	EOF does not introduce artificial tokens	HELD_AT_ENTRY	EOF01 (empty source) yields zero tokens; EOF08 yields exactly the expected token count
+S06	EOF does not cause unbounded cursor advancement	VIOLATED	The cursor is advanced past the logical end of the input, so the cursor offset exceeds the logical length after EOF
+S07	Valid-input tokenization remains unchanged	TO_BE_ESTABLISHED	conserved by the WP-001 matrix and the LEXER07/08/09 differentials in W5
+S08	Existing diagnostic semantics are preserved unless the old behavior was undefined	HELD_AT_ENTRY	EOF07 (unterminated string) produced the incumbent "Invalid escape character" diagnostic path; the old undefined read is the only behavior permitted to change
+S09	Input ownership and lifecycle remain valid	HELD_AT_ENTRY	The correction does not transfer or duplicate ownership of the source buffer; the buffer remains owned by the caller for the lifetime of the parse
+S10	The correction does not require callers to satisfy a new undocumented buffer contract	HELD_AT_ENTRY	The correction makes the lexer itself bound its reads by the length the caller ALREADY passes (LexFile->src->len), so no new caller obligation is created

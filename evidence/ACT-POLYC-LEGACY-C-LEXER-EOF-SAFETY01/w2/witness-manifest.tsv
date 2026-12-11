@@ -1,0 +1,11 @@
+WITNESS_ID	CATEGORY	SOURCE_FIXTURE	BOUNDARY_CONDITION	ROUTE	REQUIRED_OBSERVATION	IS_RED	STATUS_AT_ENTRY
+EOF01	EMPTY SOURCE	""	empty source; EOF reached immediately	production lex() via lexInit	defined EOF behaviour; zero tokens; cursor at 0	NO	CONSERVATION_ONLY
+EOF02	SINGLE CHARACTER	"x"	one valid character; the final byte is the last input byte	production lex() via lexInit	correct final-character handling; the byte is consumed as a token, not discarded	NO	CONSERVATION_ONLY
+EOF03	NO TRAILING NEWLINE	"int x;"	valid input ending without a trailing newline	production lex() via lexInit	correct termination; cursor at the logical length	NO	CONSERVATION_ONLY
+EOF04	TRAILING NEWLINE	"int x;\n"	equivalent valid input with a trailing newline	production lex() via lexInit	conserved tokenization; the consumed newline is counted (lineno 2)	NO	CONSERVATION_ONLY
+EOF05	CONSTRUCT AT EOF	"abc"	an existing lexical construct ending at EOF	production lex() via lexInit	existing semantics; the identifier is consumed whole	NO	CONSERVATION_ONLY
+EOF06	CONSTRUCT AT EOF + NEWLINE	"abc\n"	an existing lexical construct ending at EOF, with the newline variant	production lex() via lexInit	existing semantics; the identifier is consumed whole	NO	CONSERVATION_ONLY
+EOF07	TRUNCATED CONSTRUCT	"\"abc"	truncated or incomplete ordinary lexical construct	production lex() via lexInit	defined diagnostic or rejection; no crash and no silent garbage	NO	CONSERVATION_ONLY
+EOF08	VALID MULTI-TOKEN	"int x = 1;\n"	an existing valid multi-token fixture	production lex() via lexInit	no behaviour regression; five tokens, cursor at the logical length	NO	CONSERVATION_ONLY
+EOF09	REPEATED EOF	(the EOF01/EOF02/EOF03 roster, each driven to EOF and then observed again)	repeated EOF observation	production lex() loop condition plus the final lexNextChar	stable, safe behaviour; the cursor does not advance past the logical end on a repeated observation	NO	CONSERVATION_ONLY
+RED01	SENTINEL-FREE INPUT	6-byte tight buffer with NO NUL sentinel, pushed through the production lexPushString route	EOF boundary with no sentinel byte to detect EOF	production lex() via lexPushString	no read outside the input-storage extent	YES	RED_REPRODUCED -- AddressSanitizer heap-buffer-overflow in lexNextChar

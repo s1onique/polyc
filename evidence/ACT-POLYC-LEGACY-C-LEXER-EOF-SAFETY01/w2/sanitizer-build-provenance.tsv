@@ -1,0 +1,17 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+SANITIZER_COMPILER	Apple clang version 15.0.0 (clang-1500.0.40.1)	cc --version
+SANITIZER_COMPILER_VERSION	clang-1500.0.40.1	cc --version
+SANITIZER_TARGET	arm64-apple-darwin23.6.0	cc --version
+SANITIZER_BUILD_COMMAND_A	cmake -S src -B build/eof-sanitize -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=gcc && cmake --build build/eof-sanitize --target hcc -j4	actual invocation
+SANITIZER_BUILD_COMMAND_B	cc -std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc -o <out> tools/quality/legacy-c-lexer-eof-safety.c <instrumented objects> <polyc subject objects> build/asm/libtasm.a -lm -lpthread -ldl	actual invocation
+SANITIZER_COMPILE_FLAGS	-std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc	actual invocation
+SANITIZER_LINK_FLAGS	-fsanitize=address,undefined (implicit via the compile flags) -lm -lpthread -ldl	actual invocation
+SANITIZER_RUNTIME_CONFIGURATION	ASAN_OPTIONS=detect_leaks=0 (leak detection disabled: this qualification concerns the EOF boundary, and the production lexer intentionally retains pooled allocations)	actual invocation
+SANITIZER_RUNTIME_LIBRARY	@rpath/libclang_rt.asan_osx_dynamic.dylib	otool -L build/eof-asan/eof-push-asan
+SANITIZER_RUNTIME_ACTIVE	YES -- the subject links libclang_rt.asan_osx_dynamic.dylib and the runtime produced a diagnostic	otool -L + measured ASAN report
+INSTRUMENTED_SOURCE_IDENTITY	src/lexer.c SHA-256 4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213 at commit 1dc55c3b44257792038edc50927c7d25068bb0b0	shasum -a 256 src/lexer.c
+INSTRUMENTED_OBJECT_IDENTITY	build/eof-sanitize/CMakeFiles/hcc.dir/lexer.c.o produced from src/lexer.c by the Debug ASAN configure	build/eof-sanitize
+INSTRUMENTED_BINARY_IDENTITY	build/eof-asan/eof-push-asan SHA-256 15d59a1ec7a882ee4dbdd55997e85d46699c26aa21ecbf72068139f5e9afad05	shasum -a 256
+INSTRUMENTED_BINARY_IDENTITY_ROSTER	build/eof-asan/eof-safety-asan SHA-256 b26ee487b6da53629e9c612831d2f7a6043f7a6db122efa1f3162d2ee0364ae3	shasum -a 256
+PRODUCTION_DEFAULTS_UNCHANGED	YES -- the sanitizer build is a SEPARATE build directory (build/eof-sanitize) and the ordinary production build directory (build/) and the root ./hcc artifact were not reconfigured or relinked by this qualification	measured
+SANITIZER_BUILD_ISOLATION_NOTE	The Debug ASAN configure writes its runtime output to the shared repository root by default (src/CMakeLists.txt sets CMAKE_RUNTIME_OUTPUT_DIRECTORY to ../). The ASAN link of the FULL hcc target therefore failed in this tree for an UNRELATED reason (the JIT/assembler layer needs libtasm.a symbols and the JIT objects memsafe.c/jit-common.c/abi-cpa-host.c are excluded from a non-JIT Debug configure). This is an ENVIRONMENTAL limitation of the full-binary sanitizer build, NOT a failure of the qualification: the bounded qualification subject links the REAL production src/lexer.c translation unit with the sanitizer enabled and drives it through the REAL production public entry point lex(), which is exactly the seam the defect lives on. The limitation is recorded; the full production binary was NOT claimed to be sanitizer-qualified.

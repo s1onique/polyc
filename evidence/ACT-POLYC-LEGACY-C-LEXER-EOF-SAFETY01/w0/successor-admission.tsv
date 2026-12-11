@@ -1,0 +1,34 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ADMISSION_QUESTION	May a new bounded engineering ACT proceed from a predecessor whose engineering verdict is PASS but whose historical range currently fails rule 6?	ACT_TEXT
+DOCTRINE_PATH	docs/factory/DOCTRINE.md	actual path
+DOCTRINE_SECTION	§25 F-MECHANICAL-BLOCKING (HALT CLASSIFICATION / CORRECTIONS) and §23-§24 Append-only	actual section
+DOCTRINE_BLOCKING_PREDICATES	B1 required executable gate fails on the relevant subject; B2 reproducible semantic/runtime/compiler defect in the production subject; B3 mechanically demonstrated safety/integrity invariant violated; B4 requested implementation requires production changes outside authorized scope; B5 mechanically required predecessor capability absent AND the successor ACT actually depends on it	doctrine §25 B1-B5
+DOCTRINE_NON_BLOCKING_LIST	prose contradictions; stale wording; stale counts in narrative evidence; inaccurate captions; an acceptance criterion whose baseline was never measured; historical evidence hygiene defects; SHA/identity wording defects; documentation arithmetic errors; superseded interpretations; closure-packet defects; failed environmental gates proven unrelated to the changed production subject; impossible or internally inconsistent acceptance wording; metadata/bookkeeping residue; a historical HALT whose underlying production dependency is mechanically GREEN	doctrine §25
+DOCTRINE_EVIDENCE_OVER_PROSE	When mechanical evidence and descriptive prose disagree: mechanical evidence determines production truth; prose is corrected or classified as residue. Never mutate production merely to make prose become true. Never halt a mechanically-green successor ACT merely to repair historical narrative consistency.	doctrine §25 EVIDENCE OVER PROSE
+DOCTRINE_CORRECTIONS	A correction ACT MAY revise a historical verdict truth while leaving roadmap progression unblocked (ACT-Corrected-Verdict / HALT_CLASS: GOVERNANCE / BLOCKS_NEXT: NO)	doctrine §25 CORRECTIONS
+PREDECESSOR_STATE	Engineering verdict PASS; historical range currently FAIL under rule 6; offending commit 09009b92 carries the predecessor ACT id and descends from the predecessor CLOSE	measured
+PREDECESSOR_VALIDATOR_EXIT	1	measured
+PREDECESSOR_FAILURE_REASON	rule 6 -- commit after CLOSE still carries ACT id	measured
+PREDECESSOR_ENGINEERING_RESULT_INDEPENDENT_OF_GOVERNANCE_DEFECT	YES	the rule-6 defect is a governance/process deviation in the receipt commit's trailer, not a production-semantic or acceptance-criterion defect
+PREDECESSOR_ACCEPTANCE_LEDGER_OUTCOME	AC01..AC32 PASS; AC33/AC34 discharged by the external terminality receipt; AC35 a doctrine-compliant accepted disposition	predecessor CLOSE be9bce98 body
+HISTORICAL_PRECEDENT_1	ACT-POLYC-SELFHOST-CORE-SEMANTIC-BUNDLE-RECON02 -- same rule-6 defect class with the same validator failure	predecessor CLOSE body, verbatim
+HISTORICAL_PRECEDENT_1_DISPOSITION	FORWARD_ONLY_CORRECTION_ACT (RECON02-CORRECTION01)	predecessor CLOSE body
+HISTORICAL_PRECEDENT_1_RANGE_RESULT	RECON02-CORRECTION01's own range validates PASS	predecessor CLOSE body
+HISTORICAL_PRECEDENT_2	ACT-POLYC-SELFHOST-DRIVER-MIGRATION01-CORRECTION04 -- terminality receipt recorded in commit 299bf837, a descendant of its CLOSE carrying NO ACT trailer, so that ACT's range validator still reports STATUS=PASS	commit 03c39dc2 body (cited precedent)
+HISTORICAL_PRECEDENT_2_RANGE_RESULT	PASS	for the predecessor ACT that used the no-ACT-trailer receipt form
+HISTORICAL_PRECEDENT_2_RELEVANCE	establishes that a receipt AFTER a close MAY be committed as an ordinary descendant commit carrying NO ACT trailer, which is the mechanism that avoids repeating the rule-6 deviation	commit 03c39dc2 body
+PREDECESSOR_CORRECTION_REQUIRED_BY_DOCTRINE	NO	no doctrine text makes a dedicated predecessor correction ACT a precondition for opening a new bounded engineering ACT; the RECON02 precedent establishes the remedy for a rule-6 defect CLASS, it does not establish a universal gate on later engineering ACTs
+SUCCESSOR_ACT_CLASS_ADMISSIBLE	YES	BOUNDED PRODUCTION CORRECTNESS REPAIR; the ACT has its own bounded authorized production scope (src/lexer.c, lexNextChar)
+SUCCESSOR_REGISTRATION_REQUIREMENTS	docs/acts/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01.md; docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01.md; docs/factory/act-handoff-map.tsv row; docs/ROADMAP.md additive entry; evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/**	incumbent registration mechanism
+SUCCESSOR_FIRST_PHASE_MUST_BE_RED	YES	factory-v2-range-check.sh rule 3 (FIRST must carry ACT-Phase: RED)
+CONFLICT_ANALYSIS	No mandatory predecessor correction remains open. The predecessor's engineering result is mechanically green; its defect is a governance deviation with HALT_CLASS=GOVERNANCE / BLOCKS_NEXT=NO semantics under doctrine §25, and doctrine §25 explicitly forbids halting a mechanically-green successor ACT merely to repair historical narrative consistency.	docs/factory/DOCTRINE.md §25
+B1_GATE_FAILS_ON_RELEVANT_SUBJECT	NO	the predecessor's rule-6 failure is a governance validator finding about commit trailer placement, not a failing executable gate on a production subject
+B2_REPRODUCIBLE_PRODUCTION_DEFECT_IN_PREDECESSOR	NO	the predecessor repaired no production defect and reports PRODUCTION_SEMANTIC_DELTA=0; its own recorded defect register does not list a failing production subject
+B3_SAFETY_INTEGRITY_INVARIANT_VIOLATED	NO	the rule-6 deviation is a process/bookkeeping defect, not a demonstrated safety or integrity invariant violation of the production subject
+B4_PRODUCTION_CHANGE_OUTSIDE_SCOPE	NO	this ACT's production scope is bounded to src/lexer.c lexNextChar
+B5_REQUIRED_PREDECESSOR_CAPABILITY_ABSENT	NO	the successor does not mechanically depend on any capability the predecessor failed to deliver; the predecessor's qualification assets (WP-001 matrix, oracle, controls) are consumed as existing verification assets
+ADMISSION_DECISION	A. DIRECT_SUCCESSOR_ADMISSION_ALLOWED	measured against doctrine §25 B1-B5 and the EVIDENCE-OVER-PROSE rule
+ADMISSION_AUTHORITY	docs/factory/DOCTRINE.md §25 (F-MECHANICAL-BLOCKING): non-blocking default classification, B1-B5 blocking-predicate enumeration, HALT CLASSIFICATION defaults (GOVERNANCE -> BLOCKS_NEXT = NO), CORRECTIONS, EVIDENCE OVER PROSE; plus docs/factory/DOCTRINE.md §23-§24 append-only invariant	actual doctrine text
+PREDECESSOR_R06_PRESERVED	YES	the predecessor range status stays FAIL; it is disclosed, not laundered into PASS
+CORRECTION05_CREATED	NO	not authorized by this ACT; the ACT authorizes only establishing the requirement and a bounded handoff to the operator
+CORRECTION05_CREATED_BY_THIS_AGENT	NO	this agent created no CORRECTION05 ACT

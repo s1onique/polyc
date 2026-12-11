@@ -1,0 +1,26 @@
+KEY	OBSERVED_VALUE	COMMAND	STATUS
+WP001_PRODUCTION_CASES	30	make wp001-takeover-execute	PASS
+WP001_PRODUCTION_CASES_EXECUTED	30	make wp001-takeover-execute	PASS
+WP001_INVALID_OBSERVATIONS	0	make wp001-takeover-execute	PASS
+WP001_G0_EXPECTATION_FAILURES	0	make wp001-takeover-execute	PASS
+WP001_G1_EXPECTATION_FAILURES	0	make wp001-takeover-execute	PASS
+WP001_EXPECTED_BEHAVIOR_FAILURES	0	make wp001-takeover-execute	PASS
+WP001_G0_G1_DISAGREEMENTS	0	make wp001-takeover-execute	PASS
+WP001_DIFFERENTIAL	PASS	make wp001-takeover-execute	PASS
+WP001_NEGATIVE_CONTROLS	16	make wp001-takeover-execute (SUITE_CONTROLS=16)	PASS
+WP001_SENSITIVE_CONTROLS	16	make wp001-takeover-execute (SUITE_SENSITIVE=16)	PASS
+WP001_CONTROL_SUITE	PASS	make wp001-takeover-execute (SUITE=PASS)	PASS
+WP001_TAKEOVER_EXECUTE	PASS	make wp001-takeover-execute (rc=0)	PASS
+LEXER07_CASES	89	make lexer07-direct-differential (ACT_SELFHOST_LEXER02_DIRECT_DIFF_PASS=89)	PASS
+LEXER07_DISAGREEMENTS	0	make lexer07-direct-differential (ACT_SELFHOST_LEXER02_DIRECT_DIFF_FAIL=0)	PASS
+LEXER08_CASES	45	make lexer08-direct-differential (DIRECT_DIFFERENTIAL_TOTAL=45)	PASS
+LEXER08_DISAGREEMENTS	0	make lexer08-direct-differential (DIRECT_DIFFERENTIAL_FAIL=0)	PASS
+LEXER09_CASES	23	make lexer09-direct-differential (DIRECT_DIFFERENTIAL_TOTAL=23)	PASS
+LEXER09_DISAGREEMENTS	0	make lexer09-direct-differential (DIRECT_DIFFERENTIAL_FAIL=0)	PASS
+ENTRY_PARSER_CONSERVATION	PASS	sh scripts/quality/parser-padding-generation-provenance-verify.sh (STATUS=PASS, rc=0)	PASS
+PARSER_PROVENANCE_VERIFY_STATUS	PASS	re-run after building build/parser-padding-generation-provenance-verify (PROVENANCE_VERIFY_STATUS=PASS, PROVENANCE_VERIFY_ROWS_FAILED=0, PROVENANCE_VERIFY_RC=0)	PASS
+PARSER_GENERATION_COPY_DETECTED	YES	GENERATION_COPY_DETECTED=YES; FORGED_PROVENANCE_MATCHES_EXPECTED_G3=NO; PROVENANCE_VERIFIER_RC=1	PASS
+PARSER_IDENTITY_MUTATION_CONTROLS	4/4	IDENTITY_MUTATION_CONTROLS_PASS=4/4 with P1/P2/P3 each firing rc=1	PASS
+PARSER_CONTRACT_ANOMALY_DISCLOSED	On the FIRST execution of the parser contract the PROVENANCE_VERIFY sub-probe returned RC=127 because build/parser-padding-generation-provenance-verify did not exist. The script reported STATUS=PASS anyway. The anomaly was investigated (not normalized): the binary is produced by the canonical Makefile target parser-padding-generation-provenance-verify (Makefile line 6349); it was built with that target and the contract was RE-RUN, after which every sub-probe reports its real status (PROVENANCE_VERIFY_RC=0, P1/P2/P3 rc=1, GENERATION_COPY_DETECTED=YES). The entry baseline below is the RE-RUN result, not the anomalous first result.	investigation record
+ENTRY_E08_E11_EXECUTION_AT_W1	NOT_EXECUTED_AT_W1 -- the E08-E11 causal witnesses require isolated mutated production compiler generations and are executed in W5 (AC35) against the CORRECTED subject; their authoritative original contracts were recovered at W1 from evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04/resume02/ac27-driver-causal-conservation.tsv	provenance recovered
+ENTRY_BASELINE	QUALIFIED	all mandatory entry suites measured green

@@ -1,0 +1,25 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ACT_ID	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01	ACT_TEXT
+LIFECYCLE_PHASES	RED|IMPL|EVIDENCE|CLOSE	factory-v2-range-check.sh rule 2 (valid ACT-Phase set)
+FIRST_SAME_ACT_PHASE_MUST_BE	RED	factory-v2-range-check.sh rule 3
+TRAILER_SCHEMA_ACT	ACT: <ACT-ID>	actual predecessor CLOSE be9bce98 trailer
+TRAILER_SCHEMA_PHASE	ACT-Phase: <RED|IMPL|EVIDENCE|CLOSE>	actual predecessor CLOSE be9bce98 trailer
+TRAILER_SCHEMA_VERDICT	ACT-Verdict: PASS	actual predecessor CLOSE be9bce98 trailer
+TRAILER_SCHEMA_SUPERSEDES	ACT-Supersedes: (CLOSE only, optional)	factory-v2-range-check.sh rule 5
+TRAILER_SCHEMA_CORRECTED_VERDICT	ACT-Corrected-Verdict: (CLOSE only, optional)	factory-v2-range-check.sh rule 5
+HALT_TRAILERS	NOT_USED_ON_A_PASS_CLOSE	doctrine §25: HALT_CLASS / BLOCKS_NEXT required on every new HALT_* CLOSE and FORBIDDEN on every new PASS CLOSE
+TRAILER_PARSER_INCUMBENT	scripts/quality/factory-v2-trailer-compat.inc (shared by range-check and commit-msg-check)	actual shared library
+COMMIT_MSG_CHECKER	scripts/quality/factory-v2-commit-msg-check.sh	actual incumbent checker
+RANGE_VALIDATOR	sh scripts/quality/factory-v2-range-check.sh <ACT-ID> <CLOSE-COMMIT>	actual incumbent validator interface
+RANGE_VALIDATOR_USAGE	factory-v2-range-check.sh <ACT-ID> <CLOSE-COMMIT>	actual usage text
+RANGE_VALIDATOR_RULES	1 CLOSE has ACT/ACT-Phase:CLOSE/one ACT-Verdict; 2 every commit in FIRST..CLOSE carries ACT with valid phase; 3 FIRST is RED; 4 exactly one CLOSE and it is last; 5 supersession trailers only on CLOSE; 6 no commit after CLOSE carries the ACT id	actual validator header
+RANGE_ENUMERATION	git rev-list --first-parent --reverse FIRST^..CLOSE (first-parent lineage; a merge's second parent is historical ancestry, not an ACT phase)	actual validator implementation
+RANGE_EXIT_CODES	0 = PASS; 1 = violation (STATUS=FAIL, REASON=...); 2 = usage/resolve error	actual validator implementation
+EXTERNAL_RECEIPT_MECHANISM	An ordinary descendant commit of the terminal CLOSE that carries NO ACT trailer at all	established precedent: commit 03c39dc2 (ACT-POLYC-SELFHOST-DRIVER-MIGRATION01-CORRECTION04 used the same form at commit 299bf837)
+EXTERNAL_RECEIPT_LEGALITY_RULE	The receipt commit MUST NOT carry the closed ACT's parsed ACT: trailer, nor any same-ACT lifecycle phase trailer, nor another unauthorized ACT identity	factory-v2-range-check.sh rule 6; precedent commit 03c39dc2 body
+EXTERNAL_RECEIPT_CONTENT	ACT_ID; ENTRY_HEAD; FIRST_RED; IMPLEMENTATION_SUBJECT; CLOSE; VALIDATOR_COMMAND; VALIDATOR_EXIT; VALIDATOR_STATUS; TERMINAL_CLOSE_COUNT; FIRST_PHASE; WORKTREE_STATE; PUBLICATION_STATE; PREDECESSOR_RULE6_RESIDUE	ACT_TEXT
+EXTERNAL_RECEIPT_RECURSION_FORBIDDEN	No receipt-of-receipt commit chain	ACT_TEXT
+VALIDATION_SEQUENCE	(1) successor range validation immediately after CLOSE; (2) after all permitted receipt operations: successor range validation again + descendant census + predecessor range validation + final repository identity	ACT_TEXT W7.5 / W7.7
+PREDECESSOR_REVALIDATION_REQUIRED	YES	the predecessor range must be re-run and must still report FAIL rule 6 (R06 preserved)	ACT_TEXT W6.3 / W7.7
+COMMIT_SEQUENCE	ENTRY -> RED -> IMPL -> EVIDENCE -> CLOSE -> (legal external receipt)	ACT_TEXT §7
+NO_HISTORY_REWRITE	No amend, rebase, reset+recommit, squash merge, force push, or git replace	AGENTS.md Append-only Git history

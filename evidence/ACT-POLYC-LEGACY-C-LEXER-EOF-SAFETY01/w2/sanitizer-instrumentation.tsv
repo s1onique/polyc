@@ -1,0 +1,10 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+INSTRUMENTATION_SELF_CHECK_1	746	nm build/eof-sanitize/CMakeFiles/hcc.dir/lexer.c.o | grep -c asan -- the production lexer translation unit IS instrumented
+INSTRUMENTATION_SELF_CHECK_2	6883	nm build/eof-asan/eof-safety-asan | grep -c asan -- the linked subject carries the sanitizer runtime interface
+INSTRUMENTATION_SELF_CHECK_3	libclang_rt.asan_osx_dynamic.dylib	otool -L build/eof-asan/eof-push-asan -- the runtime is linked, not merely compiled in
+INSTRUMENTATION_SELF_CHECK_4	AddressSanitizer: heap-buffer-overflow ... in lexNextChar	measured ASAN report -- the runtime is ACTIVE and fired on the real production function
+RELEVANT_TRANSLATION_UNIT_INSTRUMENTED	YES	src/lexer.c (the unit containing lexNextChar) is the instrumented unit
+PRODUCTION_IMPLEMENTATION_EXERCISED	YES -- the subject links src/lexer.c itself; the harness calls the production public entry point lex() and the defect was reported INSIDE lexNextChar by the runtime's own stack trace	measured ASAN stack: #0 lexNextChar, #1 lexCore, #2 lex
+SURROGATE_IMPLEMENTATION_USED	NO -- no copy, shadow or re-implementation of lexNextChar exists in the harness	tools/quality/legacy-c-lexer-eof-safety.c header comment
+INSTRUMENTED_BINARY_VERIFIED	YES	measured
+SANITIZER_QUALIFICATION_AVAILABLE	YES	measured

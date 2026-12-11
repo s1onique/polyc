@@ -1,0 +1,31 @@
+PATH	CLASS	AUTHORIZATION	NOTE
+src/lexer.c	PRODUCTION	AUTHORIZED	changes limited to lexNextChar and the smallest directly necessary supporting logic; a directly related helper in the same file only if causal necessity is established
+docs/acts/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01.md	GOVERNANCE	AUTHORIZED	ACT registration document
+docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01.md	GOVERNANCE	AUTHORIZED	handoff document
+docs/factory/act-handoff-map.tsv	GOVERNANCE	AUTHORIZED	incumbent registration map row
+docs/ROADMAP.md	GOVERNANCE	AUTHORIZED	ADDITIVE entry only; historical qualification claims not rewritten
+evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/**	EVIDENCE	AUTHORIZED	this ACT's own evidence tree
+Makefile	VERIFICATION	AUTHORIZED_IF_NEEDED	target for reproducible EOF qualification only; must not change production defaults
+tools/quality/ (new bounded native C memory-safety harness + EOF fixtures)	VERIFICATION	AUTHORIZED_IF_REQUIRED	must exercise the ACTUAL production implementation; no standalone copy of lexNextChar
+src/lexer.h	PRODUCTION	NOT_AUTHORIZED	no header change anticipated; public API delta must be 0
+src/ (any other file)	PRODUCTION	NOT_AUTHORIZED	no other production file may change
+tools/quality/wp001-driver-takeover01-diff.HC	VERIFICATION	NOT_AUTHORIZED	frozen WP-001 oracle
+tools/quality/wp001-driver-takeover01-oracle-controls.HC	VERIFICATION	NOT_AUTHORIZED	frozen WP-001 negative-control harness
+frozen WP-001 case contracts / negative-control contracts	VERIFICATION	NOT_AUTHORIZED	immutable
+existing compiler oracle assertions	VERIFICATION	NOT_AUTHORIZED	immutable
+scripts/quality/ (factory harness / validator / gate)	GOVERNANCE	NOT_AUTHORIZED	no governance implementation change
+tools/factory/factory-no-python-check.HC	GOVERNANCE	NOT_AUTHORIZED	existing checker preserved
+evidence/<any other ACT>/**	EVIDENCE	NOT_AUTHORIZED	historical evidence immutable (F14)
+docs/acts/<any other ACT>/*.md	GOVERNANCE	NOT_AUTHORIZED	historical documents immutable
+docs/factory/HANDOFF-<any other ACT>.md	GOVERNANCE	NOT_AUTHORIZED	historical documents immutable
+src/ (lexer ownership migration)	PRODUCTION	NOT_AUTHORIZED	out of scope: lexer ownership migration
+src/ (general lexer refactoring)	PRODUCTION	NOT_AUTHORIZED	out of scope: general lexer refactoring
+src/ (assembler scratch-file collision)	PRODUCTION	NOT_AUTHORIZED	out of scope
+src/ (driver selector default)	PRODUCTION	NOT_AUTHORIZED	SELECTOR_DEFAULT_CHANGE_AUTHORIZED=NO
+docs/factory/DOCTRINE.md	GOVERNANCE	NOT_AUTHORIZED	GOVERNANCE_IMPLEMENTATION_CHANGE_AUTHORIZED=NO
+AGENTS.md	GOVERNANCE	NOT_AUTHORIZED	GOVERNANCE_IMPLEMENTATION_CHANGE_AUTHORIZED=NO
+new dependency	DEPENDENCY	NOT_AUTHORIZED	no new dependency without explicit justification
+new branch	BRANCH	NOT_AUTHORIZED	NEW_BRANCH_AUTHORIZED=NO
+git push / merge / history rewrite	GIT	NOT_AUTHORIZED	PUSH_AUTHORIZED=NO; MERGE_AUTHORIZED=NO; HISTORY_REWRITE_AUTHORIZED=NO
+python source / invocation / execution edge	PROCESS	NOT_AUTHORIZED	PYTHON_AUTHORIZED=NO
+docs/acts/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION05.md	GOVERNANCE	NOT_AUTHORIZED	CORRECTION05_AUTHORIZED=NO

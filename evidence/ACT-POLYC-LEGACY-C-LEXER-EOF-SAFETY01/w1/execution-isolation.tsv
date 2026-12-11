@@ -1,0 +1,9 @@
+KEY	VALUE	SOURCE
+COMPILER_TEST_EXECUTION	SERIAL	ACT W1.4; observed: every suite in this work package was executed one at a time
+CONCURRENT_GATE_EXECUTION	FORBIDDEN	ACT W1.4
+ARBITRARY_EXTERNAL_COMPILER_OVERLAP	NOT_QUALIFIED	the production assembler scratch-file implementation remains unqualified for arbitrary overlapping compiler invocations	ACT W1.4; predecessor R05/D05 residue
+CANONICAL_WP001_LOCK_RESPECTED	YES	the canonical caller's own lock was used as-is (WP001_TAKEOVER_LOCK=build/wp001-takeover.lock); no change to the lock implementation was made or needed	Makefile wp001-takeover-execute
+LOCK_SCOPE_CAVEAT	The lock serializes THIS target's own qualification operations only. It does NOT protect unrelated external compiler invocations, and no such claim is made.	Makefile comment block at the wp001-takeover-execute rule
+LOCK_IMPLEMENTATION_MODIFIED	NO	no change to the lock implementation was authorized or performed
+OBSERVED_LOCK_TRACE	WP001_TAKEOVER_LOCK_ACQUIRED=<lock>; WP001_TAKEOVER_DEPS_RESOLVED=1; WP001_TAKEOVER_WORKSPACE_PREPARED=<run>; matrix; controls; owned release	make wp001-takeover-execute
+LOCK_RELEASE_OWNED	YES	the release refused to remove a lock this invocation does not own (owner.pid check), so the observed release is an OWNED release	Makefile release() function
