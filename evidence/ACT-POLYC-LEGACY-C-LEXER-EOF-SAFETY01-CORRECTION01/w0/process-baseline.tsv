@@ -1,0 +1,36 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ACT_ID	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01	ACT_TEXT
+NO_PYTHON_CHECK_COMMAND	sh scripts/quality/factory-no-python-check.sh	actual incumbent checker
+NO_PYTHON_CHECK_TRACKED_PYTHON	12	measured (POLYC_TOOLS_TRACKED_PYTHON=12)
+NO_PYTHON_CHECK_TRACKED_INSPECTED	7440	measured (POLYC_TOOLS_TRACKED_INSPECTED=7440)
+NO_PYTHON_CHECK_TRACKED_PASSES	7433	measured (POLYC_TOOLS_TRACKED_PASSES=7433)
+NO_PYTHON_CHECK_STATUS	FAIL	measured (STATUS=FAIL)
+REPORTED_TWELVE_INHERITED_VIOLATIONS_CONFIRMED	YES	the twelve inherited violations are CURRENT truth, not an assumed count
+NEW_TRACKED_PYTHON_STATE_AT_ENTRY	0	no Python file is added or modified by this ACT
+NEW_PYTHON_EXECUTION_EDGES_AT_ENTRY	0	this ACT introduces no Python execution edge
+NEW_PYTHON_INVOCATIONS_AT_ENTRY	0	this ACT invokes no Python
+REPOSITORY_WIDE_NO_PYTHON_STATUS	FAIL_WITH_12_INHERITED_VIOLATIONS	measured; the checker is not wired into gate-fast and emits its verdict only when invoked explicitly (AGENTS.md F-NO-PYTHON pointer, C2.9 residue)
+INHERITED_PYTHON_RESIDUE_CLASSIFICATION	NON_BLOCKING_GOVERNANCE_RESIDUE	DOCTRINE §25; the inherited violations are unrelated to this ACT's bounded EOF qualification subject and are preserved, not repaired
+LISTED_VIOLATION_01	scripts/quality/llvm-byte-memory01-test.sh forbidden Python invocation	measured
+LISTED_VIOLATION_02	scripts/quality/llvm-cap-table-verifier.py forbidden Python source suffix	measured
+LISTED_VIOLATION_03	scripts/quality/llvm-intops01-test.sh forbidden Python invocation	measured
+LISTED_VIOLATION_04	scripts/quality/llvm-memory01-red-test.sh forbidden Python invocation	measured
+LISTED_VIOLATION_05	scripts/quality/llvm-spike-test.sh forbidden Python invocation	measured
+LISTED_VIOLATION_06	tools/quality/bootstrap02-corpus-runner.py forbidden Python source suffix	measured
+LISTED_VIOLATION_07	tools/quality/bootstrap02-error-corpus.py forbidden Python source suffix	measured
+LISTED_VIOLATION_08	tools/quality/bootstrap03-corpus-runner.py forbidden Python source suffix	measured
+LISTED_VIOLATION_09	tools/quality/bootstrap03-error-corpus.py forbidden Python source suffix	measured
+LISTED_VIOLATION_10	tools/quality/bootstrap04-corpus-runner.py forbidden Python source suffix	measured
+LISTED_VIOLATION_11	tools/quality/bootstrap04-error-corpus.py forbidden Python source suffix	measured
+LISTED_VIOLATION_12	tools/quality/llvm-gep01-test.HC known PolyC -> Python execution edge (callgraph inventory)	measured
+F_POLYC_TOOLS_CHECKER_STATUS	NOT_YET_LANDED	AGENTS.md F-POLYC-TOOLS pointer: tools/factory/factory-polyc-tools-check.HC does not yet exist; the pointer records the contract and the gate does not yet enforce it
+LEGACY_NON_POLYC_TOOLS_REGISTRY	docs/factory/LEGACY-NON-POLYC-TOOLS.tsv	actual file present (3534 bytes)
+QUALITY_GATE_FAST	scripts/quality/gate-fast.sh	actual incumbent gate; fast, no compiler build
+QUALITY_GATE_PUSH	scripts/quality/gate-push.sh	actual incumbent gate; exhaustive
+RANGE_VALIDATOR	scripts/quality/factory-v2-range-check.sh	actual incumbent validator
+COMMIT_MSG_CHECKER	scripts/quality/factory-v2-commit-msg-check.sh	actual incumbent checker (takes a commit-message FILE path, not a commit id)
+TRAILER_COMPAT_LIBRARY	scripts/quality/factory-v2-trailer-compat.inc	shared by range-check and commit-msg-check; normalizes HALT_CLASS/BLOCKS_NEXT for git interpret-trailers
+APPEND_ONLY_HOOK	.githooks/pre-push	enforces replace-ref emptiness, ref deletion rejection and fast-forward-only updates of refs/heads/main
+APPEND_ONLY_SUITE	scripts/quality/factory-append-only-test.sh (NC1..NC11)	permanent regression suite; F5 forbids weakening it
+CANONICAL_LOCK	canonical lock honored by the wp001-takeover-execute target	Makefile target body
+EXECUTION_ISOLATION	SERIAL_BY_DEFAULT	ACT_TEXT §7.3; the canonical lock does not protect unrelated compiler invocations

@@ -1,0 +1,39 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ACT_ID	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01	ACT_TEXT
+PREDECESSOR_ACT	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01	ACT_TEXT §2.1
+PREDECESSOR_ENTRY_HEAD	1dc55c3b44257792038edc50927c7d25068bb0b0	git rev-parse 31c325c36c1eac9ff89771ecdfab7f97bd9c052d^~3 (validator ENTRY)
+PREDECESSOR_FIRST_RED	f14a4d7243b68064c62ef8046142898d41b86787	validator FIRST
+PREDECESSOR_IMPLEMENTATION_SUBJECT	9d651fd39b8d05e8477a00147800087bdc88d98e	git rev-list --first-parent --reverse 1dc55c3b..31c325c3 | phase IMPL
+PREDECESSOR_EVIDENCE_SUBJECT	195c85a647666af0bd606846ba7391237b630e87	git rev-list --first-parent --reverse 1dc55c3b..31c325c3 | phase EVIDENCE
+PREDECESSOR_CLOSE	31c325c36c1eac9ff89771ecdfab7f97bd9c052d	git rev-list --first-parent --reverse 1dc55c3b..31c325c3 | phase CLOSE
+PREDECESSOR_RECEIPT	ee7211cda5d3becf50b474c972788e2f16799e47	git rev-parse HEAD
+PREDECESSOR_EXPECTED_IDENTITIES_MATCH	YES	comparison against ACT_TEXT §2.1
+PREDECESSOR_ANCESTRY_VERIFIED	YES	git rev-list --first-parent --reverse 1dc55c3b44257792038edc50927c7d25068bb0b0..31c325c36c1eac9ff89771ecdfab7f97bd9c052d
+PREDECESSOR_RANGE_COMMAND	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 31c325c36c1eac9ff89771ecdfab7f97bd9c052d	actual incumbent validator
+PREDECESSOR_RANGE_EXIT	0	measured
+PREDECESSOR_RANGE_STATUS	PASS	measured
+PREDECESSOR_RANGE_OUTPUT	ACT=ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 ENTRY=1dc55c3b44257792038edc50927c7d25068bb0b0 FIRST=f14a4d7243b68064c62ef8046142898d41b86787 CLOSE=31c325c36c1eac9ff89771ecdfab7f97bd9c052d COMMITS=4 VERDICT=PASS STATUS=PASS	measured
+IMMEDIATE_PREDECESSOR_RANGE_STATUS	PASS	measured at the predecessor CLOSE
+IMMEDIATE_PREDECESSOR_TERMINAL_CLOSE_COUNT	1	validator rule 4 (exactly one CLOSE, last in range)
+IMMEDIATE_PREDECESSOR_FIRST_PHASE	RED	validator rule 3
+RECEIPT_RAW_TRAILER_PARSE	EMPTY	git log -1 --format=%B ee7211cd | git interpret-trailers --parse
+RECEIPT_ACT_LIKE_TRAILER_COUNT	0	factory_trailer_act_like_count over the raw receipt message
+RECEIPT_CARRIES_ACT_TRAILER	NO	measured
+RECEIPT_CARRIES_ACT_PHASE_TRAILER	NO	measured
+RECEIPT_CARRIES_ACT_VERDICT_TRAILER	NO	measured
+RECEIPT_CARRIES_PROHIBITED_LIFECYCLE_TRAILER	NO	measured with the incumbent trailer parser
+RECEIPT_IS_ORDINARY_NON_ACT_COMMIT	YES	fail-closed classification per GIT-METADATA.md §2.5.2 (no ACT-like key at all)
+RECEIPT_LEGALITY	LEGAL	ordinary descendant commit of the terminal CLOSE carrying no ACT trailer; established precedent commits 03c39dc2 and 299bf837
+PREDECESSOR_RANGE_AT_HEAD_STATUS	FAIL	measured: the validator rejects HEAD as a CLOSE argument because the receipt carries no parseable Factory trailer block
+PREDECESSOR_RANGE_AT_HEAD_REASON	CLOSE ee7211cda5d3becf50b474c972788e2f16799e47 carries no parseable Factory trailer block	measured
+PREDECESSOR_RANGE_AT_HEAD_INTERPRETATION	NOT_A_DEFECT	the validator takes a CLOSE commit as its second argument; the predecessor's terminal CLOSE is 31c325c3 and validates PASS there. The receipt is deliberately a non-ACT commit, so passing it as CLOSE is an invalid invocation, not a range violation
+OLDER_PREDECESSOR_ACT	ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04	ACT_TEXT §2.3
+OLDER_PREDECESSOR_CLOSE	be9bce98db7bafb794b6074ead1f34bc73aa44c2	git rev-list --grep
+OLDER_PREDECESSOR_RANGE_COMMAND	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 be9bce98db7bafb794b6074ead1f34bc73aa44c2	actual incumbent validator
+OLDER_PREDECESSOR_RANGE_EXIT	1	measured
+OLDER_PREDECESSOR_RANGE_STATUS	FAIL	measured
+OLDER_PREDECESSOR_FAILURE_RULE	6	measured
+OLDER_PREDECESSOR_FAILURE_REASON	commit 09009b921b8bdbd5afbe5894fb4cf8c9cf571501 after CLOSE still carries ACT: ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04; ACT must not continue past CLOSE	measured
+OLDER_PREDECESSOR_FAILURE_COMMIT	09009b921b8bdbd5afbe5894fb4cf8c9cf571501	git rev-list --grep / validator reason
+R06_PRESERVED	YES	reproduced independently with the actual incumbent validator
+CORRECTION05_CREATED	NO	this ACT creates no successor to CORRECTION04

@@ -1,0 +1,35 @@
+ITEM	RECOVERED_VALUE	SOURCE	RECOVERY_NOTE
+S01	Every character access respects the valid input-storage extent	evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/w2/eof-safety-contract.tsv	recovered from the predecessor's frozen contract
+S02	Logical EOF is represented according to the existing lexer contract	same	recovered
+S03	Repeated EOF operations do not cause out-of-bounds access	same	recovered
+S04	Valid final input characters are not silently discarded	same	recovered
+S05	EOF does not introduce artificial tokens	same	recovered
+S06	EOF does not cause unbounded cursor advancement	same	recovered
+S07	Valid-input tokenization remains unchanged	same	recovered
+S08	Existing diagnostic semantics are preserved unless the old behavior was undefined	same	recovered
+S09	Input ownership and lifecycle remain valid	same	recovered
+S10	The correction does not require callers to satisfy a new undocumented buffer contract	same	recovered
+EOF01	empty source; zero tokens; cursor at 0	evidence/.../w2/witness-manifest.tsv + tools/quality/legacy-c-lexer-eof-safety.c EOF_CASES[0]	recovered
+EOF02	single character; one token; cursor at 1	same	same
+EOF03	"int x;"; cursor at 6	same	same
+EOF04	"int x;\n"; cursor at 7; lineno 2	same	same
+EOF05	"abc"; identifier consumed whole; cursor at 3	same	same
+EOF06	"abc\n"; cursor at 4; lineno 2	same	same
+EOF07	"\"abc"; defined diagnostic or rejection required	same	same
+EOF08	"int x = 1;\n"; five tokens; cursor at 11	same	same
+EOF09	repeated EOF observation; the cursor must not advance past the logical end	same	recovered; the required OBSERVATION is absent from the committed harness (see qualification-red.tsv)
+RED01	6-byte tight buffer with NO NUL sentinel through the production lexPushString route; no read outside the input-storage extent	same	recovered; the witness SOURCE is not tracked (see qualification-red.tsv)
+AC07	Successor admission mechanically and doctrinally established	ACT_TEXT §5.1	recovered
+AC08	Production scope, process baseline and terminality protocol frozen	ACT_TEXT §5.1	recovered
+AC09	Historical EOF contract and disputed acceptance requirements recovered	ACT_TEXT §5.2	recovered
+AC11	Incumbent behavioral predicate deficiencies discriminated or independently refuted	ACT_TEXT §5.2	recovered
+AC16	First same-ACT phase legally RED with frozen principal evidence before correction	ACT_TEXT §5.2	recovered
+AC22	Independent corrected witness reconstruction passes	ACT_TEXT §5.3	recovered
+AC24	EOF01-EOF08 behavioral qualification passes	ACT_TEXT §5.3	recovered
+AC35	E09 or explicitly identified equivalent C-side discriminator qualifies under OFF	ACT_TEXT §5.4	recovered
+AC40	Mandatory incumbent compiler conservation matrix passes on qualified subjects	ACT_TEXT §5.5	recovered
+AC46	External receipt absent or mechanically legal; no prohibited same-ACT descendants	ACT_TEXT §5.5	recovered
+E08	POLYC-SIDE CAUSAL MUTATION CHANGES G1 (the PolyC driver really owns the route)	evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04/resume02/ac27-driver-causal-conservation.tsv	recovered verbatim from the authoritative CORRECTION04 evidence
+E09	C-SIDE MUTATION CHANGES G0 (the C chain really is the oracle)	same	recovered verbatim
+E10	C-SIDE MUTATION IS DORMANT UNDER SELECTOR ON (the C chain is no longer authoritative)	same	recovered verbatim
+E11	RESTORATION: the UNMUTATED G0 still compiles normally	same	recovered verbatim

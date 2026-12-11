@@ -1,0 +1,38 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ACT_ID	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01	ACT_TEXT
+AUTHORIZED	tools/quality/legacy-c-lexer-eof-safety.c	Bounded verification-harness correction
+AUTHORIZED	EOF-specific fixture and expectation files	Allowed when required for reproducibility
+AUTHORIZED	EOF-specific native test fixtures	Allowed subject to incumbent tooling doctrine
+AUTHORIZED	Makefile	EOF qualification target only, if mechanically necessary
+AUTHORIZED	EOF-specific PolyC verification driver	Allowed if needed
+AUTHORIZED	EOF-specific shell bootstrap glue	Within incumbent F-POLYC-TOOLS limits (shell <= 50 LOC bootstrap glue only)
+AUTHORIZED	docs/acts/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01.md	Required
+AUTHORIZED	docs/handoffs/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01.md	Required
+AUTHORIZED	docs/factory/act-handoff-map.tsv	Additive registration only
+AUTHORIZED	docs/ROADMAP.md	Additive entry only
+AUTHORIZED	evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01/	New ACT evidence directory
+FORBIDDEN	src/**	ACT_TEXT §3.2
+FORBIDDEN	tools/bootstrap/**	ACT_TEXT §3.2
+FORBIDDEN	Existing production driver selectors	ACT_TEXT §3.2
+FORBIDDEN	Existing parser implementation	ACT_TEXT §3.2
+FORBIDDEN	Existing lexer implementation	ACT_TEXT §3.2
+FORBIDDEN	Existing token representation	ACT_TEXT §3.2
+FORBIDDEN	Existing public compiler interfaces	ACT_TEXT §3.2
+FORBIDDEN	Existing WP001 oracle implementation	ACT_TEXT §3.2
+FORBIDDEN	Existing WP001 negative-control implementation	ACT_TEXT §3.2
+FORBIDDEN	Frozen WP001 case contracts	ACT_TEXT §3.2
+FORBIDDEN	Frozen WP001 control contracts	ACT_TEXT §3.2
+FORBIDDEN	Historical mutation manifests	ACT_TEXT §3.2
+FORBIDDEN	AGENTS.md	ACT_TEXT §3.2
+FORBIDDEN	docs/factory/DOCTRINE.md	ACT_TEXT §3.2
+FORBIDDEN	Factory validator implementations	ACT_TEXT §3.2
+FORBIDDEN	Factory commit-message checker implementations	ACT_TEXT §3.2
+FORBIDDEN	Historical ACT documents	ACT_TEXT §3.2
+FORBIDDEN	Historical HANDOFF documents	ACT_TEXT §3.2
+FORBIDDEN	Historical evidence directories	ACT_TEXT §3.2
+PRODUCTION_CONSERVATION_INVARIANT	TRACKED_PRODUCTION_FILES_CHANGED=0; PRODUCTION_SEMANTIC_DELTA=0; PUBLIC_API_DELTA=0; ABI_DELTA=0; DRIVER_SELECTOR_DELTA=0; LEXER_SELECTOR_DELTA=0; INPUT_OWNERSHIP_DELTA=0	ACT_TEXT §3.3
+ORIGINAL_EOF_REPAIR_BYTE_IDENTITY_AT_ENTRY	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	git show HEAD:src/lexer.c | shasum -a 256
+DISPOSABLE_EXPERIMENTAL_COPIES	PERMITTED_ONLY_FOR_HISTORICAL_RECONSTRUCTION_AND_AUTHORIZED_CAUSAL_WITNESSES	ACT_TEXT §3.2; such copies never become tracked production changes
+NO_NEW_C_RUNNER	REQUIRED	prefer extending the existing authorized C harness; do not introduce a general-purpose non-PolyC tooling subsystem
+SHELL_BUDGET	<= 50 LOC bootstrap glue per new shell tool	F-POLYC-TOOLS (AGENTS.md pointer; DOCTRINE §27)
+SHELL_LOC_GATE	sh scripts/quality/shell-loc-gate.sh	actual incumbent gate

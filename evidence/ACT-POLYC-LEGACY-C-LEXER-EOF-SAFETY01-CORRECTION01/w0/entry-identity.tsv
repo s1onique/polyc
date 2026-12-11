@@ -1,0 +1,31 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ACT_ID	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01	ACT_TEXT
+REPOSITORY_MATCH	YES	git rev-parse --show-toplevel equals ACT_TEXT repository path
+REPOSITORY	/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc	git rev-parse --show-toplevel
+BRANCH	main	git branch --show-current
+ENTRY_HEAD	ee7211cda5d3becf50b474c972788e2f16799e47	git rev-parse HEAD
+EXPECTED_ENTRY_HEAD	ee7211cda5d3becf50b474c972788e2f16799e47	ACT_TEXT
+ENTRY_HEAD_MATCH	YES	comparison
+ENTRY_TREE	1b038b91df7849565eee19a8f3c4432713be2b9c	git rev-parse HEAD^{tree}
+EXPECTED_ENTRY_TREE	1b038b91df7849565eee19a8f3c4432713be2b9c	ACT_TEXT
+ENTRY_TREE_MATCH	YES	comparison
+WORKTREE_CLEAN	YES	git status --porcelain=v1 --untracked-files=all returned empty output
+REPLACE_REFS	0	git replace -l returned empty output
+REFS_REMOTES_ORIGIN_MAIN	ee7211cda5d3becf50b474c972788e2f16799e47	git rev-parse refs/remotes/origin/main
+REMOTE_SERVER_STATE_VERIFIED	NO	no remote query performed; a remote-tracking ref is not proof of remote server state
+FETCH_PULL_REBASE_PERFORMED	NO	no synchronization operation performed
+COMMIT_COUNT_IN_HISTORY	1711	git rev-list --count HEAD
+SRC_LEXER_C_SHA256_AT_ENTRY	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	git show HEAD:src/lexer.c | shasum -a 256
+SRC_LEXER_C_DEFECTIVE_SHA256	4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213	git show 1dc55c3b44257792038edc50927c7d25068bb0b0:src/lexer.c | shasum -a 256
+SRC_LEXER_C_REPAIRED_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	git show 9d651fd39b8d05e8477a00147800087bdc88d98e:src/lexer.c | shasum -a 256
+SRC_LEXER_C_REPAIRED_SHA256_MATCHES_EXPECTED	YES	comparison against ACT_TEXT §2.2
+SRC_LEXER_C_DEFECTIVE_SHA256_MATCHES_EXPECTED	YES	comparison against ACT_TEXT §2.2
+SRC_LEXER_H_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	git show HEAD:src/lexer.h | shasum -a 256
+SRC_LEXER_H_SHA256_MATCHES_EXPECTED	YES	comparison against ACT_TEXT §2.2
+EOF_HARNESS_SHA256_AT_ENTRY	0ce124de1c12ad4f615fae6b148e90478a9a75c31c364feba07e75e20c65a65c	git show HEAD:tools/quality/legacy-c-lexer-eof-safety.c | shasum -a 256
+EOF_HARNESS_SHA256_AT_PREDECESSOR_CLOSE	0ce124de1c12ad4f615fae6b148e90478a9a75c31c364feba07e75e20c65a65c	git show 31c325c36c1eac9ff89771ecdfab7f97bd9c052d:tools/quality/legacy-c-lexer-eof-safety.c | shasum -a 256
+EOF_HARNESS_UNCHANGED_BY_RECEIPT	YES	comparison
+NATIVE_C_COMPILER	Apple clang version 15.0.0 (clang-1500.0.40.1)	cc --version
+NATIVE_C_TARGET	arm64-apple-darwin23.6.0	cc --version
+MAKE_VERSION	GNU Make 3.81	make --version
+ENTRY_IDENTITY	PASS	all required entry predicates measured and satisfied
