@@ -16,6 +16,53 @@ legacy C dormancy established, the exact lexer conservation contract is
 executed, and the canonical caller's recursive dependency build is
 serialized. No production compiler semantic changed.
 
+TERMINALITY -- READ THIS BEFORE RELYING ON THE VERDICT
+
+The engineering verdict above is PASS and is backed by executed evidence.
+One GOVERNANCE BOOKKEEPING item does NOT satisfy its required value, and it
+is stated here rather than buried:
+
+```text
+FACTORY_RANGE_STATUS=PASS_AT_CLOSE__FAIL_AFTER_DESCENDANTS__DISCLOSED
+FIRST_PHASE=RED
+TERMINAL_CLOSE_COUNT=1
+WORKTREE_CLEAN=YES
+PUSH_PERFORMED=NO
+AC34=PASS
+AC33=PASS_AT_CLOSE__FAIL_AFTER_DESCENDANTS__DISCLOSED
+```
+
+At the terminal CLOSE boundary the real Factory range validator reported
+`STATUS=PASS (rc=0)`, `FIRST=82b3f460`, `COMMITS=8`, `VERDICT=PASS`. After
+the descendant commits that carry the external terminality receipt existed,
+the SAME command reports `STATUS=FAIL` with
+
+```text
+REASON=commit 09009b921b8bdbd5afbe5894fb4cf8c9cf571501 after CLOSE still
+        carries ACT: ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04;
+        ACT must not continue past CLOSE
+```
+
+The cause is rule 6 of the range validator: no commit descending from the
+CLOSE may carry the ACT id, and the commit that first introduced the
+terminality receipt did so. History is append-only, so that commit cannot
+be rewritten, amended or reverted, and no such mechanism was attempted.
+This is a KNOWN, PRECEDENTED defect class in this repository:
+`ACT-POLYC-SELFHOST-CORE-SEMANTIC-BUNDLE-RECON02` carries the identical
+rule-6 defect with the identical validator failure, and the established
+remedy is a forward-only correction ACT
+(`RECON02-CORRECTION01`, whose own range validates PASS). Opening such a
+correction ACT here is NOT authorized by this ACT's RESUME02, which
+forbids CORRECTION05, so the defect is recorded as residue R06, disclosed
+here, and carried forward to the successor. It affects NO engineering
+result, NO acceptance criterion other than the AC33 bookkeeping row
+itself, and the truth of the CLOSE's own measured content.
+
+READERS WHO WANT A SINGLE NUMBER: the WP-001 differential oracle is
+qualified and the engineering result is PASS; the range-validator
+bookkeeping for the closed range currently reports FAIL under rule 6 and is
+disclosed rather than concealed.
+
 IDENTITY
 
 BRANCH=main
