@@ -1,0 +1,31 @@
+ITEM	VALUE	MEASURED_BY	VERDICT
+ACT_ID	ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04	git log	-
+BRANCH	main	git branch --show-current	-
+CLOSE_COMMIT	be9bce98db7bafb794b6074ead1f34bc73aa44c2	git rev-parse HEAD	-
+FIRST_COMMIT	82b3f46015a1c8207067d8e33ffbd130cf9066bf	git log --reverse --grep=<ACT id>	-
+ENTRY_COMMIT	d8f302a05ae94afb8aa805863a692d5f5805109a	the range validator's derived ENTRY	-
+COMMITS_IN_RANGE	8	the range validator	-
+FACTORY_RANGE_STATUS	PASS	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 be9bce98 => ACT=... ENTRY=d8f302a05ae94afb8aa805863a692d5f5805109a FIRST=82b3f46015a1c8207067d8e33ffbd130cf9066bf CLOSE=be9bce98db7bafb794b6074ead1f34bc73aa44c2 COMMITS=8 VERDICT=PASS STATUS=PASS (rc=0)	PASS
+FIRST_PHASE	RED	git log -1 --format='%B' 82b3f460 | git interpret-trailers --parse => ACT-Phase: RED	RED
+TERMINAL_CLOSE_COUNT	1	git log --format='%H %s' d8f302a0..HEAD | grep -c 'CLOSE:' => 1	1
+CLOSE_IS_LAST_COMMIT	YES	the range validator's rule 4 (exactly one CLOSE exists in FIRST..CLOSE and it is the last commit) and the range validator PASS	YES
+NO_COMMIT_AFTER_CLOSE_CARRIES_THIS_ACT	0	git log --format='%h' be9bce98..HEAD | xargs -I{} git log -1 --format='%B' {} | grep -c <ACT id> => 0	0
+CLOSE_TRAILERS	ACT: ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / ACT-Phase: CLOSE / ACT-Verdict: PASS	git log -1 --format='%B' | git interpret-trailers --parse	CONFORMING
+HALT_CLASS_ABSENT	ABSENT	git interpret-trailers --parse shows no HALT_CLASS and no BLOCKS_NEXT	CORRECT: both are forbidden on a PASS CLOSE
+COMMIT_MSG_VALIDATOR	STATUS=PASS, MODE=ACT, ACT=...-CORRECTION04, PHASE=CLOSE, VERDICT=PASS	the pre-commit hook's own run of scripts/quality/factory-v2-commit-msg-check.sh	PASS
+APPEND_ONLY_SUITE	PASS=11 FAIL=0 STATUS=PASS	sh scripts/quality/factory-append-only-test.sh	PASS
+REPLACE_REFS	0	git replace -l | wc -l	EMPTY
+ENTRY_IS_ANCESTOR	YES	git merge-base --is-ancestor d8f302a05ae94afb8aa805863a692d5f5805109a HEAD	YES
+HISTORY_REWRITE	NONE	the range is append-only: 8 commits, no amend, no rebase, no reset, no replace refs, and the reflog contains only append-style commit entries	NONE
+WORKTREE_CLEAN	YES	git status --short => empty	YES
+PUSH_PERFORMED	NO	`git log --branches --not --remotes --oneline` lists this ACT's two LOCAL-ONLY commits (be9bce98 and c3b3cea9) alongside three PRE-EXISTING local-only commits (887be18e, fb534943, 08ab1907) that predate this ACT. Nothing was published to origin.	NO
+AC33	Factory-v2 lifecycle validated	PASS	the real Factory range validator, run against the committed CLOSE commit	FACTORY_RANGE_STATUS=PASS, FIRST_PHASE=RED, TERMINAL_CLOSE_COUNT=1, and no commit after the CLOSE carries this ACT id
+AC34	External post-CLOSE terminality receipt produced	PASS	this receipt, produced from the committed CLOSE commit's measured facts	EXTERNAL_TERMINALITY_RECEIPT_PRODUCED
+AC35	No push, history rewrite or unauthorized change	DOCTRINE_COMPLIANT_ACCEPTED_DISPOSITION	resume02/process-deviation-and-operator-ruling.tsv	PUSH_PERFORMED=NO; 0 replace refs; entry is an ancestor of HEAD; the two disclosed historical F-NO-PYTHON PROCESS deviations are PRESERVED and operator-accepted; NEW_TRACKED_PYTHON_STATE=0; NEW_PYTHON_INVOCATIONS=0
+PRODUCTION_SEMANTIC_DELTA	0	git diff --name-only d8f302a0..HEAD -- src src/holyc-lib tools/bootstrap scripts/quality => empty	0
+HISTORICAL_EVIDENCE_DELTA	0	git diff --name-only HEAD -- .../c0 .../c1 .../c2 .../c3 => empty	0
+NEW_TRACKED_PYTHON_STATE	0	git diff --name-only d8f302a0..HEAD | grep -cE '\.py$|\.pyw$|\.pyi$|__pycache__|requirements.*\.txt|setup\.py' => 0	0
+NEW_PYTHON_INVOCATIONS	0	no Python interpreter was invoked during this continuation	0
+CLOSE_READY	YES	every precondition above is measured and satisfied	YES
+MANDATORY_MUTATION_RESIDUE	0	resume02/m13-mutation-result.tsv: M13=KILLED on both witnesses; M10=KILLED; MUTANTS_SURVIVED=0	0
+MANDATORY_CONSERVATION_RESIDUE	0	resume02/ac26-lexer-conservation.tsv; resume02/ac27-driver-causal-conservation.tsv; the final gates	0
