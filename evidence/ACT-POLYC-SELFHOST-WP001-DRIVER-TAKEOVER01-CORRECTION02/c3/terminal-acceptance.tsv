@@ -1,0 +1,35 @@
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
+# c3 -- TERMINAL ACCEPTANCE.
+#
+# AC01..AC19 are decided by the recorded executions cited in each row.
+# AC20 depends on an EXTERNAL terminality receipt that can only exist
+# AFTER the CLOSE commit, so it is NOT predeclared here.
+
+AC	RESULT	EVIDENCE
+AC01 entry identity and scope	PASS	c0/entry-and-red.tsv sections 1-3: main, b04994d8, tree 96f7c762, clean worktree, no replacement refs, five file digests; predecessor CORRECTION01 terminal with factory-v2 range PASS
+AC02 six original RED witnesses reproduced	PASS	c0/entry-and-red.tsv sections 6-7: eight controlled rows all AGREE/PASS while contradicting their contracts, plus the four genuine production witnesses
+AC03 expected NONE enforced	PASS	c1/implementation-witnesses.tsv W1 FAIL EXPECTATION_MISMATCH; control NC01/NC02 sensitive
+AC04 D13 actual dash file observed	PASS	c0/measured-contracts.tsv D13 (`-` 283 bytes, assembled by `cc -c`), cases.tsv `-:ASM` count 1, W6 PASS on the valid artifact and FAIL when missing/corrupt (NC08/NC09)
+AC05 D29/D30 expectations corrected	PASS	cases.tsv declares case.out.o:OBJECT for both; discrepancy reported in the table comment and c0/measured-contracts.tsv
+AC06 Mach-O bundle distinct from dylib	PASS	c1 W2 FAIL with CLASS=BUNDLE against a DYLIB expectation; NC03 sensitive
+AC07 D14 complete three-artifact roster	PASS	c2/production-differential.tsv D14 PASS with libcase.out.dylib + libcase.out.a + input.o; NC04/NC05 sensitive to each companion
+AC08 companion object/archive mutations detected	PASS	c1 W3 FAIL PRODUCERS_DISAGREE (identical dylib, differing input.o); NC04/NC05/NC06 sensitive
+AC09 architecture validation effective	PASS	c1 W4A FAIL INVALID_OBSERVATION (ARCH=2 x86_64 where arm64 required); NC12 sensitive
+AC10 required-symbol validation effective	PASS	c1 W4B FAIL EXPECTATION_MISMATCH (SYMS=0 for `_main`); NC13 sensitive
+AC11 executable runtime validation effective	PASS	c1 W4C FAIL (RUNTIME=3 where 7 is required); NC14 sensitive; D02/D22 PASS with runtime 7
+AC12 truncated ELF rejected, correct path read	PASS	c1 W5 FAIL INVALID_OBSERVATION for the 17-byte ELF-magic file; NC11 sensitive; the classifier uses its `path` parameter and validates EI_CLASS/EI_DATA/18-byte e_type/full 52-64-byte header
+AC13 all 30 cases executed and expectations satisfied	PASS	c2/production-differential.tsv: CASES=30 CASES_EXECUTED=30 INVALID_OBSERVATIONS=0 G0_EXPECTATION_FAILURES=0 G1_EXPECTATION_FAILURES=0
+AC14 G0/G1 differential passes independently	PASS	c2/production-differential.tsv G0_G1_DISAGREEMENTS=0 DIFFERENTIAL=PASS, with EQUIV reported separately per case
+AC15 all 16 negative controls sensitive	PASS	c2/oracle-negative-controls.tsv SUITE_CONTROLS=16 SUITE_SENSITIVE=16 SUITE=PASS
+AC16 production sources unchanged	PASS	c2/conservation.tsv: `git diff --stat -- src tools/bootstrap` empty; entry digests of src/main.c, src/cli.c and the driver subject unchanged
+AC17 parser/lexer conservation maintained	PASS	c2/conservation.tsv: parser-padding-test PASS (fixed point, negative control, mutation load-bearing); lexer07 89, lexer08 45, lexer09 23, zero failures (the historical 376/376 count is disclosed as not re-printed by the current target)
+AC18 causal, dormancy and bootstrap checks maintained	PASS	c2/conservation.tsv: WP001_EMIT_LLVM_CONFLICT_RED=NOT_FIRED exit 0; driver subject digest unchanged; G0 selector OFF, G1 selector ON
+AC19 canonical gates and Factory checks satisfied	PASS	c2/conservation.tsv: gate-fast VERDICT=PASS exit 0; gate-push VERDICT=PASS exit 0
+AC20 terminal CLOSE and external terminality receipt	PENDING_AT_C2	the CLOSE commit carries ACT-Verdict=PASS with DISPOSITION=PASS_WP001_DIFFERENTIAL_ORACLE_CORRECTED; the read-only terminality receipt is produced AFTER that commit and is kept OUTSIDE the repository. It is NOT claimed here.
+
+# Independent-witness discipline (ACT section 11): every structural claim
+# above is corroborated by a platform tool rather than by the oracle
+# alone -- `file -b` for Mach-O/archive identity, `nm` for symbols,
+# `ar t` and an independent extraction for archive members, `cc -c` for
+# assembly validity, `wc -c` for the truncated file length, and direct
+# filesystem listing for presence and counts.
