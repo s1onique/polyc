@@ -373,16 +373,28 @@ static I64 OutKindFromName(U8 *s) {
 
 // Parse a non-negative decimal integer. Returns -1 when the string is
 // not a plain integer, and -2 when it would overflow a signed 64-bit
-// value. Overflow is detected BEFORE the multiply so arithmetic can
-// never wrap into a spurious valid value.
+// value.
+//
+// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W1.
+//
+// The predecessor guarded the MULTIPLY precondition only
+// (`v > 922337203685477580`), so the ADDITION could still overflow: at
+// v == 922337203685477580 the product is exactly representable, but
+// `v * 10 + digit` wraps for digit >= 8. A long enough digit string then
+// wraps back into a SMALL POSITIVE value, and "92233720368547758080"
+// was measured to parse as 0 and satisfy an exit expectation of 0.
+//
+// Both preconditions are now established BEFORE the arithmetic.
 static I64 ParseInt(U8 *s) {
   I64 n = 0;
   I64 v = 0;
   if (s[0] == 0) return -1;
   while (s[n] != 0) {
-    if (s[n] < 48 || s[n] > 57) return -1;
+    I64 digit = s[n] - 48;
+    if (digit < 0 || digit > 9) return -1;
     if (v > 922337203685477580) return -2;
-    v = v * 10 + (s[n] - 48);
+    if (v == 922337203685477580 && digit > 7) return -2;
+    v = v * 10 + digit;
     n = n + 1;
   }
   return v;
@@ -467,6 +479,15 @@ static I64 LoadCases(U8 *path) {
 
         // The id is the join key. A duplicate is a hard error.
         U8 *id = FLD[0];
+        // W6 -- NONEMPTY_CASE_ID. An empty key is not a key.
+        if (*id == 0) {
+          "REASON_DETAIL=empty case id at row %d (%d chars)\n", lineno, 0;
+          return -3;
+        }
+        if (*FLD[1] == 0) {
+          "REASON_DETAIL=empty argv at row %d\n", lineno;
+          return -3;
+        }
         I64 d = 0;
         while (d < CASECOUNT) {
           if (StrEq(ArenaAt(IVC[ExpBase(d) + EX_PRESENT]), id)) {
@@ -498,6 +519,15 @@ static I64 LoadCases(U8 *path) {
         else if (StrEq(FLD[4], "NO")) IVC[b + EX_OUTNONEMPTY] = 0;
         else { "REASON_DETAIL=bad stdout_nonempty at row %d\n", lineno; return -3; }
 
+        // W6 -- CROSS_FIELD_CONSISTENCY. "there is no stdout kind" and
+        // "stdout must be nonempty" contradict each other: the row would
+        // be unsatisfiable by construction, so it is rejected BEFORE a
+        // compiler is invoked instead of failing later as a case.
+        if (IVC[b + EX_OUTKIND] == OUTK_NONE && IVC[b + EX_OUTNONEMPTY] == 1) {
+          "REASON_DETAIL=contradictory stdout expectation at row %d\n", lineno;
+          return -3;
+        }
+
         I64 rt = ParseRuntime(FLD[7]);
         if (rt < -1) { "REASON_DETAIL=bad runtime field at row %d\n", lineno; return -3; }
         IVC[b + EX_RUNTIME] = rt;
@@ -522,6 +552,20 @@ static I64 LoadCases(U8 *path) {
             if (cls < 0) { "REASON_DETAIL=unknown class in roster at row %d\n", lineno; return -3; }
             if (cls == CLASS_NONE || cls == CLASS_INVALID) {
               "REASON_DETAIL=invalid expected class in roster at row %d\n", lineno;
+              return -3;
+            }
+            // W6 -- EXPECTED_ARTIFACT_PATH_UNIQUENESS. Two roster entries
+            // for the same relative path describe one file twice, so the
+            // row cannot be satisfied by any observation. Reject it as a
+            // TABLE error rather than as a later case mismatch.
+            I64 dupx = 0;
+            while (dupx < arts) {
+              I64 xb = ExpArtBase(c, dupx);
+              if (StrEq(ArenaAt(IVA[xb + EA_PATH]), spec)) dupx = arts + 1;
+              else dupx = dupx + 1;
+            }
+            if (dupx > arts) {
+              "REASON_DETAIL=duplicate expected artifact path at row %d\n", lineno;
               return -3;
             }
             I64 poff = ArenaPut(spec);
@@ -741,39 +785,63 @@ static I64 ClassifyFile(U8 *path, U8 *wd) {
   return CLASS_TEXT;
 }
 
-// Is `sym` present in `buf` as a WHOLE token?
+// Is `sym` present in `buf` as a DEFINED symbol record?
 //
-// The boundary test is what makes `_main` different from `_main_helper`:
-// a plain substring search would accept a symbol the table did not ask
-// for.
-static I64 SymbolToken(U8 *buf, I64 size, U8 *sym) {
+// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W5.
+//
+// The predecessor searched the `nm` output for the symbol name as a
+// whole TOKEN, so `nm` line "                 U _main" -- an UNDEFINED
+// REFERENCE -- satisfied a contract that requires a DEFINITION. A
+// longer symbol containing the required name was rejected by the token
+// boundary, but a reference was not, and the name could also occur in
+// any other text the reader printed.
+//
+// The record is now parsed FIELD BY FIELD:
+//
+//   <address> <type> <name>      a defined record (type is not U/u)
+//           U <name>             an undefined reference
+//
+// The name must occupy the WHOLE remainder of the line, so a longer
+// name cannot match, and only a defined type letter satisfies the
+// contract.
+static I64 SymbolDefined(U8 *buf, I64 size, U8 *sym) {
   I64 sl = Len(sym);
   if (sl == 0) return 0;
   I64 i = 0;
-  while (i + sl <= size) {
-    I64 j = 0;
-    I64 same = 1;
-    while (j < sl) {
-      if (buf[i + j] != sym[j]) { same = 0; j = sl; }
-      else j = j + 1;
+  while (i < size) {
+    I64 ls = i;
+    while (i < size && buf[i] != 10) i = i + 1;
+    I64 le = i;
+    if (i < size) i = i + 1;
+
+    I64 a = ls;
+    while (a < le && buf[a] == 32) a = a + 1;
+    I64 b = a;
+    while (b < le && buf[b] != 32) b = b + 1;
+    I64 t1 = b - a;
+
+    I64 typech = 0;
+    I64 p = b;
+    if (t1 == 1) {
+      // An undefined record has NO address column.
+      typech = buf[a];
+    } else if (t1 > 1) {
+      while (p < le && buf[p] == 32) p = p + 1;
+      if (p < le) { typech = buf[p]; p = p + 1; }
     }
-    if (same == 1) {
-      I64 okb = 0;
-      I64 oka = 0;
-      if (i == 0) okb = 1;
-      else {
-        I64 pb = buf[i - 1];
-        if (pb == 32 || pb == 9 || pb == 10) okb = 1;
+    while (p < le && buf[p] == 32) p = p + 1;
+    while (le > p && buf[le - 1] == 32) le = le - 1;
+    I64 nl = le - p;
+    if (typech != 0 && nl == sl) {
+      I64 k = 0;
+      I64 same = 1;
+      while (k < sl) {
+        if (buf[p + k] != sym[k]) { same = 0; k = sl; }
+        else k = k + 1;
       }
-      I64 ae = i + sl;
-      if (ae >= size) oka = 1;
-      else {
-        I64 pa = buf[ae];
-        if (pa == 32 || pa == 9 || pa == 10 || pa == 13) oka = 1;
-      }
-      if (okb == 1 && oka == 1) return 1;
+      // 85 = 'U', 117 = 'u': an UNDEFINED reference is not a definition.
+      if (same == 1 && typech != 85 && typech != 117) return 1;
     }
-    i = i + 1;
   }
   return 0;
 }
@@ -806,7 +874,7 @@ static I64 SymbolMask(U8 *path, U8 *wd, I64 c) {
   I64 bit = 1;
   while (i < ns) {
     U8 *sym = ArenaAt(SYMOFF[c * MAXSYM + i]);
-    if (SymbolToken(buf, size, sym) == 1) mask = mask + bit;
+    if (SymbolDefined(buf, size, sym) == 1) mask = mask + bit;
     bit = bit * 2;
     i = i + 1;
   }
@@ -914,10 +982,113 @@ static I64 ArchiveMembers(U8 *path, U8 *wd, I64 *memdig) {
 // THE OBSERVATION.
 // ------------------------------------------------------------------
 
+// ------------------------------------------------------------------
+// THE FIXTURE IDENTITY.
+//
+// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W3.
+//
+// The predecessor excluded the fixtures from the artifact roster BY
+// NAME and never established what the fixtures ORIGINALLY were. A
+// fixture that the invocation modified, removed or replaced was
+// therefore invisible: with `input.HC` tampered after the compiler had
+// read it, the case still reported PASS.
+//
+// The fixture directory is fingerprinted ONCE at startup, before any
+// invocation, and every observation must leave that identity intact.
+//
+//   FIXTURE_MODIFIED / FIXTURE_REMOVED / FIXTURE_REPLACED
+//        => INVALID_OBSERVATION
+//
+// This is not a general filesystem auditor: it covers exactly the
+// bounded fixture set the case table consumes.
+// ------------------------------------------------------------------
+
+#define MAXFIX 16
+
+// name-offset, digest-offset pairs.
+static I64 FIX[2 * MAXFIX];
+static I64 FIXCOUNT;
+
+// Fingerprint the fixture directory. Returns 1 when the identity was
+// established, 0 when it could not be (which is itself a failure: an
+// unestablished identity cannot detect a modification).
+static I64 LoadFixtures(U8 *dir, U8 *workroot) {
+  FIXCOUNT = 0;
+  I64 n = 0;
+  CMD_BUF[0] = 0;
+  App(CMD_BUF, 8192, &n, "mkdir -p ");
+  App(CMD_BUF, 8192, &n, workroot);
+  App(CMD_BUF, 8192, &n, " && ls -1A ");
+  App(CMD_BUF, 8192, &n, dir);
+  App(CMD_BUF, 8192, &n, " > ");
+  App(CMD_BUF, 8192, &n, workroot);
+  App(CMD_BUF, 8192, &n, "/fix.listing");
+  I64 st = System(CMD_BUF);
+  if (st != 0) return 0;
+
+  JoinPath(PATH_BUF, 2048, workroot, "fix.listing");
+  I64 size = 0;
+  U8 *buf = FileRead(PATH_BUF, &size);
+  if (buf == NULL) return 0;
+
+  I64 i = 0;
+  I64 start = 0;
+  while (i <= size) {
+    I64 atend = 0;
+    if (i == size) atend = 1;
+    else if (buf[i] == 10) atend = 1;
+    if (atend == 1) {
+      buf[i] = 0;
+      U8 *name = buf + start;
+      if (name[0] != 0) {
+        if (FIXCOUNT >= MAXFIX) return 0;
+        JoinPath(TMP_BUF, 2048, dir, name);
+        I64 fsz = 0;
+        U8 *fb = FileRead(TMP_BUF, &fsz);
+        if (fb == NULL) return 0;
+        I64 noff = ArenaPut(name);
+        if (noff < 0) return 0;
+        I64 doff = DigestIntoArena(fb, fsz);
+        if (doff < 0) return 0;
+        FIX[FIXCOUNT * 2] = noff;
+        FIX[FIXCOUNT * 2 + 1] = doff;
+        FIXCOUNT = FIXCOUNT + 1;
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return 1;
+}
+
+// Does the observation keep every fixture's ORIGINAL identity?
+// A missing file is a removal; a different digest is a modification or
+// a replacement. The contract distinguishes the three by the caller's
+// evidence, not by a different predicate.
+static I64 FixturesIntact(U8 *wd) {
+  I64 i = 0;
+  while (i < FIXCOUNT) {
+    U8 *name = ArenaAt(FIX[i * 2]);
+    JoinPath(TMP_BUF, 2048, wd, name);
+    I64 size = 0;
+    U8 *buf = FileRead(TMP_BUF, &size);
+    if (buf == NULL) return 0;
+    U8 md[17];
+    Digest(buf, size, md);
+    if (StrEq(md, ArenaAt(FIX[i * 2 + 1])) == 0) return 0;
+    i = i + 1;
+  }
+  return 1;
+}
+
 // Refresh the per-case working directory: it starts EMPTY except for the
 // fixtures, so a stale artifact from an earlier case or producer can
 // never be observed as a fresh one.
-static U0 PrepWork(U8 *wd, U8 *fixtures) {
+//
+// W3: the preparation RESULT is now propagated. The predecessor ignored
+// the shell's status, so a failed copy left the case to fail later as an
+// EXPECTATION_MISMATCH instead of as preparation failure.
+static I64 PrepWork(U8 *wd, U8 *fixtures) {
   I64 n = 0;
   CMD_BUF[0] = 0;
   App(CMD_BUF, 8192, &n, "rm -rf ");
@@ -929,7 +1100,9 @@ static U0 PrepWork(U8 *wd, U8 *fixtures) {
   App(CMD_BUF, 8192, &n, "/*.HC ");
   App(CMD_BUF, 8192, &n, wd);
   App(CMD_BUF, 8192, &n, "/");
-  System(CMD_BUF);
+  I64 st = System(CMD_BUF);
+  if (st != 0) return 0;
+  return 1;
 }
 
 // Read a status file produced by the shell. Returns -1 when it cannot be
@@ -961,6 +1134,7 @@ static I64 ExcludedName(U8 *name) {
   if (StrEq(name, "case.status")) return 1;
   if (StrEq(name, "case.listing")) return 1;
   if (StrEq(name, "case.rt")) return 1;
+  if (StrEq(name, "case.enum")) return 1;
   if (StrEq(name, "asmtmp")) return 1;
   if (StrEq(name, "input.HC")) return 1;
   if (StrEq(name, "other.HC")) return 1;
@@ -1136,14 +1310,21 @@ static U0 Enumerate(I64 p, I64 c, U8 *wd) {
 }
 
 // Run one compiler over one case and record the COMPLETE observation.
-static U0 Observe(I64 p, I64 c, U8 *wd, U8 *compiler, U8 *argvline) {
+//
+// W3: `prep_ok` propagates the workspace-preparation RESULT. A failed
+// preparation is not a case mismatch; it is an invalid observation and
+// no compiler is invoked.
+static U0 Observe(I64 p, I64 c, U8 *wd, U8 *compiler, U8 *argvline, I64 prep_ok) {
   I64 b = ProdBase(p, c);
-  IVC[b + PC_VALID] = 1;
+  IVC[b + PC_VALID] = prep_ok;
   IVC[b + PC_RUNTIME] = -1;
   IVC[b + PC_OUTKIND] = OUTK_BAD;
   IVC[b + PC_OUTDIG] = -1;
   IVC[b + PC_ERRDIG] = -1;
   IVC[b + PC_OUTSIZE] = 0;
+  IVC[b + PC_EXIT] = -1;
+  IVC[b + PC_ARTCOUNT] = 0;
+  if (prep_ok == 0) return;
 
   I64 n = 0;
   CMD_BUF[0] = 0;
@@ -1154,10 +1335,15 @@ static U0 Observe(I64 p, I64 c, U8 *wd, U8 *compiler, U8 *argvline) {
   AppCh(CMD_BUF, 8192, &n, 32);
   App(CMD_BUF, 8192, &n, argvline);
   App(CMD_BUF, 8192, &n,
-      " > case.stdout 2> case.stderr ; echo $? > case.status ; ls -1A > case.listing");
+      " > case.stdout 2> case.stderr ; echo $? > case.status ; ls -1A > case.listing ; echo $? > case.enum");
   System(CMD_BUF);
 
   IVC[b + PC_EXIT] = ReadStatus(wd);
+
+  // W3 -- the ENUMERATION must have succeeded. A failed directory read is
+  // not evidence that no artifact exists.
+  JoinPath(PATH_BUF, 2048, wd, "case.enum");
+  if (ReadStatusFile(PATH_BUF) != 0) IVC[b + PC_VALID] = 0;
 
   // STDOUT: size, digest and KIND. An assembly artifact on stdout is
   // PROVEN to be assembly by assembling it, exactly like a file.
@@ -1193,6 +1379,11 @@ static U0 Observe(I64 p, I64 c, U8 *wd, U8 *compiler, U8 *argvline) {
   }
 
   Enumerate(p, c, wd);
+
+  // W3 -- the fixtures must keep their ORIGINAL identity. A modified,
+  // removed or replaced fixture invalidates the observation instead of
+  // passing as if nothing had changed.
+  if (FixturesIntact(wd) == 0) IVC[b + PC_VALID] = 0;
 }
 
 // ------------------------------------------------------------------
@@ -1200,21 +1391,47 @@ static U0 Observe(I64 p, I64 c, U8 *wd, U8 *compiler, U8 *argvline) {
 // ------------------------------------------------------------------
 
 // A. Is the observation WELL FORMED?
+//
+// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W2.
+//
+// The predecessor treated "the value was never produced" and "the
+// producers agree" as independent questions, and `SameArena(-1,-1)`
+// answers YES: two MISSING mandatory digests compared EQUAL. A digest
+// slot is -1 exactly when its production failed (arena capacity
+// exhausted), so a failed observation could satisfy equivalence.
+//
+// The invariant is now explicit and checked FIRST:
+//
+//   MISSING_MANDATORY_OBSERVATION => INVALID_OBSERVATION
+//
+// A VALID EMPTY STREAM is different: an empty stdout has a digest (of
+// zero bytes), so it stays valid.
 static I64 ValidObservation(I64 p, I64 c) {
   I64 b = ProdBase(p, c);
   if (IVC[b + PC_VALID] != 1) return 0;
   if (IVC[b + PC_EXIT] < 0) return 0;
   if (IVC[b + PC_OUTKIND] == OUTK_BAD) return 0;
+  // The mandatory per-invocation observations must EXIST. A digest is
+  // -1 only when its production failed, which includes arena capacity
+  // exhaustion.
+  if (IVC[b + PC_OUTDIG] < 0) return 0;
+  if (IVC[b + PC_ERRDIG] < 0) return 0;
   I64 n = IVC[b + PC_ARTCOUNT];
   I64 a = 0;
   while (a < n) {
     I64 ab = ArtBase(p, c, a);
     I64 cls = IVA[ab + OB_CLASS];
     if (cls == CLASS_INVALID || cls == CLASS_NONE) return 0;
+    // Every observed artifact must carry a CONTENT digest.
+    if (IVA[ab + OB_DIG] < 0) return 0;
     if (cls == CLASS_OBJECT || cls == CLASS_EXEC ||
         cls == CLASS_DYLIB || cls == CLASS_BUNDLE) {
       if (IVA[ab + OB_ARCH] != EXPECTED_ARCH) return 0;
       if (IVA[ab + OB_SEM] != 1) return 0;
+      // W5 -- a FAILED symbol extraction (nm could not be run, or its
+      // output could not be read) is not a valid observation of an
+      // artifact whose required-symbol contract applies.
+      if (IVC[ExpBase(c) + EX_SYMCOUNT] > 0 && IVA[ab + OB_SYMS] < 0) return 0;
     }
     if (cls == CLASS_ASM) {
       if (IVA[ab + OB_SEM] != 1) return 0;
@@ -1418,6 +1635,16 @@ I32 Main(I32 argc, U8 **argv) {
   JoinPath(g0dir, 1024, argv[4], "g0");
   JoinPath(g1dir, 1024, argv[4], "g1");
 
+  // W3 -- establish the ORIGINAL fixture identity before any invocation.
+  // An unestablished identity is a hard error: without it a fixture
+  // modification cannot be detected, so the run would not qualify
+  // anything.
+  if (LoadFixtures(argv[5], argv[4]) == 0) {
+    "CASE_TABLE_ERROR=fixture-identity\n";
+    "REASON_DETAIL=the fixture identity could not be established\n";
+    return 2;
+  }
+
   // The expected rosters are sorted once, by the same rule the observed
   // rosters are sorted by.
   I64 s = 0;
@@ -1438,10 +1665,10 @@ I32 Main(I32 argc, U8 **argv) {
     U8 *arg = ArenaAt(ARGOFF[c]);
     U8 *id = ArenaAt(IVC[ExpBase(c) + EX_PRESENT]);
 
-    PrepWork(g0dir, argv[5]);
-    Observe(0, c, g0dir, argv[2], arg);
-    PrepWork(g1dir, argv[5]);
-    Observe(1, c, g1dir, argv[3], arg);
+    I64 prep0 = PrepWork(g0dir, argv[5]);
+    Observe(0, c, g0dir, argv[2], arg, prep0);
+    I64 prep1 = PrepWork(g1dir, argv[5]);
+    Observe(1, c, g1dir, argv[3], arg, prep1);
 
     I64 v0 = ValidObservation(0, c);
     I64 v1 = ValidObservation(1, c);

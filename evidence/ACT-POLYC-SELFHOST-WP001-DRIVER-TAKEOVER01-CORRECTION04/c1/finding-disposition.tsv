@@ -1,0 +1,9 @@
+W	ENTRY_STATE	IMPL_STATE	DISPOSITION	WITNESS_RESULT
+W1	addition precondition absent; 92233720368547758080 parsed as 0 and PASSED	both preconditions established before the arithmetic	repaired	TABLE_REJECTED exit 2
+W2	mandatory digest presence not required; SameArena(-1,-1)=1	PC_OUTDIG>=0, PC_ERRDIG>=0, OB_DIG>=0, symbol-extraction failure invalidates	repaired (predicate); arena-exhaustion acceptance path is unreachable through a valid table because LoadCases fails closed at CASE_TABLE_ERROR=-6	MEASURED: a 264064-byte table is refused with -6
+W3	fixture identity absent; PrepWork status ignored; enumeration failure unattributed	LoadFixtures + PrepWork status + case.enum + FixturesIntact	repaired	FIXTURE_MUTATED => INVALID_OBSERVATION (entry: PASS)
+W4	raw-digest exclusion for archives present	preserved; member count/order/payload and the companion object are compared as independent observations	preserved	NC06 PRODUCERS_DISAGREE, SUITE=PASS
+W5	whole-token text search of nm output accepted `U _main`	SymbolDefined parses the record and rejects undefined types	repaired	undefined symbol => EXPECTATION_MISMATCH (entry: PASS)
+W6	exact field count only	+ nonempty id, nonempty argv, contradictory NONE/YES, duplicate expected path	repaired	all four tables rejected exit 2
+W7	substring adjudication	CtlHasPass / CtlReasonExact / CtlTableRejected	repaired	SUITE_SENSITIVE=16 with exact reason matching
+W8	build-only target, no caller	tp001-takeover-execute	TARGET_NAME=wp001-takeover-execute	repaired	WP001_TAKEOVER_EXECUTE=PASS

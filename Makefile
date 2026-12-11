@@ -1018,10 +1018,104 @@ WP001_TAKEOVER_CONFLICT_SRC = tools/quality/wp001-driver-takeover01-conflict-red
 WP001_TAKEOVER_CONFLICT_OBJ = build/wp001-takeover-conflict-red.o
 WP001_TAKEOVER_CONFLICT_BIN = build/wp001-takeover-conflict-red
 
-.PHONY: wp001-takeover-red wp001-takeover-diff wp001-takeover-conflict-red
+.PHONY: wp001-takeover-red wp001-takeover-diff wp001-takeover-conflict-red wp001-takeover-execute
 wp001-takeover-red: $(WP001_TAKEOVER_RED_BIN)
 wp001-takeover-diff: $(WP001_TAKEOVER_DIFF_BIN)
 wp001-takeover-conflict-red: $(WP001_TAKEOVER_CONFLICT_BIN)
+
+# ---------------------------------------------------------------------------
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W8.
+#
+# THE CANONICAL EXECUTING CALLER.
+#
+# `wp001-takeover-diff` BUILT the runner and never ran it, and no other
+# tracked target referenced the runner or the control suite at all. A
+# target that exists is not an integration: the qualification was
+# measurable only by hand.
+#
+# `wp001-takeover-execute` is the smallest tracked path that:
+#
+#   * resolves the qualification producers from the production build
+#     (`./hcc` by ABSOLUTE path: the runner chdir()s into the case
+#     workspace, so a relative compiler path is not resolvable there);
+#   * expands the frozen table's `%P` placeholder into an option of the
+#     real installation prefix, writing only a DERIVED copy into build/;
+#   * establishes the case workspace;
+#   * protects against overlapping instances of ITS OWN qualification
+#     operations with an exclusive lock directory (the compiler shares an
+#     assembler scratch path, so concurrent matrix/control runs are known
+#     to interfere);
+#   * runs the 30-case production differential, then the 16-control
+#     suite, SERIALLY;
+#   * propagates the failing status of either phase.
+#
+# It does not claim protection against arbitrary external compiler
+# invocations, and it does not modify the frozen case table.
+#
+# The build-only target above is preserved: consumers keep building the
+# runner without running it.
+# ---------------------------------------------------------------------------
+WP001_TAKEOVER_CONTROLS_SRC   = tools/quality/wp001-driver-takeover01-oracle-controls.HC
+WP001_TAKEOVER_CONTROLS_OBJ   = build/wp001-oracle-controls.o
+WP001_TAKEOVER_CONTROLS_BIN   = build/wp001-oracle-controls
+WP001_TAKEOVER_CONTROL_CASES  = tests/driver-wp001/takeover/control-cases.tsv
+WP001_TAKEOVER_FIXTURES       = tests/driver-wp001/takeover/fixtures
+WP001_TAKEOVER_RUN            = build/wp001-takeover-run
+WP001_TAKEOVER_LOCK           = build/wp001-takeover.lock
+
+.PHONY: wp001-oracle-controls
+wp001-oracle-controls: $(WP001_TAKEOVER_CONTROLS_BIN)
+
+$(WP001_TAKEOVER_CONTROLS_OBJ): $(WP001_TAKEOVER_CONTROLS_SRC) $(PRODUCTION_HCC) $(BOOTSTRAP_PREFIX_INC)/tos.HH
+	@rm -f $@
+	$(PRODUCTION_HCC) \
+		--install-dir=$(TEST_PREFIX) \
+		-c $(WP001_TAKEOVER_CONTROLS_SRC) \
+		-o $@
+	@if [ ! -f "$@" ]; then \
+		echo "wp001-oracle-controls: $@ not produced by the production compiler" >&2; \
+		exit 1; \
+	fi
+
+$(WP001_TAKEOVER_CONTROLS_BIN): $(WP001_TAKEOVER_CONTROLS_OBJ)
+	$(C_COMPILER) $(WP001_TAKEOVER_CONTROLS_OBJ) \
+		-L$(TEST_PREFIX)/lib -ltos -lpthread -lc -lm -o $@
+	@echo "WP001_TAKEOVER_CONTROLS=$@"
+
+wp001-takeover-execute: $(WP001_TAKEOVER_DIFF_BIN) $(WP001_TAKEOVER_CONTROLS_BIN)
+	@rm -rf $(WP001_TAKEOVER_RUN)
+	@mkdir -p $(WP001_TAKEOVER_RUN)
+	@if ! mkdir $(WP001_TAKEOVER_LOCK) 2>/dev/null; then \
+		echo "wp001-takeover-execute: another instance holds $(WP001_TAKEOVER_LOCK)" >&2; \
+		exit 1; \
+	fi
+	@trap 'rmdir $(WP001_TAKEOVER_LOCK) 2>/dev/null' EXIT INT TERM; \
+	sed "s|%P|--install-dir=$(TEST_PREFIX)|g" $(WP001_TAKEOVER_CASES) \
+		> $(WP001_TAKEOVER_RUN)/cases.expanded.tsv; \
+	$(CURDIR)/$(WP001_TAKEOVER_DIFF_BIN) \
+		$(CURDIR)/$(WP001_TAKEOVER_RUN)/cases.expanded.tsv \
+		$(CURDIR)/$(PRODUCTION_HCC) $(CURDIR)/$(PRODUCTION_HCC) \
+		$(CURDIR)/$(WP001_TAKEOVER_RUN)/wd \
+		$(CURDIR)/$(WP001_TAKEOVER_FIXTURES); \
+	st=$$?; \
+	if [ $$st -ne 0 ]; then \
+		echo "WP001_TAKEOVER_EXECUTE=FAIL differential_exit=$$st" >&2; \
+		exit $$st; \
+	fi; \
+	WP001_CONTROL_HCC=$(CURDIR)/$(PRODUCTION_HCC) \
+	WP001_CONTROL_PREFIX=$(TEST_PREFIX) \
+	$(CURDIR)/$(WP001_TAKEOVER_CONTROLS_BIN) suite \
+		$(CURDIR)/$(WP001_TAKEOVER_DIFF_BIN) \
+		$(CURDIR)/$(WP001_TAKEOVER_CONTROLS_BIN) \
+		$(CURDIR)/$(WP001_TAKEOVER_CONTROLS_BIN) \
+		$(CURDIR)/$(WP001_TAKEOVER_RUN)/controls \
+		$(CURDIR)/$(WP001_TAKEOVER_FIXTURES); \
+	st=$$?; \
+	if [ $$st -ne 0 ]; then \
+		echo "WP001_TAKEOVER_EXECUTE=FAIL controls_exit=$$st" >&2; \
+		exit $$st; \
+	fi; \
+	echo "WP001_TAKEOVER_EXECUTE=PASS"
 
 $(WP001_TAKEOVER_CONFLICT_OBJ): $(WP001_TAKEOVER_CONFLICT_SRC) $(PRODUCTION_HCC) $(BOOTSTRAP_PREFIX_INC)/tos.HH
 	@rm -f $@

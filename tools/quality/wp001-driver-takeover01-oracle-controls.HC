@@ -213,6 +213,138 @@ static I64 CtlFileHas(U8 *path, U8 *needle) {
   return 0;
 }
 
+// ------------------------------------------------------------------
+// W7 -- REASON-SENSITIVE ADJUDICATION.
+//
+// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W7.
+//
+// `CtlFileHas` is a SUBSTRING search, so it accepted an unrelated
+// failure whenever the marker text happened to occur anywhere in the
+// log -- including inside the case ID. That was measured: a case named
+// `LURE_PRODUCERS_DISAGREE` whose real reason was EXPECTATION_MISMATCH
+// made the log contain "PRODUCERS_DISAGREE" once and
+// "REASON=PRODUCERS_DISAGREE" zero times.
+//
+// The suite now reads the runner's own record structure:
+//
+//   <line> ... RESULT=PASS          a passing case
+//   <line> ... REASON=<token>       a failing case, EXACT reason token
+//   CASE_TABLE_ERROR=<n>            the table was rejected
+//   REASON_DETAIL=<text>            why
+//
+// A marker that is not in the REASON FIELD does not qualify the control.
+// ------------------------------------------------------------------
+
+// Does a case line end in RESULT=PASS?
+static I64 CtlHasPass(U8 *path) {
+  I64 size = 0;
+  U8 *buf = FileRead(path, &size);
+  if (buf == NULL) return 0;
+  I64 i = 0;
+  I64 start = 0;
+  while (i <= size) {
+    I64 atend = 0;
+    if (i == size) atend = 1;
+    else if (buf[i] == 10) atend = 1;
+    if (atend == 1) {
+      buf[i] = 0;
+      U8 *line = buf + start;
+      if (CtlEndsWith(line, " RESULT=PASS") == 1) return 1;
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return 0;
+}
+
+// Does a case line carry the EXACT reason token?
+static I64 CtlReasonExact(U8 *path, U8 *reason) {
+  I64 size = 0;
+  U8 *buf = FileRead(path, &size);
+  if (buf == NULL) return 0;
+  I64 rl = CtlLen(reason);
+  I64 i = 0;
+  I64 start = 0;
+  while (i <= size) {
+    I64 atend = 0;
+    if (i == size) atend = 1;
+    else if (buf[i] == 10) atend = 1;
+    if (atend == 1) {
+      buf[i] = 0;
+      U8 *line = buf + start;
+      I64 ln = CtlLen(line);
+      I64 k = ln - rl;
+      if (k >= 8) {
+        I64 j = 0;
+        I64 same = 1;
+        while (j < rl) {
+          if (line[k + j] != reason[j]) { same = 0; j = rl; }
+          else j = j + 1;
+        }
+        if (same == 1) {
+          I64 p8 = k - 8;
+          if (line[p8 + 0] == 32 && line[p8 + 1] == 82 &&
+              line[p8 + 2] == 69 && line[p8 + 3] == 65 &&
+              line[p8 + 4] == 83 && line[p8 + 5] == 79 &&
+              line[p8 + 6] == 78 && line[p8 + 7] == 61) return 1;
+        }
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return 0;
+}
+
+// Does the string contain the needle?
+static I64 CtlHasSub(U8 *s, U8 *needle) {
+  I64 sl = CtlLen(s);
+  I64 nl = CtlLen(needle);
+  if (nl == 0) return 1;
+  I64 i = 0;
+  while (i + nl <= sl) {
+    I64 j = 0;
+    I64 same = 1;
+    while (j < nl) {
+      if (s[i + j] != needle[j]) { same = 0; j = nl; }
+      else j = j + 1;
+    }
+    if (same == 1) return 1;
+    i = i + 1;
+  }
+  return 0;
+}
+
+// Was the table REJECTED, and does the detail line name the marker?
+static I64 CtlTableRejected(U8 *path, U8 *needle) {
+  I64 size = 0;
+  U8 *buf = FileRead(path, &size);
+  if (buf == NULL) return 0;
+  I64 table_error = 0;
+  I64 detail = 0;
+  I64 i = 0;
+  I64 start = 0;
+  while (i <= size) {
+    I64 atend = 0;
+    if (i == size) atend = 1;
+    else if (buf[i] == 10) atend = 1;
+    if (atend == 1) {
+      buf[i] = 0;
+      U8 *line = buf + start;
+      if (CtlHasSub(line, "CASE_TABLE_ERROR=") == 1) {
+        if (line[0] == 67) table_error = 1;
+      }
+      if (line[0] == 82 && CtlHasSub(line, "REASON_DETAIL=") == 1) {
+        if (CtlHasSub(line, needle) == 1) detail = 1;
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  if (table_error == 1 && detail == 1) return 1;
+  return 0;
+}
+
 // Write one eight-field expectation row.
 static I64 CtlWriteRow(U8 *path, U8 *id, U8 *scenario,
                        U8 *outkind, U8 *nonempty,
@@ -312,11 +444,13 @@ static I64 CtlControl(U8 *name,
   I64 st3 = CtlRunRunner(runner, tabP, g0, g1, wd, fixtures, outR);
 
   I64 p_ok = 0;
-  if (st1 == 0 && CtlFileHas(outP, "DIFFERENTIAL=PASS") == 1) p_ok = 1;
+  if (st1 == 0 && CtlHasPass(outP) == 1) p_ok = 1;
+  // W7 -- the adverse phase must fail FOR THE INTENDED REASON: the
+  // marker has to be the case's own REASON field, not any text in the log.
   I64 a_ok = 0;
-  if (st2 != 0 && CtlFileHas(outA, marker) == 1) a_ok = 1;
+  if (st2 != 0 && CtlReasonExact(outA, marker) == 1) a_ok = 1;
   I64 r_ok = 0;
-  if (st3 == 0 && CtlFileHas(outR, "DIFFERENTIAL=PASS") == 1) r_ok = 1;
+  if (st3 == 0 && CtlHasPass(outR) == 1) r_ok = 1;
 
   U8 pn[8];
   U8 an[8];
@@ -373,11 +507,13 @@ static I64 CtlMalformed(U8 *name, U8 *badText, U8 *marker,
   I64 st3 = CtlRunRunner(runner, tabP, g0, g1, wd, fixtures, outR);
 
   I64 p_ok = 0;
-  if (st1 == 0 && CtlFileHas(outP, "DIFFERENTIAL=PASS") == 1) p_ok = 1;
+  if (st1 == 0 && CtlHasPass(outP) == 1) p_ok = 1;
+  // W7 -- a malformed table must be rejected AS A TABLE, and the detail
+  // line must name the intended cause.
   I64 a_ok = 0;
-  if (st2 != 0 && CtlFileHas(outA, marker) == 1) a_ok = 1;
+  if (st2 != 0 && CtlTableRejected(outA, marker) == 1) a_ok = 1;
   I64 r_ok = 0;
-  if (st3 == 0 && CtlFileHas(outR, "DIFFERENTIAL=PASS") == 1) r_ok = 1;
+  if (st3 == 0 && CtlHasPass(outR) == 1) r_ok = 1;
 
   U8 pn[8];
   U8 an[8];

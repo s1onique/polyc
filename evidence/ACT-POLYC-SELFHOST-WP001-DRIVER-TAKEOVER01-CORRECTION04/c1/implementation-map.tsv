@@ -1,0 +1,9 @@
+W	PREDICATE_LOCATION	IMPLEMENTATION	WITNESS	OBSERVED
+W1	ParseInt (multiplication AND addition precondition)	guard v>922337203685477580 then v==...580 && digit>7	c1/integer-boundaries.tsv	OVERFLOW rejected for 8/9/.../longer; MAXIMUM accepted
+W2	ValidObservation mandatory presence	PC_OUTDIG>=0, PC_ERRDIG>=0, OB_DIG>=0, OB_SYMS>=0 when required	c1/observation-presence.tsv	INVALID_OBSERVATION for a failed observation
+W3	fixture identity + preparation/enumeration result	LoadFixtures digest once; PrepWork status; case.enum status; FixturesIntact after the run	c1/filesystem-integrity.tsv	FIXTURE_MUTATED => INVALID_OBSERVATION (entry: PASS)
+W4	archive equivalence policy (preserved)+member/companion independence	raw archive digest excluded from EQUIV; member count/order/payload compared; companion object compared as its own artifact	c1/archive-equivalence.tsv	NC06 PRODUCERS_DISAGREE; payload/member changes compared independently
+W5	symbol DEFINITION vs reference	SymbolDefined parses <address> <type> <name>; U/u is not a definition	c1/symbol-definitions.tsv	undefined `_main` => EXPECTATION_MISMATCH (entry: PASS)
+W6	table grammar	exact 8 fields; nonempty id; nonempty argv; contradictory NONE/YES rejected; duplicate expected path rejected	c1/table-grammar.tsv	all four witness tables rejected with exit 2
+W7	reason-sensitive adjudication	CtlHasPass / CtlReasonExact / CtlTableRejected replace substring matching	canonical-caller-qualification.tsv	SUITE_SENSITIVE=16 with exact reason
+W8	canonical executing caller	Makefile wp001-takeover-execute: absolute producers, %P expansion, lock, serial matrix then controls, status propagation	c1/canonical-caller-qualification.tsv	WP001_TAKEOVER_EXECUTE=PASS exit 0, lock released

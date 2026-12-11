@@ -1,0 +1,10 @@
+WITNESS	BEFORE	AFTER	COMMAND
+PRODUCTION_MATRIX	DIFFERENTIAL=PASS 30/30	DIFFERENTIAL=PASS 30/30 CASES_EXECUTED=30 INVALID_OBSERVATIONS=0 G0/G1=0 DISAGREEMENTS=0	make wp001-takeover-execute
+NEGATIVE_CONTROLS	SUITE_SENSITIVE=16	SUITE_SENSITIVE=16 SUITE=PASS	make wp001-takeover-execute
+W1_OVERFLOW	PASS (false green)	TABLE_REJECTED exit 2	build/wp001-takeover-diff /tmp/wp004/red/w1.tsv
+W3_FIXTURE_TAMPERED	PASS (false green)	INVALID_OBSERVATION exit 1	build/wp001-takeover-diff /tmp/wp004/red/w3.tsv
+W5_UNDEFINED_SYMBOL	PASS (false green)	EXPECTATION_MISMATCH exit 1	build/wp001-takeover-diff /tmp/wp004/red/w5.tsv
+W6A_EMPTY_ID	PASS (false green)	TABLE_REJECTED exit 2	build/wp001-takeover-diff /tmp/wp004/red/w6a.tsv
+W6B_DUP_PATH	EXPECTATION_MISMATCH	TABLE_REJECTED exit 2	build/wp001-takeover-diff /tmp/wp004/red/w6b.tsv
+W6C_CONTRADICTORY	EXPECTATION_MISMATCH	TABLE_REJECTED exit 2	build/wp001-takeover-diff /tmp/wp004/red/w6c.tsv
+W7_LURE	marker text in the case id satisfied the substring test	REASON field must equal the token	build/wp001-oracle-controls suite ...

@@ -1,0 +1,10 @@
+PROPERTY	STATE	EVIDENCE
+TARGET	Makefile wp001-takeover-execute	make wp001-takeover-execute
+BUILD_ONLY_TARGET_PRESERVED	wp001-takeover-diff unchanged	make -n wp001-takeover-diff
+ABSOLUTE_PRODUCER_RESOLUTION	$(CURDIR)/hcc	required: a relative path yields EXIT=127
+INSTALL_PREFIX_EXPANSION	sed of %P into --install-dir=$(TEST_PREFIX), derived copy in build/wp001-takeover-run	frozen table unmodified
+WORKSPACE	build/wp001-takeover-run created per run	yes
+SERIALIZATION	exclusive mkdir lock build/wp001-takeover.lock; one matrix then one controls phase	yes; lock released after the run
+ADVERSE_PROPAGATION	each phase's status is checked and the target exits with it	code path present; not exercised negatively in this session (OPEN)
+RESULT	WP001_TAKEOVER_EXECUTE=PASS	make exit 0; DIFFERENTIAL=PASS; SUITE=PASS
+CALLER_INVENTORY	Makefile:wp001-takeover-diff BUILDS_RUNNER; Makefile:wp001-takeover-execute EXECUTES_RUNNER=YES	grep
