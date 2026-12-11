@@ -10137,3 +10137,68 @@ Evidence:
 `evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/`.
 Handoff:
 `docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01.md`.
+
+## `ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01` (PASS)
+
+The legacy C lexer EOF repair itself is untouched: `src/lexer.c` remains
+byte-identical to the accepted repaired identity and `src/lexer.h` is
+byte-identical. What this ACT changed is the *quality* of the evidence
+around it.
+
+An external review alleged six deficiencies in the predecessor's
+qualification. Each was adjudicated independently against executable
+witnesses rather than accepted on the strength of the review's prose.
+Five were REPRODUCED and one (producer identity) was CONFIRMED
+STRUCTURALLY:
+
+- The predecessor's EOF09 asserted repeated EOF without ever invoking the
+  lexer again after the terminal EOF return. The harness now performs at
+  least two explicit public `lex()` invocations on the same lexer instance
+  for the empty, single-character, multi-token and sentinel-free inputs.
+- The RED01 regression witness existed only as an ignored build artifact,
+  and the frozen digest manifest carried a literal placeholder instead of a
+  subject identity. It is now tracked material with an explicit boundary
+  contract (6 bytes, logical length 6, extent 6, no sentinel) driven
+  through the production `lexPushString` route, and it is rebuildable with
+  `make legacy-c-lexer-eof-qualification`.
+- The EOF roster asserted only a permissive token-count interval, the line
+  and the cursor; token kind, length and content were printed but never
+  compared. The oracle now asserts exact token count, kind sequence, length
+  sequence, terminal return class, cursor, line and column, and rejects
+  eight adverse observation classes (QRED01..QRED08) while restoring
+  acceptance on the pristine observation.
+- The historical E10 "dormancy" was a build artifact: the mutated ON
+  subject's `main.c.o` was byte-identical to the pristine production
+  object, so the mutation was never applied. A genuine matched experiment
+  with one common predicate now establishes the dormancy behaviourally.
+- The canonical WP-001 matrix does NOT compare two implementations: both
+  producer arguments resolve to the same executable and the same effective
+  route. The zero-disagreement count is reported as expectation
+  qualification, and distinct-implementation equivalence is explicitly not
+  established.
+- The predecessor's entry conservation baseline was a stale root artifact
+  with no established source-to-binary chain. The entry compiler was
+  independently reconstructed from the exact entry commit `1dc55c3b` and
+  reproduces the historical baseline artifact.
+
+The historical 51/51 claim is classified PARTIALLY_SUPPORTED: the roster
+did pass and the conservation results are confirmed, but several of the
+specific properties the historical ledger claimed were never actually
+asserted. The predecessor's own ledger is NOT edited; this ACT publishes an
+additive reconciliation record instead.
+
+All 48 mandatory acceptance conditions are reconciled, the mandatory
+conservation matrix passes on both source-bound subjects (WP-001 30/30 and
+16/16, the lexer differentials 89/89, 45/45 and 23/23, parser provenance
+PASS with 4/4 identity controls, append-only 11/11, and both the fast and
+push gates), and the production delta is zero.
+
+The older `ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04` is NOT
+laundered: its Factory range still reports FAIL under rule 6 at commit
+`09009b921b8bdbd5afbe5894fb4cf8c9cf571501`. That residue R06 is preserved
+and disclosed. No CORRECTION05 was created.
+
+Evidence:
+`evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01.md`.
