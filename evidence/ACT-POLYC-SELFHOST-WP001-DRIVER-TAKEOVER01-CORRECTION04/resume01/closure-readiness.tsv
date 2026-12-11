@@ -1,0 +1,24 @@
+ITEM	REQUIRED_BEFORE_CLOSE	MEASURED_STATE	DISPOSITION
+ENTRY_IDENTITY	verified	7636ca77 == EXPECTED_RESUME_HEAD; FIRST^=d8f302a0; clean; 0 replace refs	SATISFIED
+PHASE_ORDER_LEGALITY	validated by the incumbent validator	factory-v2-range-check enforces membership + FIRST=RED + one CLOSE last; factory-v2-test T14 (RED,IMPL,EVIDENCE,IMPL,CLOSE) PASSES	SATISFIED
+AC01..AC32	PASS	AC01..AC26 PASS; AC27 UNPROVEN; AC28..AC32 PASS	FAILED (AC27)
+AC35	PASS_OR_AUTHORIZED_DOCTRINE_COMPLIANT_DISPOSITION	F_NO_PYTHON_VIOLATIONS_CONTINUATION=1: this continuation invoked python3 once; no operator authority held	BLOCKED_PENDING_OPERATOR_AUTHORITY
+AC33	POST_CLOSE_PENDING	POST_CLOSE_PENDING (no CLOSE)	AS_REQUIRED
+AC34	POST_CLOSE_PENDING	POST_CLOSE_PENDING (no CLOSE)	AS_REQUIRED
+MUTATION_QUALIFICATION	PASS	M10 KILLED (pristine FAIL / mutant PASS / restored FAIL); 16 declared, 16 executed; survivors 0; M08 frozen form seam-qualified; M13 mutant half not re-executed	PASS_WITH_RECORDED_CAVEAT
+CANONICAL_CALLER_QUALIFICATION	PASS	R3-A..R3-H executed; cold-build compiler invocations inside the lock	PASS
+PARSER_CONSERVATION	PASS	AC25 executed STATUS=PASS	PASS
+LEXER_CONSERVATION	PASS	AC26 LEXER07/08/09 executed PASS	PASS
+DRIVER_CAUSAL_CONSERVATION	PASS	no dedicated causal witness executed	NOT_MET
+GATE_FAST	PASS	make gate-fast exit 0	PASS
+GATE_PUSH	PASS	make gate-push exit 0 VERDICT=PASS	PASS
+APPEND_ONLY	PASS	factory-append-only-test 11/11 PASS	PASS
+PRODUCTION_DELTA	0	no src/, src/holyc-lib/, tools/bootstrap/, scripts/quality/ delta	PASS
+WP001_FINAL	30/30 and 16/16	CASES=30 CASES_EXECUTED=30 INVALID_OBSERVATIONS=0 G0/G1 failures 0 disagreements 0 DIFFERENTIAL=PASS SUITE_CONTROLS=16 SUITE_SENSITIVE=16 SUITE=PASS	PASS
+HISTORICAL_EVIDENCE_CONSERVATION	PASS	c0/, c1/, c2/, c3/ untouched; additions confined to resume01/	PASS
+CLOSE_READY	YES	NO: AC27 UNPROVEN and AC35 BLOCKED_PENDING_OPERATOR_AUTHORITY	CLOSE_REFUSED
+CLOSE_COMMIT	one truthful terminal CLOSE	NONE CREATED: a PASS verdict would be untrue and a HALT verdict would be a manufactured disposition of an authorized continuation	NOT_CREATED
+RANGE_VALIDATOR	FACTORY_RANGE_STATUS=PASS	NOT RUN: there is no CLOSE to validate	BLOCKED_BY_ABSENCE_OF_CLOSE
+EXTERNAL_RECEIPT	terminality receipt	NOT PRODUCIBLE: no CLOSE exists	BLOCKED_BY_ABSENCE_OF_CLOSE
+WORKTREE	clean	2 modified tracked files (Makefile canonical caller, control harness) + resume01/ evidence; uncommitted by design because no evidence commit was authorized to precede a refused CLOSE	DIRTY_BY_DESIGN
+PUSH_PERFORMED	NO	NO	SATISFIED

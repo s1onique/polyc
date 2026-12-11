@@ -1,0 +1,27 @@
+PREDICATE_ID	G0_OBSERVED_VALUE	G1_OBSERVED_VALUE	EQUALITY_RESULT	CONTRACT_RELEVANCE	FIRST_REJECTING_PREDICATE
+P01_EXIT	0	0	EQUAL	invocation exit status must be equal	NO
+P02_OUTKIND	NONE	NONE	EQUAL	stdout kind (NONE/TEXT/ASM) must be equal	NO
+P03_OUTSIZE	0	0	EQUAL	stdout length must be equal	NO
+P04_ARTCOUNT	3	3	EQUAL	complete bounded artifact roster size	NO
+P05_RUNTIME	-1	-1	EQUAL	execution result (not applicable, no EXEC artifact)	NO
+P06_OUTDIG	digest(empty stream)	digest(empty stream)	EQUAL	stdout content digest	NO
+P07_ERRDIG	digest(4-line route log)	digest(4-line route log)	EQUAL AFTER FIX; UNEQUAL BEFORE FIX	stderr content digest	YES (BEFORE FIX ONLY)
+P08_PATH	input.o|libcase.out.a|libcase.out.dylib	input.o|libcase.out.a|libcase.out.dylib	EQUAL	ordered relative path roster	NO
+P09_CLASS	OBJECT|ARCHIVE|DYLIB	OBJECT|ARCHIVE|DYLIB	EQUAL	artifact class	NO
+P10_ARCH	1|0|1	1|0|1	EQUAL	architecture	NO
+P11_DIG	SKIPPED for ARCHIVE (authorized timestamp policy); OBJECT f7159929525e02ce == f7159929525e02ce; DYLIB 4bcd0c4eff626d7e == 4bcd0c4eff626d7e	identical	EQUAL	non-archive byte identity	NO
+P12_SYMS	1|0|1	1|0|1	EQUAL	required-symbol mask	NO
+P13_MEMBERS	0|1|0	0|1|0	EQUAL	archive member count	NO
+P14_MEMDIG	b849aa58682d1cbf	1b7e8489f97dc3b3	UNEQUAL	canonical archive member payload identity (W4 policy)	YES (AFTER FIX)
+P15_SEM	1|1|1	1|1|1	EQUAL	semantic validation status	NO
+FIXTURE	ARC_M10	scenario=archive-member-only-changed: both producers run the SAME -lib route over the same input.HC; G0 archive member payload is the compiled input.o of the untouched fixture; G1 archive member payload is a recompiled object from the same source with the single literal 7 changed to 8; member NAME (input.o), member COUNT (1), member ORDER, companion object bytes (f7159929525e02ce), dylib bytes (4bcd0c4eff626d7e), stdout (0 bytes), and stderr are identical between the two producers	VALID_G0_G1	both independent expectations satisfied: VALID=1/1 EXPECT=1/1	OK
+FIRST_REJECTING_PREDICATE_BEFORE_FIX	P07_ERRDIG	measured with the isolated diagnostic build over the unmodified predecessor scenario: the G1 stderr carried three extra clang linker warnings from the un-suppressed tamper compile	UNEQUAL	stderr digest comparison is reached BEFORE the archive member-payload comparison, so the witness did not isolate OB_MEMDIG	YES
+REMEDIATION	control harness scenario output-suppressed	the tamper-time compile and the tamper staging commands now emit no stdout/stderr, so no equivalent-relevant observation except the archive member payload differs between the producers	fixed	bounded control-harness change only; oracle predicates untouched	-
+EXECUTION	SUBJECT_IDENTITY	values	source	disposition
+PRISTINE_BINARY	build/wp001-takeover-diff	sha256=67594d3a07ba90250967c0578a7dee7d8356842e6292f3eef5efb2c4a5ed0ad6 built from tools/quality/wp001-driver-takeover01-diff.HC sha256=a3bae54aa2c235ee6f8c70625ea95986bcce1e123e61190da6c34f3c2ec60c37	PRISTINE=FAIL PRODUCERS_DISAGREE (exit 1, G0_G1_DISAGREEMENTS=1)	KILLED_WITNESS
+MUTANT_BINARY	build/m10-exp/m10-diff	sha256=075e628a0f78bcc39d4aceb816c026664e171777c2b0023f051fc0c4662fefc2 built from source sha256=c69a76179c34340c3b39c201b49b169d8fd329acbb18c49dff64a2d30a037f19 (pristine source with the single OB_MEMDIG comparison line deleted)	MUTANT=PASS (exit 0, G0_G1_DISAGREEMENTS=0)	MUTANT_OBSERVED
+RESTORED_BINARY	build/wp001-takeover-diff (rerun)	sha256=67594d3a07ba90250967c0578a7dee7d8356842e6292f3eef5efb2c4a5ed0ad6	RESTORED=FAIL PRODUCERS_DISAGREE (exit 1)	RESTORED
+M10_DISPOSITION	OB_MEMDIG comparison (Equivalent, line 1569 of the pristine source)	isolated by ARC_M10	PRISTINE=FAIL MUTANT=PASS RESTORED=FAIL	M10=KILLED
+FIXTURE_COMMAND	build/m10-exp/arc.tsv	single row: ARC_M10 / archive-member-only-changed input.HC / exit 0 / NONE / NO / libcase.out.dylib:DYLIB,libcase.out.a:ARCHIVE,input.o:OBJECT / _main / NONE	executed serially, one invocation at a time	OK
+CONTROL_HARNESS_SOURCE	tools/quality/wp001-driver-takeover01-oracle-controls.HC	sha256=1c7e0edf6f4cb691a9c20739cd3303b107bf03f95fa6e4f8b27134fc79246f0e	built to build/wp001-oracle-controls sha256=36b4d80597f3ddeef6887af85347ccb8a31b7e8d9ebe6d67068d58a082aebfe0	OK
+ASSERTIONS_REMOVED_FROM_MUTANT	1	only the OB_MEMDIG comparison; no other assertion removed	-	COMPLIANT

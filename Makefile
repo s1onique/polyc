@@ -1140,7 +1140,7 @@ wp001-takeover-execute:
 	}; \
 	trap 'release' EXIT INT TERM HUP; \
 	echo "WP001_TAKEOVER_LOCK_ACQUIRED=$$lock"; \
-	$(MAKE) --no-print-directory $(WP001_TAKEOVER_CALLER_DEPS); \
+	$(MAKE) --no-print-directory -j1 $(WP001_TAKEOVER_CALLER_DEPS); \
 	echo "WP001_TAKEOVER_DEPS_RESOLVED=1"; \
 	rm -rf "$$run"; \
 	mkdir -p "$$run"; \

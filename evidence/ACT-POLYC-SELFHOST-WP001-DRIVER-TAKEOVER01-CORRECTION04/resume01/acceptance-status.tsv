@@ -1,0 +1,36 @@
+AC_ID	REQUIREMENT	SUBJECT	EVIDENCE_REFERENCE	EXECUTION_STATUS	VERDICT	REASON
+AC01	Entry identity established	7636ca77 (resume entry)	resume01/entry-identity.tsv	MEASURED	PASS	HEAD 7636ca77 == EXPECTED_RESUME_HEAD; FIRST^=d8f302a0; clean; 0 replace refs
+AC02	Predecessor terminality and ancestry verified	2fed7b01..7636ca77	c0/history-conservation.tsv; resume01/entry-identity.tsv	MEASURED	PASS	CORRECTION02 CLOSE preserved; CORRECTION03 PRESERVED_UNCLOSED; no CLOSE in this range
+AC03	Entry production matrix reproduced	7636ca77	c0/baseline.tsv; resume01/gates.tsv (WP001_FINAL)	30/30	PASS	DIFFERENTIAL=PASS
+AC04	Entry negative-control suite reproduced	7636ca77	c0/baseline.tsv; resume01/gates.tsv (WP001_FINAL)	16/16	PASS	SUITE=PASS
+AC05	W1..W8 independently classified	7636ca77	c0/red-witnesses.tsv	MEASURED	PASS	seven executable false greens plus one source-confirmed
+AC06	Malformed runtime expectations rejected	7636ca77	c1/integer-boundaries.tsv	17 rows	PASS	all overflow inputs TABLE_REJECTED
+AC07	Mandatory missing observations invalidate cases	7636ca77	c1/observation-presence.tsv	MEASURED	PASS	entry 0 -> corrected 32 INVALID
+AC08	Capacity failures cannot silently pass	7636ca77	c1/capacity-conservation.tsv	MEASURED	PASS	INVALID_OBSERVATIONS=32; oversized table refused
+AC09	Fixture MODIFICATION, REMOVAL and REPLACEMENT detected	7636ca77	resume01/observer-qualification.tsv	3 executed witnesses	PASS	fixture-mutated / fixture-removed / fixture-replaced all => INVALID_OBSERVATION; contract reconciled as CONTENT-based (name,digest)
+AC10	Preparation AND enumeration failures invalidate observations	7636ca77	resume01/observer-qualification.tsv	2 executed witnesses	PASS	empty fixture dir => INVALID_OBSERVATION; independent enum-failure (chmod 0300) => INVALID_OBSERVATION
+AC11	Unexpected bounded-domain output detected	7636ca77	c2/oracle-negative-controls.tsv	16/16	PASS	NC07 extra-artifact sensitive
+AC12	Archive normalization policy matches implementation	7636ca77	c1/archive-equivalence.tsv	MEASURED	PASS	raw digest excluded; member identity compared
+AC13	Independent archive-member mutation detected	7636ca77	resume01/m10-predicate-isolation.tsv	EXECUTED	PASS	after fixing stderr contamination the ONLY differing predicate is P14_MEMDIG
+AC14	Independent companion-object mutation detected	7636ca77	c1/archive-equivalence.tsv	MEASURED	PASS	W4A PRODUCERS_DISAGREE
+AC15	Undefined symbols cannot satisfy definition contracts	7636ca77	c2/mutation-results.tsv (M06)	MEASURED	PASS	undefined `_main` rejected
+AC16	Symbol observation failures invalidate applicable observations	7636ca77	resume01/observer-qualification.tsv	2 executed witnesses	PASS	nm-failure on a valid OBJECT with required_symbols=_main => INVALID_OBSERVATION; intact object with missing definition => EXPECTATION_MISMATCH
+AC17	Exact eight-field grammar enforced	7636ca77	c2/mutation-results.tsv (M04)	MEASURED	PASS	nine-field row rejected
+AC18	Unsupported expectation combinations rejected	7636ca77	c1/table-grammar.tsv	MEASURED	PASS	NONE/YES and duplicate path rejected
+AC19	Existing NC01..NC16 remain passing	7636ca77	resume01/gates.tsv (WP001_FINAL)	16/16	PASS	SUITE=PASS
+AC20	Mandatory assertion mutation manifest executed	7636ca77	c2/mutation-executions.tsv; resume01/mutation-remediation.tsv	16 executed + M10 re-executed	PASS	all sixteen built and run; M08 frozen form additionally seam-qualified; M13 mutant half not re-executed (recorded)
+AC21	No unresolved surviving mandatory non-equivalent mutant	7636ca77	resume01/m10-predicate-isolation.tsv	MUTANTS_SURVIVED=0	PASS	PRISTINE=FAIL MUTANT=PASS RESTORED=FAIL => M10=KILLED
+AC22	All canonical callers inventoried and qualified	7636ca77	resume01/canonical-caller-qualification.tsv	MEASURED	PASS	ordering deficiency repaired; R3-A..R3-H executed
+AC23	Canonical adverse result propagates failure	7636ca77	resume01/canonical-caller-qualification.tsv	R3-B/C/D	PASS	differential_exit=1; controls_exit=1; fail-closed on invalid dependency
+AC24	Corrected production matrix passes all 30 cases	7636ca77	resume01/gates.tsv (WP001_FINAL)	30/30	PASS	DIFFERENTIAL=PASS
+AC25	Parser conservation passes	7636ca77	resume01/gates.tsv (AC25)	EXECUTED	PASS	parser-padding-generation-provenance-verify STATUS=PASS
+AC26	Lexer conservation passes	7636ca77	resume01/gates.tsv (AC26 rows)	EXECUTED	PASS	LEXER07 inventory PASS; LEXER08 4-generation fixed point PASS; LEXER09 4-generation fixed point PASS
+AC27	Driver causal witness conserved	7636ca77	resume01/gates.tsv (AC27)	NOT_EXECUTED	UNPROVEN	no dedicated causal witness was run; the gate-push symbol surface check is NOT claimed as a causal witness
+AC28	Production compiler delta is zero	d8f302a0..7636ca77	resume01/source-conservation.tsv	MEASURED	PASS	no src/, src/holyc-lib/, tools/bootstrap/, scripts/quality/ delta; only Makefile canonical caller and the control harness changed
+AC29	Canonical fast and push gates pass	7636ca77	resume01/gates.tsv	EXECUTED	PASS	gate-fast exit 0; gate-push exit 0 VERDICT=PASS; append-only suite 11/11
+AC30	Historical evidence remains immutable	d8f302a0..7636ca77	resume01/source-conservation.tsv	MEASURED	PASS	no file under c0/, c1/, c2/, c3/ was modified; additions are confined to resume01/
+AC31	Remaining compiler findings registered separately	7636ca77	c2/final-obligation-accounting.tsv	MEASURED	PASS	D01..D10 plus M10 registered, not implemented
+AC32	All evidence bound to actual subjects	7636ca77	resume01/**	MEASURED	PASS	every resume01 row names its command, exit code, binary sha256 or witness id
+AC33	Factory-v2 lifecycle validated	-	resume01/closure-readiness.tsv (absent)	NO_CLOSE	POST_CLOSE_PENDING	no CLOSE commit exists
+AC34	External post-CLOSE terminality receipt produced	-	resume01/terminality-plan.tsv (absent)	NO_CLOSE	POST_CLOSE_PENDING	no CLOSE exists
+AC35	No push, history rewrite or unauthorized change	7636ca77	resume01/process-deviation.tsv	MEASURED	BLOCKED_PENDING_OPERATOR_AUTHORITY	no push, no rewrite, changed paths inside the authorized set; BUT this continuation invoked python3 once, so F_NO_PYTHON_VIOLATIONS_CONTINUATION=1 and the section 9 requirement is FALSE. PASS requires explicit operator authority.

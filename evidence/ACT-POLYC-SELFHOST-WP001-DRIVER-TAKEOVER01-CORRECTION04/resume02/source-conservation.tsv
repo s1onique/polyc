@@ -1,0 +1,28 @@
+ITEM	VALUE	MEASURED_BY	DISPOSITION
+RECORD_KIND	source-conservation record (the record the acceptance ledger references; it did not exist under resume01/)	this file	CREATED
+ACT_ID	ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04	git log --oneline	-
+BRANCH	main	git branch --show-current	MATCH
+ACT_RANGE	d8f302a05ae94afb8aa805863a692d5f5805109a..c3b3cea98226c0444ff4f6dd7c6a9ed61309d182	git rev-parse	-
+IMPLEMENTATION_SUBJECT	c3b3cea98226c0444ff4f6dd7c6a9ed61309d182 (the IMPL checkpoint commit that carries the qualified canonical-caller and control-harness work)	git rev-parse HEAD	-
+SUBJECT_DESCRIPTION	THE SUBJECT OF THIS RECORD IS NOT THE UNCHANGED HEAD ALONE. At the time this record was produced the worktree carried one further, UNCOMMITTED, authorized change to the Makefile (the R3-G serialization fix, `-j1` on the canonical caller's recursive dependency build). The dirty subject is therefore described by BOTH the committed HEAD AND the worktree content digest of every tracked file that the ACT touched. No conclusion in this record rests on the HEAD identity alone.
+WORKTREE_STATE_AT_RECORD	DIRTY_BY_DESIGN: 1 modified tracked file (Makefile) plus the untracked resume01/ and resume02/ evidence trees	git status --short	NOT_A_DEFECT
+PRODUCTION_SEMANTIC_DELTA	0	git diff --name-only d8f302a0..HEAD -- src src/holyc-lib tools/bootstrap scripts/quality	EMPTY: no src/, src/holyc-lib/, tools/bootstrap/ or scripts/quality/ file changed in the whole ACT range
+PRODUCTION_DIRECTORIES_UNCHANGED	src/** src/holyc-lib/** tools/bootstrap/** scripts/quality/**	git diff --name-only over the range	0 files
+AUTHORIZED_TRACKED_CHANGES	Makefile; tools/quality/wp001-driver-takeover01-diff.HC; tools/quality/wp001-driver-takeover01-oracle-controls.HC	git diff --name-only d8f302a0..HEAD (non-evidence paths)	3 files, all inside the ACT's authorized implementation scope
+EVIDENCE_ONLY_CHANGES	evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04/{c0,c1,c2,c3,resume01,resume02}/**	git diff --name-only d8f302a0..HEAD	evidence only; no production path
+HISTORICAL_EVIDENCE_DELTA	0	git status --porcelain --untracked-files=all -- .../c0 .../c1 .../c2 .../c3	EMPTY: no file under c0/, c1/, c2/ or c3/ was added, modified or removed. The c2/ and c3/ records that were NOT_RUN or UNPROVEN were PRESERVED, not rewritten; the superseding results live in resume02/.
+TRACKED_SOURCE_DIGEST_Makefile_HEAD_COMMITTED	2bab057af7fbd4914cf7ffdc2d01ecaf5a003ab5dec1961ba54aae3056b2ebcb	git show HEAD:Makefile | shasum -a 256	THE COMMITTED CONTENT AT c3b3cea9
+TRACKED_SOURCE_DIGEST_Makefile_WORKTREE	06b3113ecf69ac2dbbc5d38745e657e6cd1486ec72da6f6646bd72a5acbd02c8	shasum -a 256 Makefile (worktree content at record time)	THE DIRTY SUBJECT: this digest, NOT the HEAD digest, identifies the subject the final gates were executed against
+MAKEFILE_DIRTY_DELTA	EXACTLY ONE LINE: `$(MAKE) --no-print-directory $(WP001_TAKEOVER_CALLER_DEPS);` -> `$(MAKE) --no-print-directory -j1 $(WP001_TAKEOVER_CALLER_DEPS);` (the R3-G serialization fix)	git diff Makefile	ONE_LINE_AUTHORIZED_CHANGE
+TRACKED_SOURCE_DIGEST_oracle_controls	d0f0b757723d962b07137b88119653de7d2eb4d557f85c90c3653a6d05f72124	shasum -a 256 tools/quality/wp001-driver-takeover01-oracle-controls.HC	UNCHANGED since commit c3b3cea9
+TRACKED_SOURCE_DIGEST_diff_oracle	a3bae54aa2c235ee6f8c70625ea95986bcce1e123e61190da6c34f3c2ec60c37	shasum -a 256 tools/quality/wp001-driver-takeover01-diff.HC	UNCHANGED across the whole ACT range (equals the c2-recorded pristine preimage)
+TRACKED_SOURCE_DIGEST_polyc_driver	7e3dc39d10d9026b30beafbc63304c1a81a4d92fb31a6417390a1011c38ecad2	shasum -a 256 tools/bootstrap/selfhost-driver-wp001.HC	UNCHANGED
+TRACKED_SOURCE_DIGEST_legacy_C_chain	3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	shasum -a 256 src/main.c	UNCHANGED
+BINARY_DIGEST_diff_runner	67594d3a07ba90250967c0578a7dee7d8356842e6292f3eef5efb2c4a5ed0ad6	shasum -a 256 build/wp001-takeover-diff	SUBJECT-BOUND
+BINARY_DIGEST_control_harness	9eeb2ec946288381391503f88dec6f2bf0823e0f4f75916f017e48d9ae660274	shasum -a 256 build/wp001-oracle-controls	SUBJECT-BOUND
+REPLACE_REFS	0	git replace -l | wc -l	EMPTY
+HISTORY_REWRITE	0	git merge-base --is-ancestor 7636ca77 HEAD => YES; reflog contains only append-style commit entries	NONE
+PUSH_PERFORMED	NO	git log --branches --not --remotes --oneline returns only three commits that predate this ACT	NO
+NEW_TRACKED_PYTHON_STATE	0	git diff --name-only d8f302a0..HEAD | grep -E '\.py$|\.pyw$|\.pyi$|__pycache__|requirements.*\.txt|setup\.py' => 0	EMPTY
+NEW_PYTHON_INVOCATIONS_IN_TRACKED_STATE	0	git diff d8f302a0..HEAD -- Makefile scripts/quality tools/bootstrap | grep -E '^\+.*(python3?|pip3?|pytest|tox|poetry)' => 0	EMPTY; the only `python3` strings added in the range are PROSE inside evidence TSVs that DISCLOSE the deviations, which DOCTRINE.md §26 item 7 explicitly excludes ("Prose is not executable repository state")
+PRODUCTION_SEMANTIC_DELTA_VERDICT	0	the evidence above	NO_PRODUCTION_SEMANTIC_CHANGE

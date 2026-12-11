@@ -1,0 +1,20 @@
+ITEM	VALUE	MEASURED_BY	DISPOSITION
+AC26_ORIGINAL_REQUIREMENT	Lexer conservation passes (recovered verbatim from evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION03/resume01/r0/original-acceptance-criteria.tsv line 27; hash-verified through c0/contract-binding.tsv ORIGINAL_REQUIREMENT sha256 05f27d7cb455921556d3c6c75e107c80afac769ab0ad104fcff68a0ea8adf470)	cat	-
+ORIGINAL_CONTRACT_SOURCE	evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02/c2/conservation.tsv section 3 (LEXER)	cat	THE ORIGINAL REQUIRED CONSERVATION CONTRACT
+CORROBORATION	evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION01/c3/conservation-remeasurement.tsv records LEXER07_DIRECT_DIFF_PASS 89/89, LEXER08_DIRECT_DIFF_PASS 45/45, LEXER09_DIRECT_DIFF_PASS 23/23, each with 0 fail	cat	-
+COVERAGE_GAP_FOUND	YES. The resume01/gates.tsv AC26 rows did NOT execute the original contract's targets. They executed `sh scripts/quality/lexer07-fixture-inventory.sh` for LEXER07 (a FIXTURE INVENTORY, not a behavioural differential), `make lexer08-trivia-fixedpoint-verify` for LEXER08 and `make lexer09-link-fixedpoint-verify` for LEXER09 (both fixed-point/reproducibility checks). A fixture inventory is NOT a substitute for a behavioural assertion.	git diff / evidence comparison	THE MISSING MANDATORY DIRECT BEHAVIOURAL SUITES WERE EXECUTED
+LEXER07_TARGET	make lexer07-direct-differential	make lexer07-direct-differential	EXECUTED
+LEXER07_EXIT	0	$?	-
+LEXER07_RESULT	ACT_SELFHOST_LEXER02_DIRECT_DIFF_PASS=89 ACT_SELFHOST_LEXER02_DIRECT_DIFF_FAIL=0 STATUS=PASS LEXER07_DIRECT_DIFFERENTIAL=PASS	grep of the target output	MATCHES THE ORIGINAL CONTRACT'S EXPECTED 89/0 EXACTLY
+LEXER08_TARGET	make lexer08-direct-differential	make lexer08-direct-differential	EXECUTED
+LEXER08_EXIT	0	$?	-
+LEXER08_RESULT	PASS=8 FAIL=0 DIRECT_DIFFERENTIAL_PASS=45 DIRECT_DIFFERENTIAL_FAIL=0 STATUS=PASS	grep of the target output	MATCHES THE ORIGINAL CONTRACT'S EXPECTED 45/0 EXACTLY
+LEXER09_TARGET	make lexer09-direct-differential	make lexer09-direct-differential	EXECUTED
+LEXER09_EXIT	0	$?	-
+LEXER09_RESULT	DIRECT_DIFFERENTIAL_PASS=23 DIRECT_DIFFERENTIAL_FAIL=0 STATUS=PASS	grep of the target output	MATCHES THE ORIGINAL CONTRACT'S EXPECTED 23/0 EXACTLY
+ADDITIONAL_RETAINED_EVIDENCE	resume01/gates.tsv rows 6-9 remain valid as ADDITIONAL, NON-SUBSTITUTING evidence: LEXER07 fixture inventory TOTAL=89 is_numeric=42 is_char=33 is_negative=16 is_edge=3 FIXTURE_INVENTORY_FLOORS=PASS; LEXER08 four-generation fixed point all six pairs equal=YES (size 3880) LEXER03_TRIVIA_FIXED_POINT_4_GENERATIONS=PASS; LEXER09 four-generation fixed point all six pairs equal=YES (size 3464) LEXER09_LINK_FIXED_POINT_4_GENERATIONS=PASS	cat resume01/gates.tsv	RETAINED, NOT REPLACED
+LEXER09_SCRIPT_VARIANT	sh scripts/quality/lexer09-generation-provenance-verify.sh => exit 2, PROVENANCE_VERIFIER_RC=2 reason=missing-tsv (this script variant needs a provenance TSV that is not present in this tree)	cat resume01/gates.tsv	NOT_APPLICABLE; NO PASS IS CLAIMED FROM THE SCRIPT VARIANT
+HISTORICAL_BASELINE_DISTINCTIONS	PRESERVED. Every executed count equals the value the ORIGINAL CONTRACT itself recorded (89/0, 45/0, 23/0). No historical parser or lexer count is claimed as newly reproduced beyond what the original contract recorded.	comparison	PRESERVED
+LEXER_IMPLEMENTATION_REPAIR	NONE. No lexer implementation was repaired and no lexer source was modified. The only changed tracked source in the whole ACT range outside evidence is Makefile and the two tools/quality oracle files.	git diff --name-only over the range	NO_LEXER_REPAIR
+SERIALIZATION	All three suites were executed one invocation at a time.	execution order	SERIALIZED
+AC26_VERDICT	PASS	the executed rows above	PASS

@@ -10033,4 +10033,63 @@ compiler defect (`src/lexer.c`, `lexNextChar`) and is NOT repaired here.
 
 Evidence: `evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02/`.
 Handoff:
+
+### `ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04`
+
+**Successor registration.** The WP-001 G0/G1 differential oracle is
+qualified. The canonical caller's lock order is repaired: the lock is now
+taken before any shared workspace modification, the compiler invocations
+run inside the owned lock, and the release refuses to remove a lock this
+invocation does not own.
+
+The outstanding M13 mutation is executed to a contract-valid kill on BOTH
+of its witnesses -- the adverse preparation-failure witness and the
+INDEPENDENT enumeration-failure witness -- with a subject-bound
+pristine/mutant/restored triple: `PRISTINE=FAIL INVALID_OBSERVATION`,
+`MUTANT=FAIL EXPECTATION_MISMATCH` / `MUTANT=PASS`, `RESTORED=FAIL
+INVALID_OBSERVATION`.
+
+The driver causal witnesses are proven against the REAL production
+compiler, with the corresponding legacy C dormancy established: E08
+`POLYC_CAUSAL` (the mutated PolyC driver printed the AST and produced no
+artifact), E09 `C_CAUSAL` (the mutated selector-OFF C chain printed the
+AST and produced no artifact), E10 `DORMANCY` (the C-side mutation left
+the selector-ON artifact byte-identical) and E11 `RESTORED`.
+
+The exact lexer conservation contract is executed -- the ORIGINAL
+contract's three DIRECT DIFFERENTIALS, not the fixture inventory and
+fixed-point substitutes: LEXER07 89/0, LEXER08 45/0, LEXER09 23/0, all
+`STATUS=PASS`.
+
+A fifth defect was found and fixed: the canonical caller's recursive
+dependency build was NOT guaranteed serial under inherited parallel Make
+options. GNU Make 3.81 exports the jobserver flags to a recursive
+`$(MAKE)`, and the two independent compiler invocations ran CONCURRENTLY,
+which deterministically broke the control suite's case table (cold `-j4`
+exited 2 with `CASE_TABLE_ERROR=-1` where cold `-j1` passed). The
+recursive build now forces `-j1`.
+
+Measured on the final subject: `CASES=30 CASES_EXECUTED=30
+INVALID_OBSERVATIONS=0 G0_G1_DISAGREEMENTS=0 DIFFERENTIAL=PASS`;
+`SUITE_CONTROLS=16 SUITE_SENSITIVE=16 SUITE=PASS`; parser conservation
+PASS; lexer conservation 89/45/23; `gate-fast` PASS; `gate-push` PASS;
+append-only 11/11. The production semantic delta is ZERO: no file under
+`src/`, `src/holyc-lib/`, `tools/bootstrap/` or `scripts/quality/`
+changed.
+
+Two historical F-NO-PYTHON PROCESS deviations inside this ACT's range are
+preserved and disclosed, and are operator-accepted for the bounded
+purpose of completing this ACT. No general exception is created, no
+future Python invocation is authorized, and the repository-wide
+no-Python checker honestly still reports STATUS=FAIL on the twelve
+PRE-EXISTING tracked Python files, which are outside this ACT.
+
+The `LEGACY_C_LEXER_EOF_OVERREAD` remains a separately confirmed
+compiler defect (`src/lexer.c`) and is NOT repaired here.
+
+Evidence:
+`evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04.md`.
+
 `docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02.md`.

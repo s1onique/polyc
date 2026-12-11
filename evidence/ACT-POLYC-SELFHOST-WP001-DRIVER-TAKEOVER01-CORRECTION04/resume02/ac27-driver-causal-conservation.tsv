@@ -1,0 +1,27 @@
+WITNESS	OBLIGATION	MUTATION	UNMUTATED_RESULT	MUTATED_RESULT	VERDICT
+E08	POLYC-SIDE CAUSAL MUTATION CHANGES G1 (the PolyC driver really owns the route)	tools/bootstrap/selfhost-driver-wp001.HC line 1421 `WpDriverPlanPush(WP_STEP_COMPILE, src);` -> `WpDriverPlanPush(WP_STEP_PRINT_AST, src);`	G1_UNMUTATED: exit=0, artifact PRODUCED, stdout 0 lines	G1_MUTATED: exit=0, artifact NONE, stdout 12 lines beginning "AST: "	POLYC_CAUSAL
+E09	C-SIDE MUTATION CHANGES G0 (the C chain really is the oracle)	src/main.c line 614 `long long wp_route = WP_DRIVER_STEP_COMPILE;` -> `WP_DRIVER_STEP_PRINT_AST`	G0_UNMUTATED: exit=0, artifact PRODUCED, stdout 0 lines	G0_MUTATED: exit=0, artifact NONE, stdout 12 lines beginning "AST: "	C_CAUSAL
+E10	C-SIDE MUTATION IS DORMANT UNDER SELECTOR ON (the C chain is no longer authoritative)	the E09 mutation carried into a SELECTOR-ON build with the PolyC driver unmutated	ON_UNMUT: exit=0, artifact sha256 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b, stdout 0 lines	ON_CMUT: exit=0, artifact sha256 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b, stdout 0 lines; `cmp` reports BYTE-IDENTICAL	DORMANCY
+E11	RESTORATION: the UNMUTATED G0 still compiles normally	none (the unmutated selector-OFF oracle)	n/a	G0_RESTORED: exit=0, artifact PRODUCED, sha256 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b, identical to the baseline	RESTORED
+BASELINE	BOTH generations produce the same artifact on the unmutated tree (the baseline E10 compares against)	none	OFF exit=0 artifact sha256 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b	ON exit=0 artifact sha256 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b	BYTE-IDENTICAL
+TRACKED_ENTRYPOINT_OFF	$(DRIVER_ROUTE03_OFF_HCC) = build/driver-wp001-correction03/off/hcc, configured with -DHCC_USE_SELFHOST_DRIVER_WP001=OFF (the selector-OFF C oracle)	Makefile	-	-
+TRACKED_ENTRYPOINT_ON	$(DRIVER_ROUTE03_ON_HCC) = build/driver-wp001-correction03/on/hcc, configured with -DHCC_USE_SELFHOST_DRIVER_WP001=ON and linking the SAME verified PolyC driver subject via -DDRIVER_WP001_OBJECT (the selector-ON PolyC compiler)	Makefile	-	-
+TRACKED_ENTRYPOINT_SUBJECT	$(DRIVER_ROUTE03_SUBJECT_OBJ) = build/driver-wp001-correction03/wp001-driver-subject.o, produced by the REAL digest-bound stage0 producer from the REAL PolyC source and fail-closed on a missing, zero-byte, foreign or symbol-incomplete object	Makefile	-	-
+FIXTURE	tests/driver-wp001/required-route/route-source.HC (real source file)	cat	-	-
+PREFIX	build/test-prefix (the real installed runtime)	ls	-	-
+SYMBOL_PRESENCE_NOT_CLAIMED	NO symbol-presence or linkage check is claimed as a causal witness. Every row above is an OBSERVED BEHAVIOURAL CHANGE of a compiled compiler generation. The gate-push DRIVER_WP001_OBJECT_STATUS symbol-surface check is NOT cited here as a causal witness.	-	-
+NO_NEW_FRAMEWORK	NO new general causal-testing framework was created. The existing tracked entrypoints, targets and fixtures were reused; the mutations were applied to ISOLATED TEMPORARY SUBJECTS under build/ac27/ only.	-	-
+ISOLATED_SUBJECTS	build/ac27/driver-mut.HC (the E08 mutated PolyC driver source); build/ac27/main-mut.c (the E09 mutated C source); build/ac27/src-copy/src (an isolated copy of src/ for the E09 mutated OFF build)	-	-
+SUBJECT_DIGEST_G0_UNMUTATED	build/driver-wp001-correction03/off/hcc	sha256 e335d545b9f6c5fcc3fa63ac68f615efe68444484cff046d7f9c7afb8f18e6ad	SUBJECT-BOUND
+SUBJECT_DIGEST_G1_UNMUTATED	build/driver-wp001-correction03/on/hcc	sha256 3b999c57de2cd78f602fcc873d7e47404f6b98005f58d1fe5c43abb80afa2e51	SUBJECT-BOUND
+SUBJECT_DIGEST_G0_MUTATED	build/ac27/off-mut/hcc	sha256 49a17e91f7a554c76f218c699c9cad5b92852c9845ca7198f9d54a0e9d503c29	SUBJECT-BOUND
+SUBJECT_DIGEST_G1_MUTATED	build/ac27/on-mut/hcc	sha256 2e589e3fce7c106887c3128d4b86faf6a73712e2e6ae8a469bc0dfdaa9452281	SUBJECT-BOUND
+SUBJECT_DIGEST_G1_WITH_C_MUTATION	build/ac27/on-cmut/hcc	sha256 749c496ae46858253f55f7a9cb1b80400c6b225e0f1e089543200b9e8c65ca7a	SUBJECT-BOUND
+SUBJECT_DIGEST_DRIVER_UNMUTATED_OBJ	build/wp001-driver-subject.o	sha256 bd94268082e15a6c2c97c729e852c9efe921f5b26e8faff893f15da8ba0a512d	SUBJECT-BOUND
+SUBJECT_DIGEST_DRIVER_MUTATED_OBJ	build/ac27/driver-mut.o	sha256 47451d2ef31738456af4eb211d4f953452cd4a4db438b3084215e18bfecbf347	BUILT BY THE REAL STAGE0 PRODUCER
+SUBJECT_DIGEST_DRIVER_SOURCE_MUTATED	build/ac27/driver-mut.HC	sha256 0fe3c39e34c85525011d6168021fe56dd86d21dff58e18d641860cab59b07460	-
+SUBJECT_DIGEST_DRIVER_SOURCE_PRISTINE	tools/bootstrap/selfhost-driver-wp001.HC	sha256 7e3dc39d10d9026b30beafbc63304c1a81a4d92fb31a6417390a1011c38ecad2	UNCHANGED
+SUBJECT_DIGEST_C_SOURCE_MUTATED	build/ac27/main-mut.c	sha256 31fc6b129036e5318b6895378b93cde667536040086c770ae05d7d1a34700d25	-
+SUBJECT_DIGEST_C_SOURCE_PRISTINE	src/main.c	sha256 3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	UNCHANGED
+PRODUCTION_SEMANTIC_DELTA	0	git diff --name-only d8f302a0..HEAD -- src src/holyc-lib tools/bootstrap scripts/quality	EMPTY: every mutation lives only in build/ac27/, which is git-ignored
+AC27_VERDICT	PASS	the four witnesses above	DRIVER_CAUSAL_CONSERVATION=PASS
