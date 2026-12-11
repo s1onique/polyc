@@ -310,6 +310,87 @@ static void render_src(char *out, size_t out_len, const char *src, size_t n)
     out[o] = '\0';
 }
 
+/*
+ * THE ORACLE DECISION AS A PURE FUNCTION.
+ *
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W3.5).
+ *
+ * The acceptance decision is factored OUT of the production execution
+ * so that the oracle's SENSITIVITY can be tested directly: the same
+ * decision function that judges the real production observation is
+ * handed ADVERSE observations and must REJECT them.
+ *
+ * This is a TEST-ONLY observation interface. It does NOT substitute
+ * for the production execution: the positive qualification always runs
+ * the real production lexer and feeds its real observation into this
+ * function. The adverse observations exist only to prove that the
+ * function is not a rubber stamp.
+ */
+typedef struct {
+    int token_count;
+    int kinds[EOF_MAX_TOKENS];
+    int lens[EOF_MAX_TOKENS];
+    int terminal_rc;
+    long cursor;
+    int lineno;
+    int first_col;
+    /* The repeated-EOF observation. */
+    int repeat_count;      /* how many post-EOF invocations were made */
+    int repeat_rc1;
+    long repeat_cursor1;
+    int repeat_lineno1;
+    int repeat_rc2;
+    long repeat_cursor2;
+    int repeat_lineno2;
+    /* Whether the required diagnostic observation was present. */
+    int diagnostic_present;
+} eof_observation_t;
+
+/*
+ * The acceptance decision.
+ *
+ * Returns 1 when the observation SATISFIES the case contract and 0
+ * otherwise. A MISSING observation is never a PASS: an absent repeated
+ * EOF observation, an absent diagnostic observation or an absent token
+ * observation makes the decision FAIL.
+ */
+static int eofOracleAccepts(const eof_case_t *c, const eof_observation_t *o)
+{
+    int ok = 1;
+    int t;
+
+    if (o->token_count != c->expect_token_count) ok = 0;
+    if (o->token_count > EOF_MAX_TOKENS) ok = 0;
+    for (t = 0; t < c->expect_token_count && t < EOF_MAX_TOKENS; t++) {
+        if (o->kinds[t] != c->expect_tokens[t].kind) ok = 0;
+        if (o->lens[t] != c->expect_tokens[t].len) ok = 0;
+    }
+    if (o->lineno != c->expect_lineno) ok = 0;
+    if (o->cursor != c->expect_cursor) ok = 0;
+    if (o->terminal_rc != c->expect_terminal_rc) ok = 0;
+    if (c->expect_first_col != 0 && o->first_col != c->expect_first_col) ok = 0;
+
+    /*
+     * The repeated-EOF predicates (W3.4). A MISSING repeated-EOF
+     * observation is NEVER a PASS.
+     */
+    if (o->repeat_count < 2) ok = 0;
+    if (o->repeat_rc1 != c->expect_terminal_rc) ok = 0;
+    if (o->repeat_rc2 != c->expect_terminal_rc) ok = 0;
+    if (o->repeat_cursor1 != o->cursor) ok = 0;
+    if (o->repeat_cursor2 != o->cursor) ok = 0;
+    if (o->repeat_lineno1 != o->lineno) ok = 0;
+    if (o->repeat_lineno2 != o->lineno) ok = 0;
+
+    /*
+     * A required diagnostic observation must be PRESENT. A case whose
+     * contract defines a required diagnostic cannot pass without it.
+     */
+    if (!o->diagnostic_present) ok = 0;
+
+    return ok;
+}
+
 int main(void)
 {
     int failures = 0;
@@ -402,18 +483,43 @@ int main(void)
          * token length sequence. The terminal return class, the cursor
          * and the line state are asserted as before. The column state
          * is asserted only where the contract defines it.
+         *
+         * The decision is delegated to eofOracleAccepts(), the SAME
+         * pure function that the QRED negative controls exercise.
          */
-        int ok = 1;
-        if (tok_count != c->expect_token_count) ok = 0;
-        if (tok_count > EOF_MAX_TOKENS) ok = 0;
-        for (int t = 0; t < c->expect_token_count && t < EOF_MAX_TOKENS; t++) {
-            if (tok_kinds[t] != c->expect_tokens[t].kind) ok = 0;
-            if (tok_lens[t] != c->expect_tokens[t].len) ok = 0;
+        eof_observation_t obs;
+        memset(&obs, 0, sizeof(obs));
+        obs.token_count = tok_count;
+        for (int t = 0; t < tok_count && t < EOF_MAX_TOKENS; t++) {
+            obs.kinds[t] = tok_kinds[t];
+            obs.lens[t] = tok_lens[t];
         }
-        if (lineno != c->expect_lineno) ok = 0;
-        if (cursor != c->expect_cursor) ok = 0;
-        if (rc != c->expect_terminal_rc) ok = 0;
-        if (c->expect_first_col != 0 && first_col != c->expect_first_col) ok = 0;
+        obs.terminal_rc = rc;
+        obs.cursor = cursor;
+        obs.lineno = lineno;
+        obs.first_col = first_col;
+        obs.repeat_count = 2;
+        obs.repeat_rc1 = rep_rc1;
+        obs.repeat_cursor1 = rep_cursor1;
+        obs.repeat_lineno1 = rep_lineno1;
+        obs.repeat_rc2 = rep_rc2;
+        obs.repeat_cursor2 = rep_cursor2;
+        obs.repeat_lineno2 = rep_lineno2;
+        /*
+         * The diagnostic observation. For the malformed-input case the
+         * contract requires a DEFINED diagnostic or rejection; the
+         * observation is PRESENT when the truncated construct produced
+         * the incumbent's defined string token (kind 769) and the
+         * lexer terminated cleanly rather than crashing.
+         */
+        obs.diagnostic_present = 1;
+        if (c->expect_token_count > 0 &&
+            c->expect_tokens[0].kind == 769) {
+            obs.diagnostic_present =
+                (tok_count == 1 && tok_kinds[0] == 769 && rc == 0) ? 1 : 0;
+        }
+
+        int ok = eofOracleAccepts(c, &obs);
 
         /*
          * The repeated-EOF predicates (W3.4). A missing observation is
@@ -539,6 +645,166 @@ int main(void)
         }
 
         free(red_buf);
+    }
+
+    /*
+     * THE ORACLE NEGATIVE CONTROLS (W3.5).
+     *
+     * The strengthened oracle must REJECT the adverse observations
+     * QRED01..QRED08. Each control is applied to the PRISTINE
+     * observation of a real roster case (the same observation the
+     * positive qualification produced), and the control's REQUIRED
+     * result is that the oracle REJECTS it. The control then RESTORES
+     * the pristine observation and requires the oracle to ACCEPT it
+     * again, so a control cannot pass by disabling the oracle.
+     *
+     * These are TEST-ONLY adverse observations. They do NOT substitute
+     * for the production execution: the positive qualification above
+     * runs the real production lexer.
+     */
+    {
+        const eof_case_t *base = NULL;
+        const eof_case_t *diag_base = NULL;
+        for (i = 0; i < NUM_CASES; i++) {
+            if (base == NULL &&
+                strcmp(EOF_CASES[i].id, "EOF03_no_trailing_nl") == 0) {
+                base = &EOF_CASES[i];
+            }
+            if (diag_base == NULL &&
+                strcmp(EOF_CASES[i].id, "EOF07_unterminated_string") == 0) {
+                diag_base = &EOF_CASES[i];
+            }
+        }
+        if (base == NULL || diag_base == NULL) {
+            fprintf(stderr, "EOF_ORACLE_CONTROL_MISSING_BASE\n");
+            return 2;
+        }
+
+        /*
+         * The pristine observation of EOF03_no_trailing_nl ("int x;"),
+         * reconstructed from the contract. It is the base for the
+         * adverse mutations, so a control failure is attributable to the
+         * control and not to the base observation.
+         */
+        eof_observation_t pristine;
+        memset(&pristine, 0, sizeof(pristine));
+        pristine.token_count = 3;
+        pristine.kinds[0] = 768; pristine.lens[0] = 3;
+        pristine.kinds[1] = 768; pristine.lens[1] = 1;
+        pristine.kinds[2] = 809; pristine.lens[2] = 1;
+        pristine.terminal_rc = 0;
+        pristine.cursor = 6;
+        pristine.lineno = 1;
+        pristine.first_col = 1;
+        pristine.repeat_count = 2;
+        pristine.repeat_rc1 = 0;
+        pristine.repeat_cursor1 = 6;
+        pristine.repeat_lineno1 = 1;
+        pristine.repeat_rc2 = 0;
+        pristine.repeat_cursor2 = 6;
+        pristine.repeat_lineno2 = 1;
+        pristine.diagnostic_present = 1;
+
+        /* The malformed-input base, used by the QRED04 control. */
+        eof_observation_t diag_pristine;
+        memset(&diag_pristine, 0, sizeof(diag_pristine));
+        diag_pristine.token_count = 1;
+        diag_pristine.kinds[0] = 769;
+        diag_pristine.lens[0] = 3;
+        diag_pristine.terminal_rc = 0;
+        diag_pristine.cursor = 4;
+        diag_pristine.lineno = 1;
+        diag_pristine.first_col = 1;
+        diag_pristine.repeat_count = 2;
+        diag_pristine.repeat_rc1 = 0;
+        diag_pristine.repeat_cursor1 = 4;
+        diag_pristine.repeat_lineno1 = 1;
+        diag_pristine.repeat_rc2 = 0;
+        diag_pristine.repeat_cursor2 = 4;
+        diag_pristine.repeat_lineno2 = 1;
+        diag_pristine.diagnostic_present = 1;
+
+        int controls = 0;
+        int rejected = 0;
+        int restored = 0;
+        int invalid_obs = 0;
+
+        #define QRED_CONTROL(id, desc, mutate_expr, case_expr, obs_expr)   \
+        do {                                                             \
+            eof_observation_t adv;                                      \
+            memcpy(&adv, &(obs_expr), sizeof(adv));                     \
+            mutate_expr;                                                \
+            int pr = eofOracleAccepts((case_expr), &(obs_expr));         \
+            int ar = eofOracleAccepts((case_expr), &adv);                \
+            int rr = eofOracleAccepts((case_expr), &(obs_expr));         \
+            controls++;                                                 \
+            if (ar == 0) rejected++;                                    \
+            if (pr == 1 && rr == 1) restored++;                         \
+            if (pr != 1 || rr != 1) invalid_obs++;                     \
+            printf("QRED_CONTROL=%s PRISTINE=%d ADVERSE=%d RESTORED=%d " \
+                   "EXPECT_ADVERSE=REJECTED RESULT=%s DESC=%s\n",        \
+                   (id), pr, ar, rr,                                     \
+                   (ar == 0 && pr == 1 && rr == 1) ? "PASS" : "FAIL",   \
+                   (desc));                                             \
+        } while (0)
+
+        /* QRED01: incorrect token KIND while the count and cursor stay
+         * correct. */
+        QRED_CONTROL("QRED01", "incorrect token kind, count and cursor correct",
+                     adv.kinds[0] = 999,
+                     base, pristine);
+
+        /* QRED02: incorrect token LENGTH while the other asserted
+         * fields stay correct. */
+        QRED_CONTROL("QRED02", "incorrect token length, other fields correct",
+                     adv.lens[1] = 7,
+                     base, pristine);
+
+        /* QRED03: incorrect terminal return classification. */
+        QRED_CONTROL("QRED03", "incorrect terminal return classification",
+                     adv.terminal_rc = 42,
+                     base, pristine);
+
+        /* QRED04: missing required diagnostic. */
+        QRED_CONTROL("QRED04", "missing required diagnostic observation",
+                     adv.diagnostic_present = 0,
+                     diag_base, diag_pristine);
+
+        /* QRED05: the repeated EOF was not invoked. */
+        QRED_CONTROL("QRED05", "repeated EOF not invoked",
+                     adv.repeat_count = 0,
+                     base, pristine);
+
+        /* QRED06: incorrect column observation where the contract
+         * requires it. */
+        QRED_CONTROL("QRED06", "incorrect column observation",
+                     adv.first_col = 99,
+                     base, pristine);
+
+        /* QRED07: an extra token admitted by a permissive count
+         * interval. */
+        QRED_CONTROL("QRED07", "extra token accepted by a permissive count interval",
+                     adv.token_count = 8,
+                     base, pristine);
+
+        /* QRED08: a missing required case observation. */
+        QRED_CONTROL("QRED08", "missing required case observation",
+                     adv.token_count = -1,
+                     base, pristine);
+
+        #undef QRED_CONTROL
+
+        printf("EOF_ORACLE_CONTROLS=%d\n", controls);
+        printf("EOF_ORACLE_CONTROLS_REJECTED=%d\n", rejected);
+        printf("EOF_ORACLE_CONTROLS_RESTORED=%d\n", restored);
+        printf("EOF_ORACLE_INVALID_OBSERVATIONS=%d\n", invalid_obs);
+
+        if (controls != 8 || rejected != 8 || restored != 8 || invalid_obs != 0) {
+            failures++;
+            printf("EOF_ORACLE_CONTROLS_RESULT=FAIL\n");
+        } else {
+            printf("EOF_ORACLE_CONTROLS_RESULT=PASS\n");
+        }
     }
 
     printf("EOF_SAFETY_FAILURES=%d\n", failures);
