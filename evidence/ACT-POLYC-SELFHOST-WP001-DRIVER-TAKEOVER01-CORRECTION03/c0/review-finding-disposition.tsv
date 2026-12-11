@@ -1,0 +1,9 @@
+FINDING	REPRODUCTION_STATUS	IMPLEMENTATION_STATUS	EVIDENCE_REFERENCE
+W1	REPRODUCED	NOT_IMPLEMENTED	runtime=garbage row ACCEPTED exit0 (must reject exit2); ParseRuntime maps malformed->-1==NONE and caller rejects only rt<-1
+W2	PARTIALLY_REPRODUCED	NOT_IMPLEMENTED	source: SameArena(-1,-1)=1; DigestIntoArena may be -1; ValidObservation omits PC_OUTDIG/PC_ERRDIG presence
+W3	PARTIALLY_REPRODUCED	NOT_IMPLEMENTED	source: PrepWork ignores System() result; fixture exclusion by name; enumeration status not propagated
+W4	REPRODUCED	REPAIRED	NC06 pristine.log G0 archive DIG 33fc737b.. vs G1 9ecba1ad.. with identical input.o; after fix serial suite 16/16 3/3
+W5	REPRODUCED	NOT_IMPLEMENTED	source: SymbolMask whole-token search over raw nm output incl undefined (U) and longer names
+W6	REPRODUCED	NOT_IMPLEMENTED	9-field row ACCEPTED exit0 (must reject exit2); LoadCases checks only n<8
+W7	BLOCKED	NOT_EXECUTED	control suite accepts substring match; per-assertion mutation manifest not compiled/executed
+W8	REPRODUCED	PARTIALLY	Makefile wp001-takeover-diff only BUILDS; no tracked caller EXECUTES with required install-dir expansion

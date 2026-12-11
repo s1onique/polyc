@@ -372,25 +372,40 @@ static I64 OutKindFromName(U8 *s) {
 }
 
 // Parse a non-negative decimal integer. Returns -1 when the string is
-// not a plain integer.
+// not a plain integer, and -2 when it would overflow a signed 64-bit
+// value. Overflow is detected BEFORE the multiply so arithmetic can
+// never wrap into a spurious valid value.
 static I64 ParseInt(U8 *s) {
   I64 n = 0;
   I64 v = 0;
   if (s[0] == 0) return -1;
   while (s[n] != 0) {
     if (s[n] < 48 || s[n] > 57) return -1;
+    if (v > 922337203685477580) return -2;
     v = v * 10 + (s[n] - 48);
     n = n + 1;
   }
   return v;
 }
 
-// Parse the runtime field: `NONE` means "no runtime result is
-// required", an integer means "the produced executable must exit with
-// exactly this status".
+// Parse the runtime field into THREE distinct states (W1):
+//
+//   RUNTIME_EXPECTATION_ABSENT  -> -1   (`NONE`)
+//   RUNTIME_EXPECTATION_PRESENT -> 0..255 (the required ordinary exit status)
+//   RUNTIME_EXPECTATION_INVALID -> -2   (bad syntax, overflow, or a value
+//                                        outside the platform's ordinary
+//                                        8-bit exit-status domain)
+//
+// The predecessor represented both ABSENT and INVALID as -1, and the
+// caller rejected only values below -1, so a malformed runtime value
+// silently disabled runtime validation. The caller now rejects every
+// value below -1, i.e. exactly the INVALID state.
 static I64 ParseRuntime(U8 *s) {
   if (StrEq(s, "NONE")) return -1;
-  return ParseInt(s);
+  I64 r = ParseInt(s);
+  if (r < 0) return -2;
+  if (r > 255) return -2;
+  return r;
 }
 
 // Split a comma-separated list in place, writing the item pointers into
@@ -438,8 +453,14 @@ static I64 LoadCases(U8 *path) {
       lineno = lineno + 1;
       if (*line != 0 && *line != '#') {
         I64 n = SplitTabs(line, MAXFLD);
-        if (n < 8) {
-          "REASON_DETAIL=case table row %d does not carry 8 fields\n", lineno;
+        // W6 -- EXACT EIGHT-FIELD GRAMMAR.
+        //
+        // The predecessor rejected only rows with FEWER than eight
+        // fields, so any number of EXTRA trailing fields was silently
+        // ignored. A row that does not carry exactly the eight declared
+        // fields is now a hard error.
+        if (n != 8) {
+          "REASON_DETAIL=case table row %d does not carry exactly 8 fields (got %d)\n", lineno, n;
           return -3;
         }
         if (CASECOUNT >= MAXCASE) return -5;
@@ -1309,7 +1330,23 @@ static I64 Equivalent(I64 c) {
     if (SameArena(IVA[x + OB_PATH], IVA[y + OB_PATH]) == 0) return 0;
     if (IVA[x + OB_CLASS] != IVA[y + OB_CLASS]) return 0;
     if (IVA[x + OB_ARCH] != IVA[y + OB_ARCH]) return 0;
-    if (SameArena(IVA[x + OB_DIG], IVA[y + OB_DIG]) == 0) return 0;
+    // W4 -- ARCHIVE EQUIVALENCE POLICY.
+    //
+    // A static archive's RAW digest embeds the `ar` member TIMESTAMPS, so
+    // two archives whose member payloads are byte-identical can still
+    // differ in their outer bytes whenever the two producers run in
+    // different seconds. Requiring raw archive equality therefore makes
+    // the differential NONDETERMINISTIC and contradicts the declared
+    // timestamp-exclusion policy.
+    //
+    // The raw archive digest stays OBSERVABLE (OB_DIG is still recorded
+    // and dumped), but SEMANTIC equivalence for an archive is decided by
+    // its canonical member identity: the member COUNT, the ORDERED member
+    // roster and each member's PAYLOAD digest, which are compared below
+    // and carry no timestamp. Non-archive artifacts keep byte equality.
+    if (IVA[x + OB_CLASS] != CLASS_ARCHIVE) {
+      if (SameArena(IVA[x + OB_DIG], IVA[y + OB_DIG]) == 0) return 0;
+    }
     if (IVA[x + OB_SYMS] != IVA[y + OB_SYMS]) return 0;
     if (IVA[x + OB_MEMBERS] != IVA[y + OB_MEMBERS]) return 0;
     if (SameArena(IVA[x + OB_MEMDIG], IVA[y + OB_MEMDIG]) == 0) return 0;
