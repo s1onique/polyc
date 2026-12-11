@@ -1,0 +1,21 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+WITNESS_ID	RED01_sentinel_free_input	tracked harness tools/quality/legacy-c-lexer-eof-safety.c
+WITNESS_SOURCE_PATH	tools/quality/legacy-c-lexer-eof-safety.c	tracked material
+WITNESS_SOURCE_SHA256	488067309400b87c63a30f13d159b0075c58d6c7d494e141aefc2f8a1f3c4f54	shasum -a 256
+INPUT_BYTES	int x; (6 bytes: 'i','n','t',' ','x',';')	RED01_INPUT in the tracked harness
+LOGICAL_LENGTH	6	RED01_INPUT_LEN
+ALLOCATION_EXTENT	6	malloc(RED01_INPUT_LEN) with no NUL terminator
+SENTINEL_STORAGE	ABSENT	the buffer carries no terminating NUL
+PRODUCTION_PUBLIC_ENTRY_POINT	lex() (src/lexer.h line 262)	the tracked harness calls lex()
+PRODUCTION_ROUTE	lexPushString(l, "red01", buf, 6)	the production route that takes a caller buffer and a length verbatim and promises no sentinel
+EXPECTED_OBSERVATION	no read outside the input-storage extent; exactly 3 tokens of kinds 768,768,809 and lengths 3,1,1; terminal rc=0	RED01_EXPECT_* in the tracked harness
+PRODUCTION_LEXER_REPLACED_BY_COPY_OR_MOCK	NO	the harness links the REAL src/lexer.c translation unit and calls the REAL lex()
+ORIGINAL_WITNESS_SOURCE_RECOVERED	NO	tracked-material inspection found no RED01 case in any historical tracked tree
+ORIGINAL_WITNESS_BYTE_IDENTITY	UNAVAILABLE	the predecessor recorded the companion subject with the literal placeholder "(RECORDED AT RED COMMIT)"
+ORIGINAL_WITNESS_RECONSTRUCTION_REQUIRED	YES	measured
+NEW_WITNESS_IS_BYTE_IDENTICAL_TO_ORIGINAL	NO	NOT_CLAIMED -- this is a newly reconstructed durable witness, explicitly NOT described as the original byte-identical witness
+DURABLE_INVOCATION	make legacy-c-lexer-eof-qualification	Makefile target legacy-c-lexer-eof-qualification
+DURABLE_INVOCATION_FAILS_EXPLICITLY_ON_MISSING_DEPENDENCY	VERIFIED	measured: moving build/asm/libtasm.a aside produced "legacy-c-lexer-eof-qualification: missing required dependency build/asm/libtasm.a" and make exit 1
+DURABLE_INVOCATION_FAILS_EXPLICITLY_ON_MISSING_CASE	IMPLEMENTED_AND_BOUND	the target requires the RED01_sentinel_free_input CASE line to be present in the witness output
+DURABLE_INVOCATION_FAILS_EXPLICITLY_ON_INVALID_OBSERVATION	IMPLEMENTED_AND_BOUND	the target rejects RESULT=FAIL, EOF_SAFETY_FAILURES!=0 and STATUS!=PASS
+DURABLE_INVOCATION_FAILS_EXPLICITLY_ON_UNAVAILABLE_INSTRUMENTATION	IMPLEMENTED_AND_BOUND	the target requires otool -L to show libclang_rt.asan_osx_dynamic.dylib and fails otherwise; there is no silent uninstrumented fallback

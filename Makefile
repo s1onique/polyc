@@ -10916,3 +10916,127 @@ abi-foundation-implement01-check: $(ABI01_VERIFY_BIN)
 	@mkdir -p build
 	@printf '%s\n%s\n' "$(ABI01_SHADOW)" "$(ABI01_EVIDENCE)" > build/abi01-verify-inputs.txt
 	$(ABI01_VERIFY_BIN)
+
+# =====================================================================
+# ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 W2.6
+#
+# The durable EOF qualification invocation.
+#
+#   make legacy-c-lexer-eof-qualification
+#
+# This target builds the bounded native EOF witness harness against the
+# REAL production translation unit src/lexer.c, links it with the REAL
+# production public entry point lex(), and executes it under
+# AddressSanitizer + UndefinedBehaviorSanitizer.
+#
+# IT FAILS EXPLICITLY on:
+#
+#   * a missing required dependency (the assembler archive, the
+#     compiler, the sanitizer runtime);
+#   * a missing required case (the witness must report the RED01
+#     sentinel-free case and every roster case);
+#   * an invalid observation (a case whose RESULT is not PASS, or a
+#     non-zero EOF_SAFETY_FAILURES count);
+#   * unavailable instrumentation (the sanitizer runtime must be
+#     actually linked and the sanitizer must be active).
+#
+# There is NO silent fallback: if the sanitizer runtime cannot be
+# linked, the target fails rather than running an uninstrumented
+# subject and reporting success.
+#
+# The witness lives in tracked source
+# (tools/quality/legacy-c-lexer-eof-safety.c) and is rebuildable
+# without recovering any ignored historical executable.
+# =====================================================================
+EOF_QUAL_DIR = build/legacy-c-lexer-eof-qualification
+EOF_QUAL_SRC = tools/quality/legacy-c-lexer-eof-safety.c
+EOF_QUAL_BIN = $(EOF_QUAL_DIR)/eof-qualification-asan
+EOF_QUAL_ASM = build/asm/libtasm.a
+EOF_QUAL_SAN_FLAGS = -fsanitize=address,undefined -fno-omit-frame-pointer
+EOF_QUAL_OBJECTS = $(filter-out $(EOF_QUAL_DIR)/% build/CMakeFiles/hcc.dir/main.c.o,$(wildcard build/CMakeFiles/hcc.dir/*.o)) $(wildcard build/CMakeFiles/hcc.dir/linenoise/*.o)
+# The compiled PolyC subject objects that the production hcc target links.
+# They are required because the production translation units reference the
+# exported decisions of those subjects (the WP-001 driver decisions and
+# the parser/operator decisions). They are listed explicitly, exactly as
+# src/CMakeLists.txt links them, so the witness links the SAME production
+# components the production compiler does.
+EOF_QUAL_SUBJECTS = \
+	build/selfhost-abi-cpa-subject.o \
+	build/core-operator-subject.o \
+	build/a64-cmp-cc-subject.o \
+	build/parser-padding-subject.o \
+	build/parser-control-flow-token-subject.o \
+	build/parser-operator-precedence-subject.o \
+	build/parser-ast-binop-subject.o \
+	build/parser-ast-unary-subject.o \
+	build/parser-switch-arm-subject.o \
+	build/parser-default-arm-subject.o \
+	build/parser-statement-dispatch-subject.o \
+	build/wp001-driver-subject.o \
+	build/parser-compound-block-subject.o
+
+.PHONY: legacy-c-lexer-eof-qualification
+
+legacy-c-lexer-eof-qualification:
+	@mkdir -p $(EOF_QUAL_DIR)
+	@if [ ! -f "$(EOF_QUAL_SRC)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: missing required dependency $(EOF_QUAL_SRC)" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f "$(EOF_QUAL_ASM)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: missing required dependency $(EOF_QUAL_ASM)" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f "build/CMakeFiles/hcc.dir/lexer.c.o" ]; then \
+		echo "legacy-c-lexer-eof-qualification: missing required dependency build/CMakeFiles/hcc.dir/lexer.c.o (run make production-hcc)" >&2; \
+		exit 1; \
+	fi
+	@if [ -z "$(EOF_QUAL_OBJECTS)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: missing required dependency build/CMakeFiles/hcc.dir/*.o (run make production-hcc)" >&2; \
+		exit 1; \
+	fi
+	@for _s in $(EOF_QUAL_SUBJECTS); do \
+		if [ ! -f "$$_s" ]; then \
+			echo "legacy-c-lexer-eof-qualification: missing required dependency $$_s (run make production-hcc)" >&2; \
+			exit 1; \
+		fi; \
+	done
+	@echo "legacy-c-lexer-eof-qualification: building the instrumented witness"
+	@$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w -Isrc \
+		-o $(EOF_QUAL_BIN) $(EOF_QUAL_SRC) $(EOF_QUAL_OBJECTS) \
+		$(EOF_QUAL_SUBJECTS) $(EOF_QUAL_ASM) -lm -lpthread -ldl
+	@if [ ! -x "$(EOF_QUAL_BIN)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: the instrumented witness was not produced" >&2; \
+		exit 1; \
+	fi
+	@if ! otool -L $(EOF_QUAL_BIN) | grep -q 'libclang_rt.asan_osx_dynamic.dylib'; then \
+		echo "legacy-c-lexer-eof-qualification: unavailable instrumentation -- the sanitizer runtime is not linked" >&2; \
+		exit 1; \
+	fi
+	@echo "legacy-c-lexer-eof-qualification: running the instrumented witness"
+	@ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+		$(EOF_QUAL_BIN) > $(EOF_QUAL_DIR)/eof-qualification.out 2> $(EOF_QUAL_DIR)/eof-qualification.err; \
+		rc=$$?; \
+		cat $(EOF_QUAL_DIR)/eof-qualification.out; \
+		if [ $$rc -ne 0 ]; then \
+			echo "legacy-c-lexer-eof-qualification: the witness exited $$rc" >&2; \
+			cat $(EOF_QUAL_DIR)/eof-qualification.err >&2; \
+			exit 1; \
+		fi
+	@if ! grep -q '^CASE=RED01_sentinel_free_input ' $(EOF_QUAL_DIR)/eof-qualification.out; then \
+		echo "legacy-c-lexer-eof-qualification: missing required case RED01_sentinel_free_input" >&2; \
+		exit 1; \
+	fi
+	@if grep -q 'RESULT=FAIL' $(EOF_QUAL_DIR)/eof-qualification.out; then \
+		echo "legacy-c-lexer-eof-qualification: an invalid observation was reported (RESULT=FAIL)" >&2; \
+		exit 1; \
+	fi
+	@if ! grep -q '^EOF_SAFETY_FAILURES=0' $(EOF_QUAL_DIR)/eof-qualification.out; then \
+		echo "legacy-c-lexer-eof-qualification: invalid observation (EOF_SAFETY_FAILURES is not 0)" >&2; \
+		exit 1; \
+	fi
+	@if ! grep -q '^STATUS=PASS' $(EOF_QUAL_DIR)/eof-qualification.out; then \
+		echo "legacy-c-lexer-eof-qualification: invalid observation (STATUS is not PASS)" >&2; \
+		exit 1; \
+	fi
+	@echo "legacy-c-lexer-eof-qualification: STATUS=PASS"

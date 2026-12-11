@@ -1,0 +1,18 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+INDEPENDENT_RECONSTRUCTION	YES -- the first corrected build output was ABANDONED and a second isolated build was created from a fresh source materialization	measured
+FIRST_BUILD_OUTPUT_ABANDONED	/tmp/w2/repaired (the first corrected subject) was not reused; the reconstruction used a separate directory /tmp/w2/recon	measured
+RECONSTRUCTION_MATERIALIZATION	git archive 9d651fd39b8d05e8477a00147800087bdc88d98e src -> /tmp/w2/recon/src	independent re-extraction of the repaired subject
+RECONSTRUCTION_SOURCE_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 /tmp/w2/recon/src/lexer.c
+COMPILER_IDENTITY	Apple clang version 15.0.0 (clang-1500.0.40.1)	cc --version
+BUILD_COMMAND	cc -std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -w -I/tmp/w2/recon/src -o /tmp/w2/red01-recon <witness> <subject sources> build/asm/libtasm.a -lm -lpthread -ldl	actual invocation
+DEPENDENCY_IDENTITIES	build/asm/libtasm.a (the production assembler archive) and the production subject sources extracted from the repaired commit	actual
+INSTRUMENTED_OBJECT_SHA256	6eee4e12ff0b51e9b7b6384ff457f82652bc51c6ad90ef1ecd54145c633a0e4f	shasum -a 256 (the repaired lexer object; identical to the first build because the same source and flags were used)
+EXECUTABLE_SHA256	5857f2462538b27c243e60489e480487d81010144bdcd5741c2f255c0a5994e4	shasum -a 256 /tmp/w2/red01-recon
+FIRST_CORRECTED_EXECUTABLE_SHA256	828aaf32cacfef1097144dd65bb11439fa88b1d8dd8f9c6c89d8a2140a9f6eab	shasum -a 256 /tmp/w2/red01-repaired
+RUNTIME_OPTIONS	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1	actual
+EXIT_STATUS	0	measured
+OBSERVED_VALUE	TOK type=768 len=3; TOK type=768 len=1; TOK type=809 len=1; END rc=0 tokens=3; RED01_STATUS=EOF_REACHED	measured
+DIAGNOSTIC_CLASS	NONE	measured (stderr empty)
+DEPENDENCE_ON_FIRST_BUILD_DIRECTORY	NONE	the reconstruction compiled from its own extracted sources and produced its own executable	measured
+BIT_IDENTICAL_EXECUTABLE_HASH_CLAIM	NOT_CLAIMED -- the reconstruction executable digest differs from the first corrected executable digest; no reproducible-build behaviour has been independently established, so no bit-identical hash is required	ACT_TEXT W2.5
+RECONSTRUCTION_VERDICT	PASS -- the durable witness is reconstructible from tracked inputs in a second isolated build and passes without reliance on the first build directory	measured

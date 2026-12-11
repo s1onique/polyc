@@ -1,0 +1,23 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+SANITIZER_COMPILER	Apple clang version 15.0.0 (clang-1500.0.40.1)	cc --version
+SANITIZER_TARGET	arm64-apple-darwin23.6.0	cc --version
+SANITIZER_COMPILE_FLAGS	-std=c99 -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer -w -Isrc	actual invocation (Makefile EOF_QUAL_SAN_FLAGS)
+SANITIZER_LINK_FLAGS	-fsanitize=address,undefined (implicit via the compile flags) -lm -lpthread -ldl	actual invocation
+SANITIZER_RUNTIME_LIBRARY	@rpath/libclang_rt.asan_osx_dynamic.dylib	otool -L on the built qualification subject
+SANITIZER_RUNTIME_PATH	/Library/Developer/CommandLineTools/usr/lib/clang/15.0.0/lib/darwin/libclang_rt.asan_osx_dynamic.dylib	find under the active toolchain
+SANITIZER_RUNTIME_ACTIVE	YES -- the runtime is LINKED and it actually fired on the defective subject	otool -L plus the measured ASAN diagnostic
+PRODUCTION_LEXER_INSTRUMENTED	YES -- the instrumented src/lexer.c translation unit carries 728 asan symbols in BOTH subjects	nm on the instrumented lexer object (728 asan symbols, defective and repaired)
+REAL_PRODUCTION_LEXER_LINKED	YES -- the subject links the REAL src/lexer.c translation unit and the ASAN stack frames are lexNextChar <- lexCore <- lex	measured ASAN stack trace
+SANITIZER_DIAGNOSTICS_FAIL_CLOSED	YES -- UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1, and a zero exit status is NOT treated as proof of absence; the ASAN abort (exit 134) is treated as a finding	Makefile target + measured defective run exit 134
+LEAK_DETECTION_EXCLUSION	ASAN_OPTIONS=detect_leaks=0	preserved narrowly from the predecessor; justified by the bounded lexer seam whose pooled allocations are intentionally retained; NO exclusion targets the EOF condition
+FULL_COMPILER_SANITIZER_BUILD	NOT_CLAIMED	the full production binary is not claimed to be sanitizer-qualified; the bounded subject links the real production lexer translation unit, which is the seam the defect lives on
+DEFECTIVE_SUBJECT_MATERIALIZATION	git archive 1dc55c3b44257792038edc50927c7d25068bb0b0 src -> /tmp/w2/defective/src	isolated disposable materialization; the principal worktree was NOT switched to another historical commit
+REPAIRED_SUBJECT_MATERIALIZATION	git archive 9d651fd39b8d05e8477a00147800087bdc88d98e src -> /tmp/w2/repaired/src	isolated disposable materialization
+SUBJECT_TREE_DIFFERENCE	exactly ONE differing file: src/lexer.c (diff -rq over the whole src/ tree)	measured
+DEFECTIVE_LEXER_SHA256	4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213	shasum -a 256 /tmp/w2/defective/src/lexer.c; matches ACT_TEXT §2.2
+REPAIRED_LEXER_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 /tmp/w2/repaired/src/lexer.c; matches ACT_TEXT §2.2
+PRODUCTION_LEXER_AT_WORKTREE	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c; UNCHANGED (PRODUCTION_SEMANTIC_DELTA=0)
+PRODUCTION_LEXER_HEADER_AT_WORKTREE	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 src/lexer.h; UNCHANGED
+INSTRUMENTED_DEFECTIVE_LEXER_OBJECT_SHA256	9347a77119621e90e90e604e823040584733745e19d76e116829a177ebc818e5	shasum -a 256
+INSTRUMENTED_REPAIRED_LEXER_OBJECT_SHA256	6eee4e12ff0b51e9b7b6384ff457f82652bc51c6ad90ef1ecd54145c633a0e4f	shasum -a 256
+ISOLATED_SUBJECTS_ARE_DISPOSABLE	YES	all subject material lives under /tmp and is never a tracked production change
