@@ -176,6 +176,27 @@ R03  the unlanded F-POLYC-TOOLS checker.
 R04  LEGACY_C_LEXER_EOF_OVERREAD (src/lexer.c).
 R05  the D01..D10 compiler findings, including the production assembler
      scratch-file implementation, which was NOT repaired here.
+R06  THE FACTORY-V2 RANGE VALIDATOR'S RULE 6. The commit 09009b92 that
+     first introduced the external terminality receipt carries this ACT's
+     id and DESCENDS FROM the terminal CLOSE be9bce98, so the closed
+     range's validator now reports STATUS=FAIL with REASON "commit
+     09009b92... after CLOSE still carries ACT: ...; ACT must not continue
+     past CLOSE". The validator reported PASS at the CLOSE itself (rc=0)
+     and reports FAIL after the descendants exist; BOTH states are recorded
+     truthfully and NO PASS IS CLAIMED for the current range. History is
+     append-only, so that commit CANNOT be rewritten, amended or reverted,
+     and no such mechanism was attempted. This is a KNOWN, PRECEDENTED
+     defect class in this repository: ACT-POLYC-SELFHOST-CORE-SEMANTIC-
+     BUNDLE-RECON02 carries the SAME rule-6 defect with the SAME validator
+     failure, and the established remedy is a forward-only correction ACT
+     (RECON02-CORRECTION01, whose own range validates PASS). Opening such
+     a correction ACT is NOT authorized here, so the defect is recorded,
+     disclosed and carried forward. It affects no engineering result, no
+     acceptance criterion, and the truth of the CLOSE's own measured
+     content.
+R07  the build/ac27/, build/m13b/ and build/m13-exp/ experimental subjects
+     are git-ignored working artifacts, not tracked evidence; the measured
+     results are bound to their sha256 identities in the resume02 records.
 ```
 
 PROCESS DEVIATIONS -- DISCLOSED, NOT ERASED
