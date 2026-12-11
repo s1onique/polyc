@@ -1,0 +1,10 @@
+STEP	REQUIREMENT	STATE	BLOCKING_FACT
+CLOSE_COMMIT	one terminal CLOSE with ACT-Verdict PASS	NOT_CREATED	AC21 FAILS: M10 survives; a PASS verdict would be untrue
+AC21_REMEDIATION	isolate the archive member-payload predicate in a witness	OPEN	two witness revisions did not isolate it; section 10.4 requires repair and re-execution
+CONSERVATION_SUITES	parser, lexer, driver causal	NOT_RUN	c2/*-conservation.tsv record NOT_RUN rather than a claimed result
+GATE_PUSH	gate-push and the append-only suite	NOT_RUN	not executed in this session
+RANGE_STATUS	factory-v2-range-check needs a CLOSE	NOT_APPLICABLE	no CLOSE exists
+EXTERNAL_RECEIPT	required by AC34	NOT_PRODUCIBLE	no CLOSE exists
+CURRENT_RANGE	RED, IMPL, IMPL, IMPL, EVIDENCE	OPEN_PREFIX	appending EVIDENCE then a truthful CLOSE remain legal
+CORRECT_RECOVERY	finish M10, run the three conservation suites and gate-push, then CLOSE this same ACT	RECOMMENDED	no new ACT is required while the first commit is RED
+DISCLOSED_VIOLATION	one python3 invocation edited c1/mutation-manifest.tsv (F-NO-PYTHON)	DISCLOSED	must not be repeated
