@@ -747,6 +747,49 @@ static I32 CtlStandin(U8 *scenario) {
     return CtlRun("printf '\\n// tampered\\n' >> input.HC");
   }
 
+  // --- ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / RESUME01 R4 ---
+  //
+  // AC09 -- the bounded fixture-identity contract must detect all three
+  // adverse shapes. The contract is CONTENT based: a missing file is a
+  // REMOVAL, a different digest is a MODIFICATION or a REPLACEMENT. It
+  // does not and must not claim file-type or inode identity.
+  if (CtlEq(scenario, "fixture-removed")) {
+    I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -c input.HC -o case.out.o");
+    if (st != 0) return st;
+    return CtlRun("rm -f input.HC >/dev/null 2>&1");
+  }
+  if (CtlEq(scenario, "fixture-replaced")) {
+    I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -c input.HC -o case.out.o");
+    if (st != 0) return st;
+    // SAME name, SAME length, different bytes.
+    return CtlRun("sed 's/return 7/return 6/' input.HC > fx.tmp 2>/dev/null && mv fx.tmp input.HC");
+  }
+
+  // AC10 -- INDEPENDENT ENUMERATION-FAILURE witness. The workspace keeps
+  // write+execute but loses read, so the runner's own `ls -1A` fails and
+  // `echo $? > case.enum` records a NONZERO status. Preparation succeeded
+  // and the compiler succeeded: the two failures are independent.
+  //
+  // MEASURED alternative that was REJECTED: making `case.enum` (or
+  // `case.listing`) a DIRECTORY hangs the runner, because FileRead on a
+  // directory never reaches EOF. The witness therefore uses a permission
+  // transition, never a directory-shaped status file.
+  if (CtlEq(scenario, "enum-failure")) {
+    return CtlRun("chmod 0300 .");
+  }
+
+  // AC16 -- SYMBOL-EXTRACTION FAILURE with a VALID applicable artifact and
+  // a NONEMPTY required-symbol contract. The object keeps a valid Mach-O
+  // header (so it is still classified OBJECT/arm64) but is truncated
+  // before its symbol table, so `nm` fails. That is an extraction
+  // failure, not a missing definition, and must be classified
+  // INVALID_OBSERVATION rather than EXPECTATION_MISMATCH.
+  if (CtlEq(scenario, "nm-failure")) {
+    I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -c input.HC -o case.out.o");
+    if (st != 0) return st;
+    return CtlRun("dd if=case.out.o of=case.out.trunc bs=256 count=1 >/dev/null 2>&1 && mv case.out.trunc case.out.o");
+  }
+
   // W4a -- COMPANION-ONLY change. Both producers run the same `-lib`
   // route; only the SECOND producer's companion object changes. A
   // detected disagreement is therefore attributable to the companion
@@ -763,13 +806,32 @@ static I32 CtlStandin(U8 *scenario) {
   // one member PAYLOAD replaced, with the member NAME and ORDER kept by
   // `ar r`. A detected disagreement is therefore attributable to the
   // archive member payload alone.
+  //
+  // ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / RESUME01 R1.
+  //
+  // MEASURED DEFECT in the predecessor revision of this scenario: the
+  // tamper-time compile below was NOT output-suppressed, so the SECOND
+  // producer's stderr carried three extra clang linker warnings. The
+  // isolated diagnostic build reported FIRST_REJECTING_PREDICATE=P07_ERRDIG
+  // (the STDERR digest comparison), which is reached BEFORE the
+  // archive member-payload comparison. The witness therefore never
+  // isolated OB_MEMDIG: removing that predicate left the case failing
+  // through ERRDIG instead. Every command of the tamper path is now
+  // output-suppressed so the ONLY equivalent-relevant difference between
+  // the two producers is the archive member payload.
   if (CtlEq(scenario, "archive-member-only-changed")) {
     I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -lib case.out input.HC");
     if (st != 0) return st;
     if (g1 == 0) return 0;
-    st = CtlRun("mkdir -p tamper && sed 's/return 7/return 8/' input.HC > tamper/input.HC");
+    st = CtlRun("mkdir -p tamper && sed 's/return 7/return 8/' input.HC > tamper/input.HC 2>/dev/null");
     if (st != 0) return st;
-    st = CtlRun4(hcc, " --install-dir=", prefix, " -c tamper/input.HC -o tamper/input.o");
+    I64 n = 0;
+    CTL_CMD[0] = 0;
+    CtlApp(&n, hcc);
+    CtlApp(&n, " --install-dir=");
+    CtlApp(&n, prefix);
+    CtlApp(&n, " -c tamper/input.HC -o tamper/input.o >/dev/null 2>&1");
+    st = CtlRun(CTL_CMD);
     if (st != 0) return st;
     return CtlRun("ar d libcase.out.a input.o >/dev/null 2>&1 && ar r libcase.out.a tamper/input.o >/dev/null 2>&1 && rm -rf tamper");
   }

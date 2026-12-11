@@ -1082,39 +1082,96 @@ $(WP001_TAKEOVER_CONTROLS_BIN): $(WP001_TAKEOVER_CONTROLS_OBJ)
 		-L$(TEST_PREFIX)/lib -ltos -lpthread -lc -lm -o $@
 	@echo "WP001_TAKEOVER_CONTROLS=$@"
 
-wp001-takeover-execute: $(WP001_TAKEOVER_DIFF_BIN) $(WP001_TAKEOVER_CONTROLS_BIN)
-	@rm -rf $(WP001_TAKEOVER_RUN)
-	@mkdir -p $(WP001_TAKEOVER_RUN)
-	@if ! mkdir $(WP001_TAKEOVER_LOCK) 2>/dev/null; then \
-		echo "wp001-takeover-execute: another instance holds $(WP001_TAKEOVER_LOCK)" >&2; \
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / W8.
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 / RESUME01 R3.
+#
+# THE SERIALIZATION ORDER, CORRECTED.
+#
+# MEASURED DEFECTS in the predecessor recipe:
+#
+#   1. the shared run directory was deleted and recreated BEFORE the
+#      lock was taken, so two instances could destroy each other's
+#      workspace;
+#   2. `trap ... EXIT` ran in a SEPARATE shell from the work it was
+#      meant to protect, so the lock was never released by the trap;
+#   3. the build products were ordinary make PREREQUISITES, so a COLD
+#      build's compiler invocations (hcc on the diff/controls sources)
+#      ran BEFORE the lock was acquired.
+#
+# The required order is now enforced, in ONE shell:
+#
+#   lock acquisition
+#   protected build/resolve operations   <- compiler runs here
+#   workspace preparation
+#   matrix
+#   controls
+#   owned-lock release
+#
+# Ownership is recorded in `<lock>/owner.pid`; release refuses to remove
+# a lock this invocation does not own. A failing phase releases the lock
+# and then exits with the failing status, so cleanup never masks it.
+#
+# Scope: this serializes THIS target's own qualification operations. It
+# does NOT claim protection against arbitrary external compiler
+# invocations, and it does not touch the production assembler's
+# scratch-file implementation.
+WP001_TAKEOVER_CALLER_DEPS = $(WP001_TAKEOVER_DIFF_BIN) $(WP001_TAKEOVER_CONTROLS_BIN)
+
+wp001-takeover-execute:
+	@set -eu; \
+	lock='$(WP001_TAKEOVER_LOCK)'; \
+	run='$(WP001_TAKEOVER_RUN)'; \
+	if ! mkdir "$$lock" 2>/dev/null; then \
+		echo "wp001-takeover-execute: another instance holds $$lock" >&2; \
 		exit 1; \
-	fi
-	@trap 'rmdir $(WP001_TAKEOVER_LOCK) 2>/dev/null' EXIT INT TERM; \
+	fi; \
+	printf '%s\n' "$$$$" > "$$lock/owner.pid"; \
+	owned=1; \
+	release() { \
+		if [ "$$owned" = 1 ]; then \
+			if [ -f "$$lock/owner.pid" ] && \
+			   [ "$$(cat "$$lock/owner.pid" 2>/dev/null)" = "$$$$" ]; then \
+				rm -f "$$lock/owner.pid"; \
+				rmdir "$$lock" 2>/dev/null || true; \
+			fi; \
+			owned=0; \
+		fi; \
+		return 0; \
+	}; \
+	trap 'release' EXIT INT TERM HUP; \
+	echo "WP001_TAKEOVER_LOCK_ACQUIRED=$$lock"; \
+	$(MAKE) --no-print-directory $(WP001_TAKEOVER_CALLER_DEPS); \
+	echo "WP001_TAKEOVER_DEPS_RESOLVED=1"; \
+	rm -rf "$$run"; \
+	mkdir -p "$$run"; \
+	echo "WP001_TAKEOVER_WORKSPACE_PREPARED=$$run"; \
 	sed "s|%P|--install-dir=$(TEST_PREFIX)|g" $(WP001_TAKEOVER_CASES) \
-		> $(WP001_TAKEOVER_RUN)/cases.expanded.tsv; \
+		> "$$run/cases.expanded.tsv"; \
+	st=0; \
 	$(CURDIR)/$(WP001_TAKEOVER_DIFF_BIN) \
-		$(CURDIR)/$(WP001_TAKEOVER_RUN)/cases.expanded.tsv \
+		"$$run/cases.expanded.tsv" \
 		$(CURDIR)/$(PRODUCTION_HCC) $(CURDIR)/$(PRODUCTION_HCC) \
-		$(CURDIR)/$(WP001_TAKEOVER_RUN)/wd \
-		$(CURDIR)/$(WP001_TAKEOVER_FIXTURES); \
-	st=$$?; \
+		"$$run/wd" \
+		$(CURDIR)/$(WP001_TAKEOVER_FIXTURES) || st=$$?; \
 	if [ $$st -ne 0 ]; then \
 		echo "WP001_TAKEOVER_EXECUTE=FAIL differential_exit=$$st" >&2; \
-		exit $$st; \
+		release; trap - EXIT INT TERM HUP; exit $$st; \
 	fi; \
+	st=0; \
 	WP001_CONTROL_HCC=$(CURDIR)/$(PRODUCTION_HCC) \
 	WP001_CONTROL_PREFIX=$(TEST_PREFIX) \
 	$(CURDIR)/$(WP001_TAKEOVER_CONTROLS_BIN) suite \
 		$(CURDIR)/$(WP001_TAKEOVER_DIFF_BIN) \
 		$(CURDIR)/$(WP001_TAKEOVER_CONTROLS_BIN) \
 		$(CURDIR)/$(WP001_TAKEOVER_CONTROLS_BIN) \
-		$(CURDIR)/$(WP001_TAKEOVER_RUN)/controls \
-		$(CURDIR)/$(WP001_TAKEOVER_FIXTURES); \
-	st=$$?; \
+		"$$run/controls" \
+		$(CURDIR)/$(WP001_TAKEOVER_FIXTURES) || st=$$?; \
 	if [ $$st -ne 0 ]; then \
 		echo "WP001_TAKEOVER_EXECUTE=FAIL controls_exit=$$st" >&2; \
-		exit $$st; \
+		release; trap - EXIT INT TERM HUP; exit $$st; \
 	fi; \
+	release; \
+	trap - EXIT INT TERM HUP; \
 	echo "WP001_TAKEOVER_EXECUTE=PASS"
 
 $(WP001_TAKEOVER_CONFLICT_OBJ): $(WP001_TAKEOVER_CONFLICT_SRC) $(PRODUCTION_HCC) $(BOOTSTRAP_PREFIX_INC)/tos.HH
