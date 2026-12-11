@@ -1,0 +1,16 @@
+METRIC	VALUE	COMMAND
+EXECUTION	serial (one compiler invocation at a time)	canonical caller absent at entry; direct serial invocations
+BUILD_CONFIGURATION	Release	make/build defaults (HCC_ENABLE_LLVM=OFF)
+CASES	30	build/wp001-takeover-diff <expanded cases.tsv> $PWD/hcc $PWD/hcc <wd> <fixtures>
+CASES_EXECUTED	30	same
+INVALID_OBSERVATIONS	0	same
+G0_EXPECTATION_FAILURES	0	same
+G1_EXPECTATION_FAILURES	0	same
+G0_G1_DISAGREEMENTS	0	same
+DIFFERENTIAL	PASS	same, exit 0
+SUITE_CONTROLS	16	build/wp001-oracle-controls suite <runner> <controls> <controls> <work> <fixtures>
+SUITE_SENSITIVE	16	same
+SUITE	PASS	same, exit 0
+CASE_TABLE_EXPANSION	caller-side %P -> --install-dir=<TEST_PREFIX>	sed substitution before invocation
+COMPILER_PATH	absolute required	relative ./hcc yields EXIT=127 per case (W8 witness)
+ARCHIVE_TIMESTAMP_POLICY	normalization already implemented at entry	NC06 PRISTINE=PASS with corrected oracle

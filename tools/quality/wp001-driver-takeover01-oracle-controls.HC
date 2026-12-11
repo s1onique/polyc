@@ -568,6 +568,27 @@ static I32 CtlStandin(U8 *scenario) {
     return 0;
   }
 
+  // --- ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 ---------
+  //
+  // W5 -- a CLASS-VALID arm64 object that carries the required symbol as
+  // an UNDEFINED REFERENCE. `nm` reports `U _main`; the symbol NAME is
+  // present as a whole token, so the entry symbol check (a text search of
+  // the `nm` output) accepts it. A DEFINITION contract must not be
+  // satisfied by a reference.
+  if (CtlEq(scenario, "undefined-symbol")) {
+    I64 st = CtlRun("printf 'extern int main(void);\\nint f(void){return main();}\\n' > usym.c && cc -c usym.c -o case.out.o && rm -f usym.c");
+    return st;
+  }
+
+  // W3 -- the fixture itself is TAMPERED after the compiler has read it.
+  // The observed artifact is correct and the run still reports PASS, so
+  // the entry oracle has no original fixture identity to compare with.
+  if (CtlEq(scenario, "fixture-mutated")) {
+    I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -c input.HC -o case.out.o");
+    if (st != 0) return st;
+    return CtlRun("printf '\\n// tampered\\n' >> input.HC");
+  }
+
   "REASON_DETAIL=standin: unknown scenario\n";
   return 2;
 }

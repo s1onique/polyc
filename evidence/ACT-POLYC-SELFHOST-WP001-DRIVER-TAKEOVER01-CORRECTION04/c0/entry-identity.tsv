@@ -1,0 +1,19 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ACT_ID	ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04	ACT authorization section 1
+FACTORY_VERSION	2	ACT authorization section 1
+BRANCH	main	git rev-parse --abbrev-ref HEAD
+ENTRY_HEAD	d8f302a05ae94afb8aa805863a692d5f5805109a	git rev-parse HEAD
+ENTRY_TREE	986fa0e70ffb1a5aa330c44bf14a3075a06c525f	git rev-parse HEAD^{tree}
+HEAD_MATCH	YES	ENTRY_HEAD == EXPECTED_ENTRY_HEAD
+BRANCH_MATCH	YES	branch == main and NEW_BRANCH_ALLOWED=NO
+WORKTREE_CLEAN	YES	git status --short produced no entry
+REPLACE_REFS	0	git replace -l produced no entry
+APPEND_ONLY_ANCESTRY	YES	git merge-base --is-ancestor for 2fed7b01..d8f302a0 all YES
+EXPECTED_FIRST_PARENT_CHAIN	YES	git rev-list --first-parent -5 HEAD = d8f302a0,b132ac93,6719adb2,81a8f90f,2fed7b01
+PRESERVED_COMMITS_PRESENT	YES	git cat-file -t = commit for 2fed7b01, 81a8f90f, 6719adb2, b132ac93, d8f302a0
+CORRECTION02_TERMINAL	YES	commit 2fed7b01 carries CLOSE with ACT-Verdict PASS (git log)
+CORRECTION03_HISTORICAL_STATE	PRESERVED_UNCLOSED	no CLOSE commit in 81a8f90f..d8f302a0; resume01/r6/terminality-plan.tsv records UNREACHABLE
+CORRECTION04_DISTINCT_RANGE	YES	RED..CLOSE opened from d8f302a0 by this ACT; CORRECTION03 not repaired
+NEW_BRANCH_PERFORMED	NO	-
+PUSH_PERFORMED	NO	-
+HISTORY_REWRITE_PERFORMED	NO	-
