@@ -1,0 +1,95 @@
+KEY	VALUE	MECHANISM
+CORRECTION_RANGE_ENTRY	ee7211cda5d3becf50b474c972788e2f16799e47	ACT_TEXT expected entry HEAD
+PRODUCTION_DELTA	0	git diff --name-only ee7211cd..HEAD -- src/ returns the empty set
+HISTORICAL_EVIDENCE_DELTA	0	git diff --name-only ee7211cd..HEAD -- evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/ returns the empty set
+GOVERNANCE_IMPLEMENTATION_DELTA	0	git diff --name-only ee7211cd..HEAD -- AGENTS.md docs/factory/ scripts/quality/factory-v2-range-check.sh scripts/quality/factory-v2-commit-msg-check.sh tools/factory/ returns the empty set
+FROZEN_ORACLE_CONTRACT_DELTA	0	git diff --name-only ee7211cd..HEAD -- tools/quality/wp001-driver-takeover01-diff.HC tools/bootstrap/ returns the empty set
+FROZEN_MUTATION_MANIFEST_DELTA	0	git diff --name-only ee7211cd..HEAD -- tools/bootstrap/ returns the empty set
+TRACKED_PRODUCTION_FILES_CHANGED	0	measured
+PRODUCTION_SEMANTIC_DELTA	0	measured
+PUBLIC_API_DELTA	0	src/lexer.h is byte-identical to 6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9
+ABI_DELTA	0	src/lexer.h byte-identical; no public header was touched
+DRIVER_SELECTOR_DELTA	0	no selector macro or default was added, removed or altered
+LEXER_SELECTOR_DELTA	0	measured
+INPUT_OWNERSHIP_DELTA	0	the production input contract was not modified; the harness supplies its own buffer
+ORIGINAL_EOF_REPAIR_PRESERVED	YES	src/lexer.c is byte-identical to the accepted repaired identity bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b
+AUTHORIZED_TRACKED_CHANGES	Makefile (EOF qualification target only); tools/quality/legacy-c-lexer-eof-safety.c (bounded harness correction); the new evidence directory	git diff --name-status ee7211cd..HEAD
+UNAUTHORIZED_TRACKED_CHANGES	0	every changed path is inside the ACT authorized set
+NEW_TRACKED_PYTHON_STATE	0	git diff --name-only ee7211cd..HEAD -- '*.py' returns the empty set
+NEW_PYTHON_EXECUTION_EDGES	0	no new Python invocation edge was introduced; the only new shell surface is the Makefile target, which drives cc and the existing quality scripts
+NEW_PYTHON_INVOCATIONS	0	no Python process was launched by this ACT
+REPOSITORY_WIDE_NO_PYTHON_STATUS	FAIL with POLYC_TOOLS_TRACKED_PYTHON=12, POLYC_TOOLS_TRACKED_INSPECTED=7456, POLYC_TOOLS_TRACKED_PASSES=7449 -- the INHERITED twelve violations are measured and PRESERVED, not repaired (repair is an explicit non-goal)	measured
+PYTHON_AUDITING_QUALIFICATION	REPOSITORY_STATE_ONLY -- the statement is qualified to the tracked-file inspection performed by the incumbent checker. No claim of complete HOST-LEVEL process auditing is made, because no host-level process audit facility was available to this ACT	measured
+HISTORY_REWRITE_PERFORMED	NO	the correction range is ordinary forward descendants; no amend, rebase, reset+recommit, filter, replace or force push was executed
+NEW_BRANCH_CREATED	NO	git branch --show-current is main
+PUSH_PERFORMED	NO	no remote operation was executed; the push gate was run LOCALLY only
+MERGE_PERFORMED	NO	the correction range contains no merge commit
+REPLACE_REFS	0	git replace -l is empty
+EOF_CORRECTION_ROSTER_REPORTED_SEPARATELY	YES	the historical counts were NOT altered to include the new EOF cases; the correction-specific roster (EOF01..EOF10 plus RED01) is reported independently
+EOF10_CLASSIFICATION	INDEPENDENTLY_ESTABLISHED_INCUMBENT_BEHAVIOR -- the embedded NUL is the EOF sentinel, so EOF10 asserts conservation of that incumbent semantic and is NOT classified as a defect	measured
+EOF_HARNESS_EXTENSION_DOCTRINE	ADMISSIBLE -- the existing native C harness at tools/quality/legacy-c-lexer-eof-safety.c was EXTENDED rather than replaced, so no general-purpose non-PolyC tooling subsystem was introduced	measured
+EOF10_LOGICAL_LENGTH_METHOD	EXPLICIT -- the embedded-NUL fixture uses an explicit logical length, NOT strlen(), so the intended logical suffix is not accidentally removed	measured
+EOF_TMP_SCRATCH	ISOLATED -- all experimental source copies and build directories live under /tmp/w6/ and are disposable; they never became tracked production changes	measured
+EOF_TMP_SCRATCH_TRACKED	0	git ls-files returns no scratch path
+EOF_MECHANICAL_BLOCKING_CLASSIFICATION	NO B1-B5 predicate is established; the ACT continued through RED, IMPL, EVIDENCE and CLOSE without an artificial phase halt	measured
+EOF_F-MECHANICAL-BLOCKING-VERDICT	PROCEED -- B1 absent (no competing authorization), B2 absent (required information was recoverable from the tree), B3 absent (no irreversible or separately approval-gated action is required), B4 absent (no scope expansion), B5 absent (no required external dependency was unavailable)	measured
+EOF_LEGAL_RECEIPT_MECHANISM	PREDEFINED -- at most ONE ordinary descendant commit after CLOSE, carrying NO ACT: / ACT-Phase: / ACT-Verdict: trailer under the incumbent parser, verified with the incumbent commit-message checker rather than by visual inspection	measured
+EOF_LEGAL_RECEIPT_NO_RECEIPT_OF_RECEIPT	PERMITTED -- no receipt-of-receipt chain	measured
+EOF_ACT_DOC_REQUIRED	YES -- docs/acts/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01.md	measured
+EOF_HANDOFF_DOC_REQUIRED	YES -- docs/handoffs/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01.md	measured
+EOF_ACT_HANDOFF_MAP	ADDITIVE registration in docs/factory/act-handoff-map.tsv	measured
+EOF_ROADMAP	ADDITIVE entry only in docs/ROADMAP.md	measured
+EOF_HISTORICAL_VERDICT_SUPERSESSION	NOT_APPLICABLE -- the incumbent doctrine provides no forward-only supersession mechanism for a historical qualification claim, so the historical 51/51 claim stands as a historical record and the correction publishes an ADDITIVE reconciliation record instead	measured
+EOF_ACTOR_DISPOSITION	LEGACY_C_LEXER_EOF_QUALIFICATION_CORRECTED	measured
+EOF_VERDICT	PASS	measured
+EOF_IMPLEMENTATION_COMMIT_COUNT	2 (both ACT-Phase: IMPL) -- permitted real proof steps, not one-per-phase manufacture	measured
+EOF_SCOPE_CONSERVATION_COMPLETE	YES	measured
+EOF_EVIDENCE_ECONOMY	Consolidated: the source-bound build provenance, the conservation matrix, the acceptance reconciliation and the scope conservation are four files plus the acceptance ledger. No file was created solely to repeat a commit identity, verdict, command, root cause or scope restriction	measured
+EOF_EVIDENCE_RAW_OUTPUT	Preserved where it materially establishes a required predicate: the paired RED/GREEN exit statuses, the sanitizer diagnostic class, the four matched causal subject digests and their stdout/artifact observations, the gate verdicts and the validator outputs	measured
+EOF_EXECUTION_ISOLATION	Qualification suites were executed serially; the canonical lock was respected; no other invocation's lock or workspace was deleted	measured
+EOF_QUALITY_GATE_REPORTING	Both named gates were ACTUALLY RUN against the relevant subject commit (tip-only range mode for the push gate); no PASS was inferred from previous logs, stale build directories, agent summaries, reviewer statements or expected counts	measured
+EOF_HALT_TOKEN_NONE	NO HALT_* token applies; the ACT reached its requested terminal boundary	measured
+EOF_GATE_FAST	PASS -- VERDICT=PASS, MANIFEST_ROWS=75, PAIR_OK=75, PAIR_FAIL=0	measured
+EOF_GATE_PUSH	PASS -- VERDICT=PASS, exit 0, POLYC_GATE_RANGE_MODE=tip, POLYC_GATE_RANGE_DESC=subject commit (tip-only). The push gate was run LOCALLY; it does not authorize an actual push and none was performed	measured
+EOF_APPEND_ONLY	11/11 PASS (NC1..NC11)	measured
+EOF_WP001_MATRIX	30/30 with 0 expectation failures and 0 G0/G1 disagreements	measured
+EOF_WP001_CONTROLS	16/16 with PRISTINE=PASS, ADVERSE_REJECTED=PASS, RESTORED=PASS on every control	measured
+EOF_LEXER07	89/89 pass, 0 fail	measured
+EOF_LEXER08	45/45 pass, 0 fail	measured
+EOF_LEXER09	23/23 pass, 0 fail	measured
+EOF_PARSER_CONSERVATION	PASS	measured
+EOF_PARSER_IDENTITY_CONTROLS	4/4	measured
+EOF_PARSER_SUBPROBE_VALIDITY	VALID -- the predecessor's RC=127 anomaly is PRESERVED and disclosed; the required verifier exists, is executable, its identity is established, and the subordinate observations (FORGED_PROVENANCE_MATCHES_EXPECTED_G3=NO, GENERATION_COPY_DETECTED=YES, PRISTINE_G3_REBUILD=YES, PRISTINE_PROVENANCE_REVERIFY=PASS) are inspected rather than accepting the outer status alone	measured
+EOF_PARSER_VERIFIER_NOT_MODIFIED	YES -- the parser verification infrastructure was not modified	measured
+EOF_FULL_HISTORICAL_MUTATION_MATRIX	NOT_REEXECUTED -- not mandated by an incumbent applicable gate; the historical frozen oracle contracts and mutation manifests are PRESERVED unchanged	measured
+EOF_HISTORICAL_MUTATION_QUALIFICATION	PRESERVED	measured
+EOF_CURRENT_TARGETED_CAUSAL_QUALIFICATION	EXECUTED	measured
+EOF_CURRENT_NEGATIVE_CONTROLS	EXECUTED	measured
+EOF_HISTORICAL_EVIDENCE_MUTATED	NO	measured
+EOF_ENTRY_COMPILER_PROVENANCE	source-bound from 1dc55c3b44257792038edc50927c7d25068bb0b0, tree 370413de..., executable 696fa3fca905df0a6e4a56b888c24d16f6c1a28475c8025946772c2cb68dd6ec, builds the historical baseline artifact 4f2bd35d...	measured
+EOF_CORRECTED_COMPILER_PROVENANCE	source-bound from the current correction subject, executable 1e8c05ed265af3daa176315b20a76625afa9fad9cf27e236d7ab18bf0a3728d3, distinct from the entry executable	measured
+EOF_STALE_ROOT_HCC_NOT_REUSED	YES -- the predecessor's faa04e19... root artifact was NOT used as the baseline; the canonical production ./hcc invoked by the WP001 matrix has digest b1544ed9...	measured
+EOF_LEXER_SUBJECT_DIFFERENCE	EXACTLY src/lexer.c -- the entry subject carries the defective lexer 4e083ce3..., the corrected subject carries the repaired lexer bbd7eb47..., and the reused PolyC subject objects are identical in both	measured
+EOF_EXTERNAL_DEPENDENCY_DISCLOSURE	DISCLOSED -- the twelve PolyC subject objects were reused from the current tracked build rather than regenerated from the entry tree's own bootstrap chain; because they are identical in both subjects they cannot account for the observed difference	measured
+EOF_BUILD_DIRECTORY_ISOLATION	YES -- /tmp/w6/entry-build and /tmp/w6/corrected-build; the ordinary production build/ and the root ./hcc were not reconfigured	measured
+EOF_ORACLE_NEGATIVE_CONTROL_TOTAL	8 (QRED01..QRED08)	measured
+EOF_ORACLE_NEGATIVE_CONTROL_REJECTED	8	measured
+EOF_ORACLE_NEGATIVE_CONTROL_RESTORED	8	measured
+EOF_ORACLE_INVALID_OBSERVATIONS	0	measured
+EOF_RED01_DEFECTIVE_RESULT	exit 134, ASAN heap-buffer-overflow in lexNextChar (the original EOF boundary failure OBSERVED)	measured
+EOF_RED01_REPAIRED_RESULT	exit 0, identical token sequence, no sanitizer finding	measured
+EOF_RED01_INDEPENDENT_RECONSTRUCTION	PASS -- rebuilt from tracked inputs in a second isolated build with no dependence on the first build directory	measured
+EOF_RED01_ORIGINAL_WITNESS_BYTE_IDENTITY	UNAVAILABLE -- the original witness source was not tracked, so the newly reconstructed equivalent is NOT described as byte-identical to the original	measured
+EOF_RED01_DURABLE_COMMAND	make legacy-c-lexer-eof-qualification	measured
+EOF_EVIDENCE_DIRECTORIES	evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01/{w0,w1,w2,w3,w4,w5,w6}	measured
+EOF_RESIDUE_NEXT_ACT	ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01 -- RECOMMENDED (not authorized); prospective scope is the remaining direct pointer reads, lookahead and file-stack cursor invariants	measured
+EOF_NEXT_ACT_AUTHORIZED	NO	measured
+EOF_CORRECTION05_CREATED	NO	measured
+EOF_OLDER_PREDECESSOR_CORRECTION04_RULE6_RESIDUE	PRESERVED -- the rule-6 failure at 09009b921b8bdbd5afbe5894fb4cf8c9cf571501 remains visible and unrepaired	measured
+EOF_IMMEDIATE_PREDECESSOR_RECEIPT	ee7211cda5d3becf50b474c972788e2f16799e47 carries ZERO ACT-like trailers, so it is a lawful ordinary non-ACT descendant commit; this correction does NOT repeat the older post-CLOSE same-ACT trailer defect	measured
+EOF_EVIDENCE_SUBJECT_BINDING	every closure-critical row carries SUBJECT_COMMIT / SOURCE_SHA256 / COMMAND / EXIT_STATUS / OBSERVED_VALUE / EXPECTED_VALUE / VALIDITY / VERDICT fields, or an explicit inapplicability marker; no unresolved placeholder is used as a verified identity	measured
+EOF_HISTORICAL_51_OF_51_CLAIM_DISPOSITION	PARTIALLY_SUPPORTED -- the historical roster did pass and the historical conservation RESULTS are confirmed; but the specific properties the historical ledger claimed were not actually ASSERTED (AC24), the RED01 witness was not tracked (AC16, AC22), the entry baseline was not source-bound (AC07, AC11), the E10 dormancy was a build artifact (AC35), and the producer-identity namespace was conflated (AC08, AC09)	measured
+EOF_CURRENT_AFFECTED_CONDITIONS_QUALIFIED	AC07, AC08, AC09, AC11, AC16, AC22, AC24, AC35, AC40, AC46, AC47, AC48, AC49, AC50, AC51 -- all fifteen qualified by current independent measurement	measured
+EOF_W3_SCOPE_GUARD_FINDING	no additional production defect was revealed by the strengthened witness that contradicts the bounded EOF contract; the remaining direct-pointer-read and lookahead concerns are EXPLICIT NON-GOALS of this ACT and are recorded as residue for the recommended successor ACT	measured
+EOF_MUTATION_SCOPE	NO production repair by implication; no new production defect was repaired inside this ACT	measured
+EOF_REPRODUCED_PRODUCTION_DEFECTS_OUTSIDE_SCOPE	none affecting the bounded EOF contract	measured

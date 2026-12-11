@@ -1,0 +1,29 @@
+KEY	VALUE	SOURCE
+E08_MUTATION_SITE	tools/bootstrap/selfhost-driver-wp001.HC line 1421: `WpDriverPlanPush(WP_STEP_COMPILE, src);` -> `WpDriverPlanPush(WP_STEP_PRINT_AST, src);`	verified by diffing the pristine PolyC driver source against the historical mutated copy: exactly ONE line differs
+E08_CONSTANTS	WP_STEP_COMPILE=11, WP_STEP_PRINT_AST=5	tools/bootstrap/selfhost-driver-wp001.HC lines 1091 and 1097
+E08_MUTATION_SIDE	POLYC (the compiled PolyC driver subject)	ACT_TEXT W5.2
+E09_MUTATION_SITE	src/main.c line 614: `long long wp_route = WP_DRIVER_STEP_COMPILE;` -> `WP_DRIVER_STEP_PRINT_AST;`	verified by diffing the pristine src/main.c against the historical mutated copy: exactly ONE line differs
+E09_MUTATION_SIDE	C (the legacy C route chain in src/main.c)	ACT_TEXT W5.3
+E09_MUTATION_REACHABILITY	ONLY IN A SELECTOR-OFF BUILD -- the mutated line is inside the `#else` branch of `#ifdef HCC_USE_SELFHOST_DRIVER_WP001` (src/main.c lines 601-626); under selector ON the C route chain is excluded from compilation	src/main.c inspection
+HISTORICAL_E09_MUTATED_SOURCE_SHA256	31fc6b129036e5318b6895378b93cde667536040086c770ae05d7d1a34700d25	the historical mutated source, which is IDENTICAL to the mutation applied by this correction -- the historical mutation was preserved, not replaced
+PRISTINE_SOURCE_SHA256	3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	the tracked src/main.c at this ACT's HEAD
+PRISTINE_SOURCE_COPIES	/tmp/w5/offpris/src/main.c and /tmp/w5/onpris/src/main.c both have digest 3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f -- byte-identical to the tracked production source	measured
+MUTATED_SOURCE_COPIES	/tmp/w5/offmut/src/main.c and /tmp/w5/onmut/src/main.c both have digest 31fc6b129036e5318b6895378b93cde667536040086c770ae05d7d1a34700d25 -- byte-identical to each other, so the SAME mutation was applied to the OFF and the ON preimage	measured
+REPLACEMENT_CAUSAL_MUTATION_USED	NO -- the historical E09 mutation was used unchanged; no replacement mutation was needed, because the original mutation IS discriminating under selector OFF when it is genuinely applied	measured
+REPLACEMENT_WITNESS_ID	NOT_APPLICABLE
+ISOLATED_SUBJECT_MATERIALIZATION	`git archive HEAD src` extracted into four SEPARATE disposable directories (offpris, offmut, onpris, onmut), so each build consumed its own preimage	measured
+SUBJECT_OFF_PRISTINE_DIGEST	b2bc3bb14ebc904792d463b6e3b4cf3003566030e86617583bd444b32b67c101	shasum -a 256 /tmp/w5/off-pris
+SUBJECT_OFF_MUTATED_DIGEST	e1501a598f4c5e5344bb769e3ce87200dca6276b08aad46664a0d077210cf2e1	shasum -a 256 /tmp/w5/off-mut
+SUBJECT_ON_PRISTINE_DIGEST	64bae9707fb2ecb42033863e7a53035c8d45497bfddf884fd0db77fc8aa81dde	shasum -a 256 /tmp/w5/on-pris
+SUBJECT_ON_MUTATED_DIGEST	787de1cd0bc96fd6e8bc922a00175ed709222e41d1c8564a45f8485890f86ccf	shasum -a 256 /tmp/w5/on-mut
+ALL_FOUR_SUBJECT_DIGESTS_DIFFER	YES -- every subject is a distinct binary, so no two subjects are the same executable under two names	measured
+SELECTOR_FLAGS_OFF	-DHCC_USE_SELFHOST_ABI_CPA -DHCC_USE_SELFHOST_CORE_OPERATOR_CLASSIFY -DHCC_USE_SELFHOST_A64_CMP_CC -DHCC_USE_SELFHOST_PARSER_PADDING (HCC_USE_SELFHOST_DRIVER_WP001 NOT defined)	actual invocation
+SELECTOR_FLAGS_ON	the OFF flags PLUS -DHCC_USE_SELFHOST_DRIVER_WP001	actual invocation
+COMMON_SOURCE_FIXTURE	tests/driver-wp001/required-route/route-source.HC (the tracked frozen fixture)	copied identically into every subject's working directory
+COMMON_ARGUMENTS	--install-dir=<prefix> -c source.HC -o artifact.bin	identical for all four subjects
+COMMON_ENVIRONMENT	inherited environment, unchanged across the four runs	identical for all four subjects
+COMMON_PREDICATE	THE ARTIFACT IS PRODUCED and STDOUT IS EMPTY -- the compile route; versus THE ARTIFACT IS ABSENT and STDOUT CONTAINS THE AST DUMP -- the print-AST route	one predicate applied identically to all four subjects
+COMMON_RUNTIME_OBSERVATION_METHOD	one shell script applied identically to all four subjects: run in a per-subject working directory, capturing stdout, stderr, exit status and the artifact	measured
+MUTATION_APPLIED_TO_INTENDED_PREIMAGE	YES -- for both the OFF and the ON mutated subject, the source preimage carries the mutation at src/main.c line 614 and the compiled main.o differs from the selector-ON main.o, proving the mutated code is present only in the OFF object	measured
+EXPERIMENTAL_BUILD_CONSUMED_THE_PREIMAGE	YES -- each subject was compiled from its own extracted source directory (CMAKE-independent direct compilation of the copied tree), and all four subject digests differ	measured
+EXPERIMENTAL_SUBJECTS_ARE_DISPOSABLE	YES -- all four live under /tmp and are never tracked production changes	measured

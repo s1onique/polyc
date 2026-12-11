@@ -1,0 +1,17 @@
+PROPERTY	CAUSAL_EXPERIMENT_OFF	CAUSAL_EXPERIMENT_ON	SOURCE
+IDENTITY_NAMESPACE	ISOLATED_CAUSAL_PRODUCERS -- a namespace DISTINCT from the canonical matrix's G0/G1	ISOLATED_CAUSAL_PRODUCERS -- a namespace DISTINCT from the canonical matrix's G0/G1	ACT_TEXT W4.1
+TRACKED_ENTRYPOINT	build/driver-wp001-correction03/off/hcc	build/driver-wp001-correction03/on/hcc	Makefile lines 1432-1433 (DRIVER_ROUTE03_OFF_HCC / DRIVER_ROUTE03_ON_HCC)
+RESOLVED_EXECUTABLE_PATH	/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/driver-wp001-correction03/off/hcc	/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc/build/driver-wp001-correction03/on/hcc	the Makefile rule paths
+EXECUTABLE_SHA256	a74a8c54590fe9aeb3830064e83203ea979ba6d55804b13c04444d9e72360bba	44e8d0d5b37da647b929b3e6b114aad7dac86f7bd529e43390bc5ca30280d1dc	shasum -a 256
+PRODUCERS_ARE_DISTINCT_BINARIES	YES -- the OFF and ON digests differ, so these ARE two distinct implementations	YES	measured
+OFF_EFFECTIVE_SELECTOR	OFF -- HCC_USE_SELFHOST_DRIVER_WP001:BOOL=OFF in build/driver-wp001-correction03/off-build/CMakeCache.txt	--	measured from the actual configure cache of the OFF build
+ON_EFFECTIVE_SELECTOR	--	ON -- HCC_USE_SELFHOST_DRIVER_WP001:BOOL=ON in build/driver-wp001-correction03/on-build/CMakeCache.txt	measured from the actual configure cache of the ON build
+OFF_PRODUCER_IDENTITY_ESTABLISHED	YES -- the executable path, the digest, the configure-cache selector state and the build rule were each measured	YES	measured
+ON_PRODUCER_IDENTITY_ESTABLISHED	--	YES -- the executable path, the digest, the configure-cache selector state and the build rule were each measured	measured
+LINKED_POLYC_DRIVER_SUBJECT	NOT LINKED (the selector is OFF, so the C driver chain owns the route)	build/driver-wp001-correction03/wp001-driver-subject.o, produced by the real digest-bound stage0 producer from the real PolyC source (DRIVER_WP001_OBJECT)	Makefile lines 1553-1572
+SHARED_SUBJECT_OBJECTS	ABI_CPA_OBJ, CORE_OPERATOR_OBJ, A64_CMP_CC_OBJ, PARSER_PADDING_OBJ -- the SAME verified subject objects are linked into BOTH builds	Makefile lines 1516 and 1553
+BUILD_TYPE	Release	Release	the configure caches
+DRIVER_ROUTE_IDENTITY_ESTABLISHED_INDEPENDENTLY	YES -- the driver route is established by the selector state of the DRIVER itself (HCC_USE_SELFHOST_DRIVER_WP001), independently of the lexer	YES	measured
+LEXER_ROUTE_IDENTITY_ESTABLISHED_INDEPENDENTLY	YES -- the lexer route is established by the build selector state of src/lexer.c ITSELF (HCC_USE_SELFHOST_COMPONENTS is NOT defined in either build, so the legacy C lexer is compiled in), which is independent of who owns the driver route	YES	measured: neither configure cache defines HCC_USE_SELFHOST_COMPONENTS nor HCC_BOOTSTRAP02_STAGE1
+LEGACY_C_LEXER_ROUTE_IDENTITY	ESTABLISHED -- the legacy C lexer is compiled into and ACTIVE in BOTH isolated subjects; the driver dormancy under selector ON does NOT imply lexer dormancy	ESTABLISHED	the two route identities were established by two independent mechanisms and are reported separately
+DOWNSTREAM_COMPONENTS_POLYC_OWNED	NOT CLAIMED -- the ACT forbids claiming that all downstream compiler components are PolyC-owned merely because the driver selector is ON	NOT CLAIMED	ACT_TEXT W4.4

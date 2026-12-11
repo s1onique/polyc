@@ -1,0 +1,9 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+EXPERIMENTAL_MUTATIONS_TRACKED	0 -- `git ls-files | grep -c 'main-mut|driver-mut|src-copy'` returned 0; every mutated source lives only under /tmp	measured
+PRISTINE_OFF_RESTORED	YES -- the OFF pristine subject re-executed and produced the baseline artifact 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b with empty stdout and exit 0	measured
+PRISTINE_ON_RESTORED	YES -- the ON pristine subject re-executed and produced the baseline artifact 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b with empty stdout and exit 0	measured
+EXPECTED_BASELINE_BEHAVIOR_RESTORED	YES -- both pristine subjects reproduce the historical baseline artifact digest exactly	measured
+TRACKED_PRODUCTION_SRC_MAIN_C_UNMUTATED	YES -- src/main.c line 614 still reads `long long wp_route = WP_DRIVER_STEP_COMPILE;` and the tracked file digest is 3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f, which is the pristine digest	measured
+TRACKED_PRODUCTION_TREE_CLEAN	YES -- `git status --porcelain=v1 -- src/ tools/` returned EMPTY; no mutated production source remains in the ordinary tree	measured
+ORDINARY_BUILD_OUTPUT_UNAFFECTED	YES -- the ordinary production object build/CMakeFiles/hcc.dir/main.c.o still has digest 9fad05f311b889e7509533c33826d68ab86da4161908bf69901b06b174247c79, the pristine production object digest; the experimental builds wrote to /tmp and did not disturb the ordinary build output	measured
+PRISTINE_AND_MUTATED_SUBJECTS_ARE_DISTINCT	YES -- off: pristine b2bc3bb14ebc904792d463b6e3b4cf3003566030e86617583bd444b32b67c101 versus mutated e1501a598f4c5e5344bb769e3ce87200dca6276b08aad46664a0d077210cf2e1; on: pristine 64bae9707fb2ecb42033863e7a53035c8d45497bfddf884fd0db77fc8aa81dde versus mutated 787de1cd0bc96fd6e8bc922a00175ed709222e41d1c8564a45f8485890f86ccf	measured

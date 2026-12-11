@@ -1,0 +1,24 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+ENTRY_SOURCE_COMMIT	1dc55c3b44257792038edc50927c7d25068bb0b0	ACT_TEXT §6.1
+ENTRY_SOURCE_TREE	370413de6f4cf454fb1b200c3b6afef1b32f3c31	git rev-parse '1dc55c3b^{tree}'
+ENTRY_MATERIALIZATION	git archive 1dc55c3b44257792038edc50927c7d25068bb0b0 | tar -x -C /tmp/w6/entry -- the principal worktree was NOT switched to another historical commit and no branch was created	measured
+ENTRY_LEXER_SOURCE_SHA256	4e083ce339aa27a11307a3102ce77a7eaca4ea4ada2b197793d9d752f68bd213	shasum -a 256 /tmp/w6/entry/src/lexer.c -- the DEFECTIVE lexer
+ENTRY_LEXER_HEADER_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 /tmp/w6/entry/src/lexer.h
+ENTRY_MAIN_SOURCE_SHA256	3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	shasum -a 256 /tmp/w6/entry/src/main.c
+ENTRY_BUILD_COMMAND	cc -std=c99 -O2 -w -I/tmp/w6/entry/src <the entry tree's own C sources> + the tracked PolyC subject objects + build/asm/libtasm.a -lm	actual invocation (script /tmp/w6/build-entry.sh)
+ENTRY_EFFECTIVE_SELECTORS	-DHCC_USE_SELFHOST_ABI_CPA -DHCC_USE_SELFHOST_CORE_OPERATOR_CLASSIFY -DHCC_USE_SELFHOST_A64_CMP_CC -DHCC_USE_SELFHOST_PARSER_PADDING -DHCC_USE_SELFHOST_DRIVER_WP001	actual invocation; no HCC_USE_SELFHOST_COMPONENTS, so the legacy C lexer is compiled in
+ENTRY_COMPILER_PATH	/tmp/w6/entry-build/hcc-entry	actual
+ENTRY_COMPILER_SHA256	696fa3fca905df0a6e4a56b888c24d16f6c1a28475c8025946772c2cb68dd6ec	shasum -a 256
+ENTRY_COMPILER_SMOKE	EXIT=0, stdout 0 lines, artifact produced with SHA-256 4f2bd35d2d04148657a4e673d6eb5438af94853cddfc1c84dc1acf2f3778897b -- the entry compiler reproduces the historical baseline artifact	measured on the tracked frozen fixture tests/driver-wp001/required-route/route-source.HC
+STALE_ROOT_HCC_REUSED	NO -- the predecessor's recorded root ./hcc digest faa04e19c1f6b07ea56e9a9d559dd1a759cda899274e09e73346b23233f5f4f8 was NOT used as the baseline. The entry baseline here is an INDEPENDENTLY RECONSTRUCTED compiler from the exact entry commit	ACT_TEXT §6.1
+CURRENT_SOURCE_COMMIT	d206eb8d83a61785a76959d1bea6cbd0c3216328 (the correction's HEAD)	git rev-parse HEAD
+CURRENT_LEXER_SOURCE_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c -- byte-identical to the accepted repaired identity
+CURRENT_LEXER_HEADER_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 src/lexer.h
+CURRENT_BUILD_COMMAND	cc -std=c99 -O2 -w -I src <the current worktree's C sources> + the tracked PolyC subject objects + build/asm/libtasm.a -lm	actual invocation (script /tmp/w6/build-corrected.sh)
+CURRENT_COMPILER_PATH	/tmp/w6/corrected-build/hcc-corrected	actual
+CURRENT_COMPILER_SHA256	1e8c05ed265af3daa176315b20a76625afa9fad9cf27e236d7ab18bf0a3728d3	shasum -a 256
+CURRENT_COMPILER_DIGEST_DIFFERS_FROM_ENTRY	YES -- 696fa3fca905df0a6e4a56b888c24d16f6c1a28475c8025946772c2cb68dd6ec versus 1e8c05ed265af3daa176315b20a76625afa9fad9cf27e236d7ab18bf0a3728d3, so the two subjects are demonstrably different executables	measured
+PRODUCTION_TREE_MATCHES_ACCEPTED_REPAIRED_TREE	YES -- src/lexer.c is byte-identical to the accepted repaired identity bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b and src/lexer.h is byte-identical to 6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	measured
+CANONICAL_PRODUCTION_BUILD	THE CANONICAL make wp001-takeover-execute target WAS executed against the corrected subject and invoked the freshly built production ./hcc; the root ./hcc it invoked has digest b1544ed9502a3a735bddb7a459ec307c4e4be92527203082c7c6b3900be70790, which DIFFERS from the predecessor's recorded faa04e19...	measured
+EXTERNAL_DEPENDENCIES_NOT_RECONSTRUCTED	DISCLOSED -- the twelve PolyC subject objects (the driver, ABI-CPA, core-operator, A64 compare-and-cc, and the parser family) were REUSED from the current tracked build rather than being regenerated from the entry tree's own PolyC sources, because regenerating them requires the entry tree's own bootstrap chain. They are therefore IDENTICAL in both the entry and the corrected subjects, so they CANNOT account for the observed difference between the two executables; that difference is exactly the src/lexer.c repair. This limitation is disclosed rather than concealed	measured and reasoned
+BUILD_DIRECTORY_ISOLATION	YES -- the entry build wrote only to /tmp/w6/entry-build and the corrected build only to /tmp/w6/corrected-build; the ordinary production build/ directory and the root ./hcc were not reconfigured or relinked by this work package	measured

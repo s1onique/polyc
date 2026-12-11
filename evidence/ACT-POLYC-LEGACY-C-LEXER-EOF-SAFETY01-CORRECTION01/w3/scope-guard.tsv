@@ -1,0 +1,18 @@
+KEY	VALUE	COMMAND_OR_SOURCE
+SCOPE_GUARD_EXECUTED	YES -- the strengthened witness was executed against the repaired subject under ASAN+UBSAN and its output was inspected for any further production defect	measured
+REPAIRED_SUBJECT_STDERR_BYTES	0	wc -c < build/legacy-c-lexer-eof-qualification/eof-qualification.err
+SANITIZER_DIAGNOSTIC_COUNT	0	grep -c 'runtime error|AddressSanitizer|UndefinedBehaviorSanitizer' on the witness stderr
+NEW_PRODUCTION_DEFECT_REPRODUCED	NO -- the strengthened witness revealed NO additional production defect; the repaired subject produced zero sanitizer findings and zero diagnostics	measured
+PRODUCTION_DEFECT_REPRODUCED	NO
+PRODUCTION_REPAIR_AUTHORIZED	NO	in any case; the ACT forbids production semantic changes
+SCOPE_GUARD_B1_EVALUATION	NOT_APPLICABLE -- no required gate failed on the repaired subject
+SCOPE_GUARD_B2_EVALUATION	NOT_APPLICABLE -- no reproducible defect exists in the production subject
+SCOPE_GUARD_B3_EVALUATION	NOT_APPLICABLE -- no safety, integrity or corruption invariant was violated
+SCOPE_GUARD_B4_EVALUATION	NOT_APPLICABLE -- no production change is required
+SCOPE_GUARD_B5_EVALUATION	NOT_APPLICABLE -- no required predecessor capability is absent
+QUALIFICATION_PREVENTED_BY_A_DEFECT	NO -- every mandatory bounded EOF qualification obligation was satisfied
+RESIDUE_EOF10_EMBEDDED_NUL	FOUND_AND_CLASSIFIED -- the embedded NUL is the incumbent EOF SENTINEL (lexNextChar returns '\0' at src/lexer.c:668; the scanner loops are `while (*l->ptr != '\0')` at src/lexer.c:852, 860, 1391), so the cursor stops at the embedded NUL and the lexer emits the single identifier token. The property was UNDEFINED_AT_ENTRY for the EOF boundary and is classified INDEPENDENTLY_ESTABLISHED_INCUMBENT_BEHAVIOR. It is NOT a defect and does NOT contradict the mandatory bounded EOF contract	recorded for the recommended successor ACT
+RESIDUE_PRIORITY	P2 -- deferred improvement; it does not block this ACT or the next one
+PRODUCTION_DELTA_SINCE_ENTRY	0 -- `git diff --name-only ee7211cd..HEAD -- src src/holyc-lib tools/bootstrap` returned EMPTY	measured
+HISTORICAL_EVIDENCE_DELTA_SINCE_ENTRY	0 -- `git diff --name-only ee7211cd..HEAD -- evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 docs/acts docs/handoffs` returned EMPTY	measured
+COMMITS_SINCE_ENTRY	4501008b973506831655e07a777a54f32e4f1393 (RED), 13183dacfdeb7ee2a8ec08295f8b5b1ca85fb410 (IMPL), d206eb8d83a61785a76959d1bea6cbd0c3216328 (IMPL)	git log
