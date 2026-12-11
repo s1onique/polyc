@@ -1,0 +1,80 @@
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
+# c1 -- IMPLEMENTATION WITNESSES: THE SAME WITNESSES, CORRECTED ORACLE.
+#
+# Every row was produced by executing the CORRECTED runner
+# (tools/quality/wp001-driver-takeover01-diff.HC, rebuilt from this tree
+# with the production compiler) over the SAME controlled table that
+# produced the c0 false greens.
+#
+# COMMAND:
+#   WP001_CONTROL_HCC=<G0> WP001_CONTROL_PREFIX=<prefix> \
+#   ./build/wp001-takeover-diff tests/driver-wp001/takeover/control-cases.tsv \
+#       <standin> <standin> <work> tests/driver-wp001/takeover/fixtures
+#
+# Each line reports the THREE INDEPENDENT verdicts the ACT requires to
+# stay observable: VALID (observation validity), EXPECT (expected
+# behaviour), EQUIV (differential equivalence).
+
+WITNESS	VALID	G0_EXPECT	G1_EXPECT	EQUIV	RESULT	REASON	OBSERVED
+W1_IDENTICAL_UNEXPECTED_OBJECT	1/1	0	0	1	FAIL	EXPECTATION_MISMATCH	G0=case.out.o OBJECT arm64, G1 identical, case expects NONE
+W2_BUNDLE_AS_DYLIB	1/1	0	0	1	FAIL	EXPECTATION_MISMATCH	both producers wrote CLASS=BUNDLE under libcase.out.dylib; the table expects DYLIB
+W3_SECOND_ARTIFACT_CHANGED	1/1	1	1	0	FAIL	PRODUCERS_DISAGREE	observed dylib identical (DIG=4bcd0c4eff626d7e), companion input.o differs (f7159929.. vs 545e48a1..) and archive member payload differs
+W4A_WRONG_ARCH	0/0	0	0	1	FAIL	INVALID_OBSERVATION	both wrote CLASS=OBJECT ARCH=2 (x86_64) where ARCH=1 (arm64) is expected
+W4B_MISSING_SYMBOL	1/1	0	0	1	FAIL	EXPECTATION_MISMATCH	object defines Other() only; the required symbol `_main` is absent (SYMS=0)
+W4C_BAD_RUNTIME	1/1	0	0	1	FAIL	EXPECTATION_MISMATCH	both executables were RUN and returned 3 where the fixture contract is 7
+W5_TRUNCATED_ELF	0/0	0	0	1	FAIL	INVALID_OBSERVATION	the 17-byte ELF-magic file is CLASS=INVALID: too short for a header, not read past its length
+W6_DASH_FILE_OBSERVED	1/1	1	1	1	PASS	OK	the real assembly file named `-` is observed as CLASS=ASM and assembled successfully
+W6B_DASH_FILE_CORRUPT	0/0	0	0	1	FAIL	INVALID_OBSERVATION	`-` holds 4 binary bytes: not text, not assembly
+W6C_DASH_FILE_MISSING	1/1	0	0	1	FAIL	EXPECTATION_MISMATCH	`-` is absent: roster count 0 where 1 is required
+
+TOTALS	INVALID_OBSERVATIONS=3	G0_EXPECTATION_FAILURES=8	G1_EXPECTATION_FAILURES=8	G0_G1_DISAGREEMENTS=1	DIFFERENTIAL=FAIL
+
+# The NEGATIVE-CONTROL principle is already visible above: the ONE row
+# whose artifact satisfies its declared contract (W6) PASSES, and every
+# row whose artifact contradicts the contract FAILS for the reason that
+# names the contradiction.
+
+# --------------------------------------------------------------------
+# THE CASE-TABLE PARSER FAILS CLOSED.
+#
+# Three deliberately malformed tables were handed to the runner. Each
+# one was REJECTED before any case ran, with exit status 2.
+# --------------------------------------------------------------------
+PARSER_DUPLICATE_CASE_ID	REASON_DETAIL=duplicate case id at row 2	CASE_TABLE_ERROR=-4	EXIT=2
+PARSER_UNKNOWN_CLASS	REASON_DETAIL=unknown class in roster at row 1	CASE_TABLE_ERROR=-3	EXIT=2
+PARSER_SHORT_ROW	REASON_DETAIL=case table row 1 does not carry 8 fields	CASE_TABLE_ERROR=-3	EXIT=2
+
+# --------------------------------------------------------------------
+# THE PRODUCTION MATRIX, CORRECTED ORACLE, BOTH REAL GENERATIONS.
+#
+# COMMAND:
+#   ./build/wp001-takeover-diff <cases-subst.tsv> <G0> <G1> <work> \
+#       tests/driver-wp001/takeover/fixtures
+# --------------------------------------------------------------------
+MATRIX_CASES=30
+MATRIX_CASES_EXECUTED=30
+MATRIX_INVALID_OBSERVATIONS=0
+MATRIX_G0_EXPECTATION_FAILURES=0
+MATRIX_G1_EXPECTATION_FAILURES=0
+MATRIX_EXPECTED_BEHAVIOR_FAILURES=0
+MATRIX_G0_G1_DISAGREEMENTS=0
+MATRIX_DIFFERENTIAL=PASS
+MATRIX_EXIT=0
+
+# Two EXPECTATION_MISMATCH results were observed DURING the
+# implementation and are preserved here rather than hidden, because both
+# were TRUE FINDINGS of the corrected oracle:
+#
+#   1. D14 initially failed at EXPECT=0/0 because the expected roster was
+#      compared in TABLE order while the observed roster is sorted by
+#      path. That was a defect in the new runner, not in the compiler:
+#      the correct fix was to sort the EXPECTED roster by the same rule
+#      (SortExpectation), not to weaken the comparison.
+#
+#   2. D29 initially failed at EXPECT=0/0 with SYMS=0. The row had been
+#      written with `_main` by analogy with the single-input cases. The
+#      MEASURED truth is that the multi-input route emits the SECOND
+#      input's entry point: `nm case.out.o` reports `_Other` and does not
+#      report `_main`. The expectation was corrected to the measured
+#      symbol. This is precisely the class of invented expectation the
+#      ACT forbids, caught by the oracle the ACT asked for.

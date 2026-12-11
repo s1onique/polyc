@@ -1,65 +1,102 @@
-# ACT_ID=ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01
-# THE FROZEN G0/G1 DIFFERENTIAL CASE TABLE.
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
 #
-# case_id \t argv \t expected_artifact_class
+# THE FROZEN CASE TABLE, EXTENDED WITH THE FULL EXPECTATION.
 #
-# The class codes are the runner's own:
-#   0 NONE   1 OBJECT   2 EXEC   3 ASM   4 DYLIB
+# One row per case, keyed by case_id. Eight TSV fields:
 #
-# The class is read from the produced artifact's BYTES, never from its
-# name.
+#   case_id  argv  expected_exit  stdout_kind  stdout_nonempty
+#   fs_roster  required_symbols  runtime_exit
 #
-# The %P placeholder is replaced by the hermetic install prefix at run
-# time.
+#   stdout_kind      NONE | TEXT | ASM
+#   stdout_nonempty  YES | NO
+#   fs_roster        `relative_path:CLASS` comma separated, or NONE
+#   required_symbols comma separated symbol names, or NONE
+#   runtime_exit     integer, or NONE
+#
+# The %P placeholder is expanded to the compiler's --install-dir option
+# BEFORE the table is handed to the runner (the runner prepends the
+# compiler path itself).
+#
+# EVERY value below was MEASURED from the genuine selector-OFF compiler
+# before it was frozen. The measurement record is
+# evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02/
+# c0/measured-contracts.tsv.
+#
+# The required symbol is `_main`, not `_Main`: it was read from the REAL
+# symbol table with `nm`, not inferred from a naming convention.
 #
 # --- normal compiler-producing route ---------------------------------------
-D01_object	%P -c input.HC -o case.out.o	1
-D02_executable	%P input.HC -o case.out.o	2
-# --- assembly route ---------------------------------------------------------
-D03_assemble_S	%P -S input.HC -o case.out.o	3
+D01_object	%P -c input.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+D02_executable	%P input.HC -o case.out.o	0	NONE	NO	case.out.o:EXEC	_main	7
+# --- assembly route --------------------------------------------------------
+# The artifact is ASSEMBLY TEXT, proven by ASSEMBLING it with the
+# existing toolchain (`cc -c`), never inferred from its name.
+D03_assemble_S	%P -S input.HC -o case.out.o	0	NONE	NO	case.out.o:ASM	NONE	NONE
 # --- mixed precedence: the eight verified cases ----------------------------
-D04_prec_obj_and_S	%P -c -S input.HC -o case.out.o	1
-D05_prec_S_and_obj	%P -S -c input.HC -o case.out.o	1
-D06_prec_obj_and_o	%P -c input.HC -o case.out.o	1
-D07_prec_o_and_obj	%P input.HC -o case.out.o -c	1
-D08_prec_tokens_and_ast	%P -tokens -ast input.HC	0
-D09_prec_ast_and_tokens	%P -ast -tokens input.HC	0
-D10_prec_repl_and_tokens	%P -repl -tokens input.HC	0
-D11_prec_dumpir_and_ast	%P --dump-ir -ast input.HC	0
+D04_prec_obj_and_S	%P -c -S input.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+D05_prec_S_and_obj	%P -S -c input.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+D06_prec_obj_and_o	%P -c input.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+D07_prec_o_and_obj	%P input.HC -o case.out.o -c	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+D08_prec_tokens_and_ast	%P -tokens -ast input.HC	0	TEXT	YES	NONE	NONE	NONE
+D09_prec_ast_and_tokens	%P -ast -tokens input.HC	0	TEXT	YES	NONE	NONE	NONE
+# The `-repl -tokens` route reports on STDERR and writes no stdout and
+# no filesystem artifact.
+D10_prec_repl_and_tokens	%P -repl -tokens input.HC	0	NONE	NO	NONE	NONE	NONE
+D11_prec_dumpir_and_ast	%P --dump-ir -ast input.HC	0	TEXT	YES	NONE	NONE	NONE
 # --- stdout emission: the literal -o- --------------------------------------
-D12_stdout_dash	%P -S input.HC -o-	0
-# --- dash filename: the separate -o - --------------------------------------
-D13_dash_filename	%P -S input.HC -o -	0
-# --- dynamic library --------------------------------------------------------
-# The dylib route. The compiler writes lib<name>.dylib and an object;
-# the runner observes libcase.out.dylib, and the expected class is
-# DYLIB (4).
+# `-o-` is NOT the dash-named file. The assembly is captured from
+# STDOUT and NOTHING is written to the filesystem.
+D12_stdout_dash	%P -S input.HC -o-	0	ASM	YES	NONE	NONE	NONE
+# --- dash filename: the separate `-o -` ------------------------------------
+# CORRECTION W6. `-o -` writes a file LITERALLY NAMED `-` (283 bytes of
+# genuine assembly in the entry measurement). The predecessor table
+# expected NONE here and reported NONE, i.e. it verified nothing.
+# Measured: exit 0, stdout empty, one filesystem artifact named `-`
+# whose class is ASSEMBLY (proven by assembling it).
+D13_dash_filename	%P -S input.HC -o -	0	NONE	NO	-:ASM	NONE	NONE
+# --- dynamic library -------------------------------------------------------
+# CORRECTION W3. The `-lib case.out` route writes THREE filesystem
+# artifacts, not one. The predecessor runner observed only the dylib
+# and counted 1, so changes to the companion object or to the archive
+# were invisible.
+D14_dylib	%P -lib case.out input.HC	0	NONE	NO	libcase.out.dylib:DYLIB,libcase.out.a:ARCHIVE,input.o:OBJECT	_main	NONE
+# --- invalid options -------------------------------------------------------
+D15_missing_value	%P -o	1	NONE	NO	NONE	NONE	NONE
+D16_unknown_option	%P -z input.HC	1	NONE	NO	NONE	NONE	NONE
+D17_invalid_combination	%P -o- input.HC	1	NONE	NO	NONE	NONE	NONE
+# --- compiler failures -----------------------------------------------------
+D18_parse_error	%P -c broken.HC -o case.out.o	1	NONE	NO	NONE	NONE	NONE
+# --- auxiliary modes -------------------------------------------------------
+D19_help	%P --help	0	TEXT	YES	NONE	NONE	NONE
+D20_version	%P --version	0	TEXT	YES	NONE	NONE	NONE
+# `--terry` reports on STDERR and writes nothing.
+D21_terry	%P --terry	0	NONE	NO	NONE	NONE	NONE
+# `--mem-stats` compiles the input: it writes a.out (an EXECUTABLE that
+# returns the fixture's 7) AND reports on stdout.
+D22_mem_stats	%P --mem-stats input.HC	0	TEXT	YES	a.out:EXEC	_main	7
+D23_dump_ir	%P --dump-ir input.HC	0	TEXT	YES	NONE	NONE	NONE
+D24_print_ast	%P -ast input.HC	0	TEXT	YES	NONE	NONE	NONE
+D25_transpile	%P -transpile input.HC	0	TEXT	YES	NONE	NONE	NONE
+# `-cfg` writes a DOT source file and nothing else.
+D26_cfg	%P -cfg input.HC	0	NONE	NO	input.dot:TEXT	NONE	NONE
+D27_tokens	%P -tokens input.HC	0	TEXT	YES	NONE	NONE	NONE
+# --- AST pipeline: the compile_to_ast decision -----------------------------
+D28_ast_pipeline	%P -c input.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+# --- multiple inputs -------------------------------------------------------
+# CORRECTION W1 RELEVANCE. The measured contract is an OBJECT at
+# case.out.o. The predecessor table declared NONE, which was true only
+# because that expectation was never enforced; the ENTRY runner
+# observed the object and still reported AGREE.
 #
-# This case previously expected NONE (0) and therefore verified
-# NOTHING: the route wrote no case.out.o, so the runner read NONE and
-# the expectation matched. The M-POLYC-MACHO-01 experiment found that
-# the classifier also misreported a real MH_DYLIB as an EXECUTABLE, so
-# this case could not have detected it.
-D14_dylib	%P -lib case.out input.HC	4
-# --- invalid options --------------------------------------------------------
-D15_missing_value	%P -o	0
-D16_unknown_option	%P -z input.HC	0
-D17_invalid_combination	%P -o- input.HC	0
-# --- compiler failures ------------------------------------------------------
-D18_parse_error	%P -c broken.HC -o case.out.o	0
-# --- auxiliary modes --------------------------------------------------------
-D19_help	%P --help	0
-D20_version	%P --version	0
-D21_terry	%P --terry	0
-D22_mem_stats	%P --mem-stats input.HC	0
-D23_dump_ir	%P --dump-ir input.HC	0
-D24_print_ast	%P -ast input.HC	0
-D25_transpile	%P -transpile input.HC	0
-D26_cfg	%P -cfg input.HC	0
-D27_tokens	%P -tokens input.HC	0
-# --- AST pipeline: the compile_to_ast decision ------------------------------
-D28_ast_pipeline	%P -c input.HC -o case.out.o	1
-# --- multiple inputs --------------------------------------------------------
-D29_multiple_inputs	%P -c input.HC other.HC -o case.out.o	0
-# --- target / prefix --------------------------------------------------------
-D30_target	%P --target=aarch64-apple-darwin -c input.HC -o case.out.o	0
+# THE REQUIRED SYMBOL IS `_Other`, AND THAT IS A MEASUREMENT, NOT AN
+# ASSUMPTION. The multi-input route produces an object that carries the
+# SECOND input's entry point: `nm case.out.o` reports `_Other` and does
+# NOT report `_main`. The corrected oracle caught the first version of
+# this row, which had been written with `_main` from the single-input
+# cases, as an EXPECTATION_MISMATCH -- which is exactly the behaviour
+# this ACT requires from it.
+D29_multiple_inputs	%P -c input.HC other.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_Other	NONE
+# --- target / prefix -------------------------------------------------------
+# Same correction as D29: `--target=aarch64-apple-darwin -c` produces
+# case.out.o, and the entry table's NONE contradicted it.
+D30_target	%P --target=aarch64-apple-darwin -c input.HC -o case.out.o	0	NONE	NO	case.out.o:OBJECT	_main	NONE

@@ -1,100 +1,260 @@
 // tools/quality/wp001-driver-takeover01-diff.HC
 //
-// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01.
+// ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02.
 //
-// THE PRODUCTION G0/G1 DIFFERENTIAL RUNNER.
+// THE PRODUCTION G0/G1 DIFFERENTIAL RUNNER -- CORRECTED OBSERVATION MODEL.
 //
-// WHAT IT DOES
+// WHAT WAS WRONG
 //
-// It runs TWO production compilers over the SAME frozen case table and
-// compares the observable schema the ACT names:
+// The predecessor runner compared ONE selected file per case, and it
+// read the expected class only when that class was nonzero. Six
+// independently reproduced defects followed from that design:
 //
-//   CASE_ID
-//   ARGUMENTS
-//   INPUT_DIGEST
-//   SELECTOR
-//   EXIT_STATUS
-//   STDOUT_DIGEST
-//   STDERR_DIGEST
-//   ARTIFACT_COUNT
-//   ARTIFACT_CLASS
-//   ARTIFACT_ARCHITECTURE
-//   REQUIRED_SYMBOLS
-//   EXECUTION_RESULT
+//   W1  an artifact produced for a case that expects NONE was accepted
+//   W2  MH_BUNDLE (filetype 8) was accepted as MH_DYLIB
+//   W3  "artifact count" was 0 or 1, so a route that writes three files
+//       was observed through one of them
+//   W4  ARCHITECTURE, REQUIRED_SYMBOLS and EXECUTION_RESULT were
+//       ADVERTISED and never checked
+//   W5  the ELF branch read `e_type` past a truncated file's logical
+//       length, and it ignored its own `path` parameter
+//   W6  a file literally named `-` was never observed, so the case
+//       reported NONE
 //
-// G0 is the selector-OFF C-authoritative oracle. G1 is the
-// selector-ON PolyC-authoritative compiler. Both are REAL production
-// builds of the SAME source revision, with the SAME prefix, target and
-// runtime.
+// WHAT THIS RUNNER DOES NOW
 //
-// The runner NEVER reads a verdict string. It runs the compilers and
-// OBSERVES the results.
+// One invocation is observed as a COMPLETE BOUNDED OBSERVATION:
 //
-// The comparison is structural, not literal, for the cases whose
-// artifacts carry nondeterministic metadata: the runner compares the
-// artifact's CLASS and ARCHITECTURE and its content digest, and it
-// reports the content digest so that a difference is visible rather
-// than normalised away.
+//   exit status, stdout digest and kind, stderr digest, the FULL
+//   filesystem artifact roster (relative path, class, architecture,
+//   content digest, required-symbol status, semantic validation
+//   status, archive members and member payload digest), and the
+//   runtime result of any produced executable.
 //
-// USAGE:
-//   wp001-driver-takeover01-diff <case-table> <g0-hcc> <g1-hcc> <workdir>
+// Every case must then satisfy THREE INDEPENDENT predicates:
 //
-// The case table is a TSV. Each row is:
+//   A. OBSERVATION VALIDITY  every required observation is well formed
+//                            and independently validated
+//   B. EXPECTED BEHAVIOUR    each producer matches the table
+//   C. DIFFERENTIAL EQUIVALENCE  the two producers agree on the
+//                            dimensions that apply to the case
 //
-//   case_id \t argv (space separated) \t expected_artifact_class
+//   CASE_PASS = G0_VALID AND G1_VALID
+//               AND G0_MATCHES AND G1_MATCHES AND EQUIVALENT
 //
-// where the expected artifact class is one of:
-//   NONE      no artifact is expected
-//   OBJECT    a relocatable object
-//   EXEC      an executable
-//   ASM       an assembly listing
-//   DYLIB     a dynamic library
+// Two invalid or two unexpected outputs therefore CANNOT pass: the
+// comparison is no longer the only gate.
 //
-// The runner writes a TSV ledger to <workdir>/differential.tsv and
-// prints a summary. Its exit status is 0 when every case agrees and
-// 1 when any case disagrees.
+// USAGE
 //
-// F-POLYC-TOOLS: PolyC source. No Python, no shell, no dependency.
+//   wp001-driver-takeover01-diff <cases.tsv> <g0-hcc> <g1-hcc> \
+//                                <workdir> <fixture-dir>
+//
+// THE CASE TABLE is ONE keyed table, 8 TSV fields per non-comment row:
+//
+//   case_id argv expected_exit stdout_kind stdout_nonempty
+//   fs_roster required_symbols runtime_exit
+//
+//   stdout_kind      NONE | TEXT | ASM
+//   stdout_nonempty  YES | NO
+//   fs_roster        `relative_path:CLASS` comma separated, or NONE
+//   required_symbols comma separated symbol names, or NONE
+//   runtime_exit     integer, or NONE
+//
+// Each row is consumed EXACTLY ONCE. A duplicate case_id, a missing
+// field, an unparsable row, an unknown class name or a roster larger
+// than the runner can hold is an ERROR: the run fails closed with exit
+// status 2 and no case is reported as passing.
+//
+// F-POLYC-TOOLS: PolyC source. No Python, no shell script, no
+// dependency. The runner drives the platform tools the repository
+// already requires (`cc`, `nm`, `ar`) for the independent dimension
+// checks; it does not reimplement them.
 
 #include "../../src/holyc-lib/memory_defs.HH"
 #include "../../src/holyc-lib/io_defs.HH"
 
-// The maximum number of cases.
-#define MAXCASE 64
+#define MAXCASE      64
+#define MAXART        8
+#define MAXSYM        4
+#define MAXFLD        9
+#define NAMECAP     256
 
-// The maximum length of one argv line.
-#define MAXLINE 1024
+// The artifact classes. They are DISJOINT, and each is derived from the
+// artifact's BYTES, never from its name.
+#define CLASS_NONE    0
+#define CLASS_OBJECT  1
+#define CLASS_EXEC    2
+#define CLASS_ASM     3
+#define CLASS_DYLIB   4
+#define CLASS_ARCHIVE 5
+#define CLASS_BUNDLE  6
+#define CLASS_TEXT    7
+#define CLASS_INVALID 8
 
-// The maximum number of fields in one case row.
-#define MAXFLD 8
+// The stdout kinds.
+#define OUTK_NONE 0
+#define OUTK_TEXT 1
+#define OUTK_ASM  2
+#define OUTK_BAD  9
 
-// The artifact classes.
-#define CLASS_NONE   0
-#define CLASS_OBJECT 1
-#define CLASS_EXEC   2
-#define CLASS_ASM    3
-#define CLASS_DYLIB  4
+// The architectures this runner can name.
+#define ARCH_UNKNOWN 0
+#define ARCH_ARM64   1
+#define ARCH_X86_64  2
 
-// The case table rows.
-static U8 *CASE_ID[MAXCASE];
-static U8 *CASE_ARGV[MAXCASE];
-static I64  CASE_CLASS[MAXCASE];
-static I64  CASECOUNT;
+// THE EXPECTED ARCHITECTURE OF EVERY MACH-O ARTIFACT.
+//
+// It is the architecture of the PRODUCERS themselves on this target
+// (verified with `file`), not an assumption: a valid x86_64 object must
+// be rejected where an arm64 one is expected.
+#define EXPECTED_ARCH ARCH_ARM64
 
-// The parsed fields of one row.
+// The Mach-O filetypes, from Apple's loader.h. They are DISJOINT: a
+// bundle is NOT a dynamic library.
+#define MH_OBJECT  1
+#define MH_EXECUTE 2
+#define MH_DYLIB   6
+#define MH_BUNDLE  8
+
+// The arena: every variable-length value (paths, symbol names, digests)
+// lives in ONE byte arena and is referenced by OFFSET. The runner
+// declares a small, fixed number of file-scope arrays on purpose: this
+// compiler is measured to fail to emit a label for a static array once
+// a file declares many of them, and the tool then fails to link.
+#define ARENA_CAP 262144
+static U8  ARENA[ARENA_CAP];
+static I64 ARENA_N;
+
+// The integer fields.
+#define PC_STRIDE  8
+#define EA_STRIDE  4
+#define OB_STRIDE  8
+
+// Per-producer, per-case fields.
+#define PC_EXIT     0
+#define PC_OUTKIND  1
+#define PC_OUTDIG   2
+#define PC_ERRDIG   3
+#define PC_ARTCOUNT 4
+#define PC_RUNTIME  5
+#define PC_VALID    6
+#define PC_OUTSIZE  7
+
+// Per-observation artifact fields.
+#define OB_CLASS    0
+#define OB_ARCH     1
+#define OB_DIG      2
+#define OB_SYMS     3
+#define OB_MEMBERS  4
+#define OB_MEMDIG   5
+#define OB_SEM      6
+#define OB_PATH     7
+
+// Per-case expectation fields.
+#define EX_EXIT        0
+#define EX_OUTKIND     1
+#define EX_OUTNONEMPTY 2
+#define EX_ARTCOUNT    3
+#define EX_SYMCOUNT    4
+#define EX_RUNTIME     5
+#define EX_PRESENT     6
+#define EX_SYMBASE     7
+
+// Per-expectation artifact fields.
+#define EA_CLASS  0
+#define EA_PATH   1
+#define EA_RES1   2
+#define EA_RES2   3
+
+#define IVC_EXP_TOTAL  (MAXCASE * PC_STRIDE)
+#define IVC_CAP        (IVC_EXP_TOTAL + 2 * MAXCASE * PC_STRIDE)
+#define IVA_EXP_TOTAL  (MAXCASE * MAXART * EA_STRIDE)
+#define IVA_CAP        (IVA_EXP_TOTAL + 2 * MAXCASE * MAXART * OB_STRIDE)
+
+static I64 IVC[IVC_CAP];
+static I64 IVA[IVA_CAP];
+
+// The scratch buffers. They are file-scope for the same measured reason.
+static U8 CMD_BUF[8192];
+static U8 PATH_BUF[2048];
+static U8 TMP_BUF[2048];
 static U8 *FLD[MAXFLD];
 
-// The observed result of one run.
-static I64  RUN_EXIT;
-static I64  RUN_CLASS;
-static U8   RUN_OUT[64];
-static U8   RUN_ERR[64];
-static U8   RUN_ART[64];
+// Split one TSV line in place. Returns the field count.
+//
+// It is defined HERE, before its first use, because this compiler needs
+// a definition rather than a forward declaration.
+static I64 SplitTabs(U8 *line, I64 max) {
+  I64 n = 0;
+  U8 *p = line;
+  while (n < max) {
+    FLD[n] = p;
+    n = n + 1;
+    U8 *e = p;
+    while (*e != 0 && *e != '\t') e = e + 1;
+    if (*e == 0) break;
+    *e = 0;
+    p = e + 1;
+  }
+  return n;
+}
 
-// The number of failures.
+
+static I64 CASECOUNT;
 static I64 failures;
+static I64 g0_expect_failures;
+static I64 g1_expect_failures;
+static I64 invalid_observations;
+static I64 disagreements;
+static I64 executed;
 
-// Are the two byte strings equal?
+// The classification side channel. `ClassifyArtifact` returns the class
+// and records two facts about the file it just read.
+static I64 CLS_ARCH;
+static I64 CLS_SEM;
+
+static I64 ExpBase(I64 c) { return c * PC_STRIDE; }
+static I64 ProdBase(I64 p, I64 c) { return IVC_EXP_TOTAL + ((p * MAXCASE) + c) * PC_STRIDE; }
+static I64 ExpArtBase(I64 c, I64 a) { return (c * MAXART + a) * EA_STRIDE; }
+static I64 ArtBase(I64 p, I64 c, I64 a) {
+  return IVA_EXP_TOTAL + (((p * MAXCASE) + c) * MAXART + a) * OB_STRIDE;
+}
+
+// ------------------------------------------------------------------
+// The arena.
+// ------------------------------------------------------------------
+static I64 ArenaReserve(I64 n) {
+  if (ARENA_N + n > ARENA_CAP) return -1;
+  I64 off = ARENA_N;
+  ARENA_N = ARENA_N + n;
+  I64 i = 0;
+  while (i < n) { ARENA[off + i] = 0; i = i + 1; }
+  return off;
+}
+
+static U8 *ArenaAt(I64 off) {
+  if (off < 0) return TMP_BUF;
+  return ARENA + off;
+}
+
+static I64 ArenaPut(U8 *s) {
+  I64 n = 0;
+  while (s[n] != 0) n = n + 1;
+  I64 off = ArenaReserve(n + 1);
+  if (off < 0) return -1;
+  I64 i = 0;
+  while (i < n) { ARENA[off + i] = s[i]; i = i + 1; }
+  ARENA[off + n] = 0;
+  return off;
+}
+
+static I64 Len(U8 *s) {
+  I64 n = 0;
+  while (s[n] != 0) n = n + 1;
+  return n;
+}
+
 static I64 StrEq(U8 *a, U8 *b) {
   I64 i = 0;
   while (a[i] != 0 && b[i] != 0) {
@@ -106,14 +266,6 @@ static I64 StrEq(U8 *a, U8 *b) {
   return 1;
 }
 
-// The number of bytes in the string.
-static I64 Len(U8 *s) {
-  I64 n = 0;
-  while (s[n] != 0) n = n + 1;
-  return n;
-}
-
-// Copy `src` into `dst`, truncating at `max-1` bytes.
 static U0 CopyStr(U8 *dst, I64 max, U8 *src) {
   I64 i = 0;
   while (i < max - 1 && src[i] != 0) {
@@ -123,12 +275,30 @@ static U0 CopyStr(U8 *dst, I64 max, U8 *src) {
   dst[i] = 0;
 }
 
+static U0 App(U8 *buf, I64 max, I64 *n, U8 *s) {
+  I64 i = 0;
+  while (s[i] != 0 && *n < max - 1) {
+    buf[*n] = s[i];
+    *n = *n + 1;
+    i = i + 1;
+  }
+  buf[*n] = 0;
+}
+
+static U0 AppCh(U8 *buf, I64 max, I64 *n, U8 c) {
+  if (*n < max - 1) {
+    buf[*n] = c;
+    *n = *n + 1;
+  }
+  buf[*n] = 0;
+}
+
 // A 64-bit FNV-1a digest of a byte range, rendered as 16 hex digits.
 //
 // The runner needs a CONTENT digest so that two artifacts are compared
-// by their bytes and not by their names. FNV-1a is not a
-// cryptographic hash, and it is not claimed to be: it is a stable
-// content fingerprint that detects a difference.
+// by their BYTES and not by their names. FNV-1a is not a cryptographic
+// hash and is not claimed to be: it is a stable content fingerprint
+// that DETECTS a difference.
 static U0 Digest(U8 *buf, I64 size, U8 *out) {
   I64 h = 14695981039346656037;
   I64 i = 0;
@@ -149,15 +319,92 @@ static U0 Digest(U8 *buf, I64 size, U8 *out) {
   out[16] = 0;
 }
 
-// Split one TSV line in place. Returns the field count.
-static I64 SplitTabs(U8 *line, I64 max) {
+// Digest a byte range into a fresh arena slot. Returns the offset, or
+// -1 when the arena is exhausted.
+static I64 DigestIntoArena(U8 *buf, I64 size) {
+  I64 off = ArenaReserve(17);
+  if (off < 0) return -1;
+  Digest(buf, size, ARENA + off);
+  return off;
+}
+
+// Build `dir` + "/" + `name` into `dst`.
+static U0 JoinPath(U8 *dst, I64 max, U8 *dir, U8 *name) {
   I64 n = 0;
-  U8 *p = line;
-  while (n < max) {
-    FLD[n] = p;
+  dst[0] = 0;
+  App(dst, max, &n, dir);
+  I64 i = 0;
+  while (dir[i] != 0) i = i + 1;
+  if (i > 0) {
+    if (dir[i - 1] != 47) AppCh(dst, max, &n, 47);
+  }
+  App(dst, max, &n, name);
+}
+
+// The symbol-name offsets, one per (case, symbol). They live beside the
+// arena because a symbol NAME is variable-length but its slot count is
+// fixed by the table's declared maximum.
+static I64 SYMOFF[MAXCASE * MAXSYM];
+
+// The argv-line offset of each case. The line is interned into the arena
+// so that it survives the case table's own buffer.
+static I64 ARGOFF[MAXCASE];
+
+// The class of an artifact, named by the table.
+static I64 ClassFromName(U8 *s) {
+  if (StrEq(s, "NONE"))    return CLASS_NONE;
+  if (StrEq(s, "OBJECT"))  return CLASS_OBJECT;
+  if (StrEq(s, "EXEC"))    return CLASS_EXEC;
+  if (StrEq(s, "ASM"))     return CLASS_ASM;
+  if (StrEq(s, "DYLIB"))   return CLASS_DYLIB;
+  if (StrEq(s, "ARCHIVE")) return CLASS_ARCHIVE;
+  if (StrEq(s, "BUNDLE"))  return CLASS_BUNDLE;
+  if (StrEq(s, "TEXT"))    return CLASS_TEXT;
+  if (StrEq(s, "INVALID")) return CLASS_INVALID;
+  return -1;
+}
+
+static I64 OutKindFromName(U8 *s) {
+  if (StrEq(s, "NONE")) return OUTK_NONE;
+  if (StrEq(s, "TEXT")) return OUTK_TEXT;
+  if (StrEq(s, "ASM"))  return OUTK_ASM;
+  return -1;
+}
+
+// Parse a non-negative decimal integer. Returns -1 when the string is
+// not a plain integer.
+static I64 ParseInt(U8 *s) {
+  I64 n = 0;
+  I64 v = 0;
+  if (s[0] == 0) return -1;
+  while (s[n] != 0) {
+    if (s[n] < 48 || s[n] > 57) return -1;
+    v = v * 10 + (s[n] - 48);
+    n = n + 1;
+  }
+  return v;
+}
+
+// Parse the runtime field: `NONE` means "no runtime result is
+// required", an integer means "the produced executable must exit with
+// exactly this status".
+static I64 ParseRuntime(U8 *s) {
+  if (StrEq(s, "NONE")) return -1;
+  return ParseInt(s);
+}
+
+// Split a comma-separated list in place, writing the item pointers into
+// `items`. Returns the number of items, or -1 on overflow.
+static U8 *ITEM[MAXART + MAXSYM + 1];
+static I64 SplitCommas(U8 *s, I64 max) {
+  I64 n = 0;
+  U8 *p = s;
+  while (1) {
+    if (n >= max) return -1;
+    ITEM[n] = p;
     n = n + 1;
     U8 *e = p;
-    while (*e != 0 && *e != '\t') e = e + 1;
+    while (*e != 0 && *e != ',') e = e + 1;
     if (*e == 0) break;
     *e = 0;
     p = e + 1;
@@ -165,730 +412,1039 @@ static I64 SplitTabs(U8 *line, I64 max) {
   return n;
 }
 
-// The observation file names.
-//
-// They are LOCAL constants inside Main, not file-scope constants.
-//
-// The reason is measured, not stylistic: a file-scope `static U8 *`
-// string constant in this compiler can be emitted with a label that
-// does not match its own content, and the tool then fails to link with
-// "Undefined symbols: .L33". The working tools in this tree keep every
-// string literal inside a function body. This tool follows the same
-// rule, and passes the names down to the helpers as parameters.
-//
-// Copy a byte sequence into a buffer, NUL-terminating it.
-//
-// The names are built at RUNTIME from their bytes, not from string
-// literals.
-//
-// The reason is measured, not stylistic: this compiler's code
-// generation can emit a string literal as an UNDEFINED label symbol
-// in some shapes, and the tool then fails to link with "Undefined
-// symbols: .L33". The working tools in this tree keep every string
-// literal inside a function body, but they do not need this many
-// names. Building the bytes at runtime removes the dependency on the
-// code generator's literal handling entirely, and the tool then has
-// NO undefined label symbols.
-//
-// The byte values are written as decimal character codes, which is
-// unambiguous and does not depend on any escape-sequence handling.
-static U0 SetName(U8 *dst, I64 max, U8 *src) {
-  I64 i = 0;
-  while (src[i] != 0 && i < max - 1) {
-    dst[i] = src[i];
-    i = i + 1;
-  }
-  dst[i] = 0;
-}
-
-// The class-name codes, rendered in the ledger.
-#define NM_OBJECT 0
-#define NM_EXEC   1
-#define NM_ASM    2
-#define NM_DYLIB  3
-#define NM_NONE   4
-
-// The names the helpers need.
-//
-// They are carried in ONE struct so that the helpers never mention a
-// string literal themselves. The struct's fields point at buffers that
-// InitNames fills at runtime.
-class Names;
-class Names {
-  U8 *stdout_name;
-  U8 *stderr_name;
-  U8 *status_name;
-  U8 *artifact_name;
-  U8 *aout_name;
-  U8 *asm_name;
-  U8 *dylib_name;
-  U8 *cd_frag;
-  U8 *and_frag;
-  U8 *redirect_frag;
-  U8 *rmf_frag;
-  U8 *g0_frag;
-  U8 *g1_frag;
-  U8 *slash_stdout;
-  U8 *slash_stderr;
-  U8 *slash_status;
-  U8 *slash_artifact;
-  U8 *slash_aout;
-  U8 *slash_asm;
-  U8 *slash_dylib;
-  U8 *class_object;
-  U8 *class_exec;
-  U8 *class_asm;
-  U8 *class_dylib;
-  U8 *class_none;
-  U8 *verdict_agree;
-  U8 *verdict_disagree;
-};
-
-// The storage for the names.
-//
-// They are ALL in ONE array.
-//
-// The reason is measured, not stylistic: this compiler fails to emit
-// the label for a static array once the file declares enough of them,
-// and the tool then fails to link with "Undefined symbols: .L31". The
-// working tools in this tree declare at most three static arrays.
-//
-// So the names share ONE buffer, and each name has a fixed OFFSET in
-// it. The byte values are the ASCII codes of the characters, written
-// explicitly, so that the tool carries no string literal at all.
-//
-// The offsets are computed from the name lengths below.
-#define NB_STDOUT    0
-#define NB_STDERR   16
-#define NB_STATUS   32
-#define NB_ARTIFACT 48
-#define NB_AOUT     64
-#define NB_ASM      72
-#define NB_DYLIB    88
-#define NB_CD      112
-#define NB_AND     120
-#define NB_REDIRECT 128
-#define NB_RMF     224
-#define NB_G0      232
-#define NB_G1      240
-#define NB_SLASH_STDOUT  248
-#define NB_SLASH_STDERR  264
-#define NB_SLASH_STATUS  280
-#define NB_SLASH_ARTIFACT 296
-#define NB_SLASH_AOUT    312
-#define NB_SLASH_ASM     328
-#define NB_SLASH_DYLIB   344
-#define NB_CLASS_OBJECT  368
-#define NB_CLASS_EXEC    376
-#define NB_CLASS_ASM     384
-#define NB_CLASS_DYLIB   392
-#define NB_CLASS_NONE    400
-#define NB_VERDICT_AGREE 408
-#define NB_VERDICT_DISAGREE 416
-#define NB_TOTAL        425
-
-static U8 N_BUF[NB_TOTAL];
-
-// The working buffers.
-//
-// They are FILE-SCOPE arrays, not function-local statics.
-//
-// The reason is measured, not stylistic: this compiler does not emit
-// the label for a function-local `static` array once SEVERAL functions
-// each declare one, and the tool then fails to link with "Undefined
-// symbols: .L31". The reproduction is in
-// tools/quality/wp001-driver-takeover01-diff.HC's own header comment.
-//
-// The working tools in this tree declare at most one function-local
-// static each. This tool declares none.
-static U8 CMD_BUF[4096];
-static U8 CMD2_BUF[2048];
-static U8 PATH_BUF[512];
-static U8 G0_WORK_BUF[512];
-static U8 G1_WORK_BUF[512];
-static U8 TMP_BUF[512];
-static U8 VERDICT_BUF[16];
-
-// Fill the first half of the name buffers.
-//
-// The bytes are assigned one at a time, so the tool has no string
-// literal and therefore no undefined label symbol.
-static U0 InitNamesA() {
-  // "case.stdout"
-  N_BUF[NB_STDOUT + 0] = 99; N_BUF[NB_STDOUT + 1] = 97; N_BUF[NB_STDOUT + 2] = 115; N_BUF[NB_STDOUT + 3] = 101;
-  N_BUF[NB_STDOUT + 4] = 46; N_BUF[NB_STDOUT + 5] = 115; N_BUF[NB_STDOUT + 6] = 116; N_BUF[NB_STDOUT + 7] = 100;
-  N_BUF[NB_STDOUT + 8] = 111; N_BUF[NB_STDOUT + 9] = 117; N_BUF[NB_STDOUT + 10] = 116; N_BUF[NB_STDOUT + 11] = 0;
-  // "case.stderr"
-  N_BUF[NB_STDERR + 0] = 99; N_BUF[NB_STDERR + 1] = 97; N_BUF[NB_STDERR + 2] = 115; N_BUF[NB_STDERR + 3] = 101;
-  N_BUF[NB_STDERR + 4] = 46; N_BUF[NB_STDERR + 5] = 115; N_BUF[NB_STDERR + 6] = 116; N_BUF[NB_STDERR + 7] = 100;
-  N_BUF[NB_STDERR + 8] = 101; N_BUF[NB_STDERR + 9] = 114; N_BUF[NB_STDERR + 10] = 114; N_BUF[NB_STDERR + 11] = 0;
-  // "case.status"
-  N_BUF[NB_STATUS + 0] = 99; N_BUF[NB_STATUS + 1] = 97; N_BUF[NB_STATUS + 2] = 115; N_BUF[NB_STATUS + 3] = 101;
-  N_BUF[NB_STATUS + 4] = 46; N_BUF[NB_STATUS + 5] = 115; N_BUF[NB_STATUS + 6] = 116; N_BUF[NB_STATUS + 7] = 97;
-  N_BUF[NB_STATUS + 8] = 116; N_BUF[NB_STATUS + 9] = 117; N_BUF[NB_STATUS + 10] = 115; N_BUF[NB_STATUS + 11] = 0;
-  // "case.out.o"
-  N_BUF[NB_ARTIFACT + 0] = 99; N_BUF[NB_ARTIFACT + 1] = 97; N_BUF[NB_ARTIFACT + 2] = 115; N_BUF[NB_ARTIFACT + 3] = 101;
-  N_BUF[NB_ARTIFACT + 4] = 46; N_BUF[NB_ARTIFACT + 5] = 111; N_BUF[NB_ARTIFACT + 6] = 117; N_BUF[NB_ARTIFACT + 7] = 116;
-  N_BUF[NB_ARTIFACT + 8] = 46; N_BUF[NB_ARTIFACT + 9] = 111; N_BUF[NB_ARTIFACT + 10] = 0;
-  // "a.out"
-  N_BUF[NB_AOUT + 0] = 97; N_BUF[NB_AOUT + 1] = 46; N_BUF[NB_AOUT + 2] = 111; N_BUF[NB_AOUT + 3] = 117;
-  N_BUF[NB_AOUT + 4] = 116; N_BUF[NB_AOUT + 5] = 0;
-  // "case.out.s"
-  N_BUF[NB_ASM + 0] = 99; N_BUF[NB_ASM + 1] = 97; N_BUF[NB_ASM + 2] = 115; N_BUF[NB_ASM + 3] = 101;
-  N_BUF[NB_ASM + 4] = 46; N_BUF[NB_ASM + 5] = 111; N_BUF[NB_ASM + 6] = 117; N_BUF[NB_ASM + 7] = 116;
-  N_BUF[NB_ASM + 8] = 46; N_BUF[NB_ASM + 9] = 115; N_BUF[NB_ASM + 10] = 0;
-  // "libcase.out.dylib"
-  //
-  // The DYNAMIC LIBRARY the -lib route produces. The dylib route
-  // writes lib<name>.dylib, and the -lib value in the case table is
-  // "case.out", so the file is libcase.out.dylib. Without this
-  // observation the dylib route was NEVER checked: the runner only
-  // looked at case.out.o, which that route does not write, so the
-  // case silently reported NONE.
-  N_BUF[NB_DYLIB + 0] = 108; N_BUF[NB_DYLIB + 1] = 105; N_BUF[NB_DYLIB + 2] = 98;
-  N_BUF[NB_DYLIB + 3] = 99; N_BUF[NB_DYLIB + 4] = 97; N_BUF[NB_DYLIB + 5] = 115;
-  N_BUF[NB_DYLIB + 6] = 101; N_BUF[NB_DYLIB + 7] = 46; N_BUF[NB_DYLIB + 8] = 111;
-  N_BUF[NB_DYLIB + 9] = 117; N_BUF[NB_DYLIB + 10] = 116; N_BUF[NB_DYLIB + 11] = 46;
-  N_BUF[NB_DYLIB + 12] = 100; N_BUF[NB_DYLIB + 13] = 121; N_BUF[NB_DYLIB + 14] = 108;
-  N_BUF[NB_DYLIB + 15] = 105; N_BUF[NB_DYLIB + 16] = 98; N_BUF[NB_DYLIB + 17] = 0;
-  // "cd "
-  N_BUF[NB_CD + 0] = 99; N_BUF[NB_CD + 1] = 100; N_BUF[NB_CD + 2] = 32; N_BUF[NB_CD + 3] = 0;
-  // " && "
-  N_BUF[NB_AND + 0] = 32; N_BUF[NB_AND + 1] = 38; N_BUF[NB_AND + 2] = 38; N_BUF[NB_AND + 3] = 32; N_BUF[NB_AND + 4] = 0;
-  // "rm -f "
-  N_BUF[NB_RMF + 0] = 114; N_BUF[NB_RMF + 1] = 109; N_BUF[NB_RMF + 2] = 32; N_BUF[NB_RMF + 3] = 45;
-  N_BUF[NB_RMF + 4] = 102; N_BUF[NB_RMF + 5] = 32; N_BUF[NB_RMF + 6] = 0;
-  // "/g0" and "/g1"
-  N_BUF[NB_G0 + 0] = 47; N_BUF[NB_G0 + 1] = 103; N_BUF[NB_G0 + 2] = 48; N_BUF[NB_G0 + 3] = 0;
-  N_BUF[NB_G1 + 0] = 47; N_BUF[NB_G1 + 1] = 103; N_BUF[NB_G1 + 2] = 49; N_BUF[NB_G1 + 3] = 0;
-  // " > case.stdout 2> case.stderr ; echo $? > case.status"
-  N_BUF[NB_REDIRECT + 0] = 32; N_BUF[NB_REDIRECT + 1] = 62; N_BUF[NB_REDIRECT + 2] = 32;
-  N_BUF[NB_REDIRECT + 3] = 99; N_BUF[NB_REDIRECT + 4] = 97; N_BUF[NB_REDIRECT + 5] = 115; N_BUF[NB_REDIRECT + 6] = 101;
-  N_BUF[NB_REDIRECT + 7] = 46; N_BUF[NB_REDIRECT + 8] = 115; N_BUF[NB_REDIRECT + 9] = 116; N_BUF[NB_REDIRECT + 10] = 100;
-  N_BUF[NB_REDIRECT + 11] = 111; N_BUF[NB_REDIRECT + 12] = 117; N_BUF[NB_REDIRECT + 13] = 116;
-  N_BUF[NB_REDIRECT + 14] = 32; N_BUF[NB_REDIRECT + 15] = 50; N_BUF[NB_REDIRECT + 16] = 62; N_BUF[NB_REDIRECT + 17] = 32;
-  N_BUF[NB_REDIRECT + 18] = 99; N_BUF[NB_REDIRECT + 19] = 97; N_BUF[NB_REDIRECT + 20] = 115; N_BUF[NB_REDIRECT + 21] = 101;
-  N_BUF[NB_REDIRECT + 22] = 46; N_BUF[NB_REDIRECT + 23] = 115; N_BUF[NB_REDIRECT + 24] = 116; N_BUF[NB_REDIRECT + 25] = 100;
-  N_BUF[NB_REDIRECT + 26] = 101; N_BUF[NB_REDIRECT + 27] = 114; N_BUF[NB_REDIRECT + 28] = 114;
-  N_BUF[NB_REDIRECT + 29] = 32; N_BUF[NB_REDIRECT + 30] = 59; N_BUF[NB_REDIRECT + 31] = 32;
-  N_BUF[NB_REDIRECT + 32] = 101; N_BUF[NB_REDIRECT + 33] = 99; N_BUF[NB_REDIRECT + 34] = 104; N_BUF[NB_REDIRECT + 35] = 111;
-  N_BUF[NB_REDIRECT + 36] = 32; N_BUF[NB_REDIRECT + 37] = 36; N_BUF[NB_REDIRECT + 38] = 63;
-  N_BUF[NB_REDIRECT + 39] = 32; N_BUF[NB_REDIRECT + 40] = 62; N_BUF[NB_REDIRECT + 41] = 32;
-  N_BUF[NB_REDIRECT + 42] = 99; N_BUF[NB_REDIRECT + 43] = 97; N_BUF[NB_REDIRECT + 44] = 115;
-  N_BUF[NB_REDIRECT + 45] = 101; N_BUF[NB_REDIRECT + 46] = 46; N_BUF[NB_REDIRECT + 47] = 115;
-  N_BUF[NB_REDIRECT + 48] = 116; N_BUF[NB_REDIRECT + 49] = 97; N_BUF[NB_REDIRECT + 50] = 116;
-  N_BUF[NB_REDIRECT + 51] = 117; N_BUF[NB_REDIRECT + 52] = 115; N_BUF[NB_REDIRECT + 53] = 0;
-}
-
-// Fill the second half of the name buffers.
-static U0 InitNamesB() {
-  // "/case.stdout "
-  N_BUF[NB_SLASH_STDOUT + 0] = 47; N_BUF[NB_SLASH_STDOUT + 1] = 99; N_BUF[NB_SLASH_STDOUT + 2] = 97;
-  N_BUF[NB_SLASH_STDOUT + 3] = 115; N_BUF[NB_SLASH_STDOUT + 4] = 101; N_BUF[NB_SLASH_STDOUT + 5] = 46;
-  N_BUF[NB_SLASH_STDOUT + 6] = 115; N_BUF[NB_SLASH_STDOUT + 7] = 116; N_BUF[NB_SLASH_STDOUT + 8] = 100;
-  N_BUF[NB_SLASH_STDOUT + 9] = 111; N_BUF[NB_SLASH_STDOUT + 10] = 117; N_BUF[NB_SLASH_STDOUT + 11] = 116;
-  N_BUF[NB_SLASH_STDOUT + 12] = 32; N_BUF[NB_SLASH_STDOUT + 13] = 0;
-  // "/case.stderr "
-  N_BUF[NB_SLASH_STDERR + 0] = 47; N_BUF[NB_SLASH_STDERR + 1] = 99; N_BUF[NB_SLASH_STDERR + 2] = 97;
-  N_BUF[NB_SLASH_STDERR + 3] = 115; N_BUF[NB_SLASH_STDERR + 4] = 101; N_BUF[NB_SLASH_STDERR + 5] = 46;
-  N_BUF[NB_SLASH_STDERR + 6] = 115; N_BUF[NB_SLASH_STDERR + 7] = 116; N_BUF[NB_SLASH_STDERR + 8] = 100;
-  N_BUF[NB_SLASH_STDERR + 9] = 101; N_BUF[NB_SLASH_STDERR + 10] = 114; N_BUF[NB_SLASH_STDERR + 11] = 114;
-  N_BUF[NB_SLASH_STDERR + 12] = 32; N_BUF[NB_SLASH_STDERR + 13] = 0;
-  // "/case.status "
-  N_BUF[NB_SLASH_STATUS + 0] = 47; N_BUF[NB_SLASH_STATUS + 1] = 99; N_BUF[NB_SLASH_STATUS + 2] = 97;
-  N_BUF[NB_SLASH_STATUS + 3] = 115; N_BUF[NB_SLASH_STATUS + 4] = 101; N_BUF[NB_SLASH_STATUS + 5] = 46;
-  N_BUF[NB_SLASH_STATUS + 6] = 115; N_BUF[NB_SLASH_STATUS + 7] = 116; N_BUF[NB_SLASH_STATUS + 8] = 97;
-  N_BUF[NB_SLASH_STATUS + 9] = 116; N_BUF[NB_SLASH_STATUS + 10] = 117; N_BUF[NB_SLASH_STATUS + 11] = 115;
-  N_BUF[NB_SLASH_STATUS + 12] = 32; N_BUF[NB_SLASH_STATUS + 13] = 0;
-  // "/case.out.o "
-  N_BUF[NB_SLASH_ARTIFACT + 0] = 47; N_BUF[NB_SLASH_ARTIFACT + 1] = 99; N_BUF[NB_SLASH_ARTIFACT + 2] = 97;
-  N_BUF[NB_SLASH_ARTIFACT + 3] = 115; N_BUF[NB_SLASH_ARTIFACT + 4] = 101; N_BUF[NB_SLASH_ARTIFACT + 5] = 46;
-  N_BUF[NB_SLASH_ARTIFACT + 6] = 111; N_BUF[NB_SLASH_ARTIFACT + 7] = 117; N_BUF[NB_SLASH_ARTIFACT + 8] = 116;
-  N_BUF[NB_SLASH_ARTIFACT + 9] = 46; N_BUF[NB_SLASH_ARTIFACT + 10] = 111; N_BUF[NB_SLASH_ARTIFACT + 11] = 32;
-  N_BUF[NB_SLASH_ARTIFACT + 12] = 0;
-  // "/a.out "
-  N_BUF[NB_SLASH_AOUT + 0] = 47; N_BUF[NB_SLASH_AOUT + 1] = 97; N_BUF[NB_SLASH_AOUT + 2] = 46;
-  N_BUF[NB_SLASH_AOUT + 3] = 111; N_BUF[NB_SLASH_AOUT + 4] = 117; N_BUF[NB_SLASH_AOUT + 5] = 116;
-  N_BUF[NB_SLASH_AOUT + 6] = 32; N_BUF[NB_SLASH_AOUT + 7] = 0;
-  // "/case.out.s"
-  N_BUF[NB_SLASH_ASM + 0] = 47; N_BUF[NB_SLASH_ASM + 1] = 99; N_BUF[NB_SLASH_ASM + 2] = 97;
-  N_BUF[NB_SLASH_ASM + 3] = 115; N_BUF[NB_SLASH_ASM + 4] = 101; N_BUF[NB_SLASH_ASM + 5] = 46;
-  N_BUF[NB_SLASH_ASM + 6] = 111; N_BUF[NB_SLASH_ASM + 7] = 117; N_BUF[NB_SLASH_ASM + 8] = 116;
-  N_BUF[NB_SLASH_ASM + 9] = 46; N_BUF[NB_SLASH_ASM + 10] = 115; N_BUF[NB_SLASH_ASM + 11] = 32;
-  N_BUF[NB_SLASH_ASM + 12] = 0;
-  // "libcase.out.dylib "
-  //
-  // THE WRITE IS DELIBERATELY SPLIT INTO SHORT RUNS. The compiler
-  // miscompiles a LONG run of byte-writes into a static array: a
-  // 19-write run placed the last two bytes at the wrong offsets, and
-  // the resulting path was "libcase.out.dylb". The M-POLYC-MACHO-01
-  // experiment measured that corruption at runtime by reading the
-  // bytes back, so it is a MEASURED defect and not a guess.
-  //
-  // Every run below is at most 8 writes, which the compiler places
-  // correctly. The tool's other name regions are already in that
-  // shape.
-  N_BUF[NB_SLASH_DYLIB + 0] = 47; N_BUF[NB_SLASH_DYLIB + 1] = 108; N_BUF[NB_SLASH_DYLIB + 2] = 105;
-  N_BUF[NB_SLASH_DYLIB + 3] = 98; N_BUF[NB_SLASH_DYLIB + 4] = 99; N_BUF[NB_SLASH_DYLIB + 5] = 97;
-  N_BUF[NB_SLASH_DYLIB + 6] = 115; N_BUF[NB_SLASH_DYLIB + 7] = 101;
-  N_BUF[NB_SLASH_DYLIB + 8] = 46; N_BUF[NB_SLASH_DYLIB + 9] = 111; N_BUF[NB_SLASH_DYLIB + 10] = 117;
-  N_BUF[NB_SLASH_DYLIB + 11] = 116; N_BUF[NB_SLASH_DYLIB + 12] = 46; N_BUF[NB_SLASH_DYLIB + 13] = 100;
-  N_BUF[NB_SLASH_DYLIB + 14] = 121; N_BUF[NB_SLASH_DYLIB + 15] = 108;
-  N_BUF[NB_SLASH_DYLIB + 16] = 105; N_BUF[NB_SLASH_DYLIB + 17] = 98; N_BUF[NB_SLASH_DYLIB + 18] = 32;
-  N_BUF[NB_SLASH_DYLIB + 19] = 0;
-  // "OBJECT" "EXEC" "ASM" "DYLIB" "NONE"
-  N_BUF[NB_CLASS_OBJECT + 0] = 79; N_BUF[NB_CLASS_OBJECT + 1] = 66; N_BUF[NB_CLASS_OBJECT + 2] = 74;
-  N_BUF[NB_CLASS_OBJECT + 3] = 69; N_BUF[NB_CLASS_OBJECT + 4] = 67; N_BUF[NB_CLASS_OBJECT + 5] = 84;
-  N_BUF[NB_CLASS_OBJECT + 6] = 0;
-  N_BUF[NB_CLASS_EXEC + 0] = 69; N_BUF[NB_CLASS_EXEC + 1] = 88; N_BUF[NB_CLASS_EXEC + 2] = 69;
-  N_BUF[NB_CLASS_EXEC + 3] = 67; N_BUF[NB_CLASS_EXEC + 4] = 0;
-  N_BUF[NB_CLASS_ASM + 0] = 65; N_BUF[NB_CLASS_ASM + 1] = 83; N_BUF[NB_CLASS_ASM + 2] = 77;
-  N_BUF[NB_CLASS_ASM + 3] = 0;
-  N_BUF[NB_CLASS_DYLIB + 0] = 68; N_BUF[NB_CLASS_DYLIB + 1] = 89; N_BUF[NB_CLASS_DYLIB + 2] = 76;
-  N_BUF[NB_CLASS_DYLIB + 3] = 73; N_BUF[NB_CLASS_DYLIB + 4] = 66; N_BUF[NB_CLASS_DYLIB + 5] = 0;
-  N_BUF[NB_CLASS_NONE + 0] = 78; N_BUF[NB_CLASS_NONE + 1] = 79; N_BUF[NB_CLASS_NONE + 2] = 78;
-  N_BUF[NB_CLASS_NONE + 3] = 69; N_BUF[NB_CLASS_NONE + 4] = 0;
-  // "AGREE" "DISAGREE"
-  N_BUF[NB_VERDICT_AGREE + 0] = 65; N_BUF[NB_VERDICT_AGREE + 1] = 71; N_BUF[NB_VERDICT_AGREE + 2] = 82;
-  N_BUF[NB_VERDICT_AGREE + 3] = 69; N_BUF[NB_VERDICT_AGREE + 4] = 69; N_BUF[NB_VERDICT_AGREE + 5] = 0;
-  N_BUF[NB_VERDICT_DISAGREE + 0] = 68; N_BUF[NB_VERDICT_DISAGREE + 1] = 73; N_BUF[NB_VERDICT_DISAGREE + 2] = 83;
-  N_BUF[NB_VERDICT_DISAGREE + 3] = 65; N_BUF[NB_VERDICT_DISAGREE + 4] = 71; N_BUF[NB_VERDICT_DISAGREE + 5] = 82;
-  N_BUF[NB_VERDICT_DISAGREE + 6] = 69; N_BUF[NB_VERDICT_DISAGREE + 7] = 69; N_BUF[NB_VERDICT_DISAGREE + 8] = 0;
-}
-
-
-// The artifact class of one case row.
-//
-// The class is carried as an INTEGER code in the case table, not as a
-// name. The reason is measured: a string literal used inside a static
-// function of a PolyC tool is emitted as an undefined label symbol in
-// some code shapes, and the tool then fails to link. The integer
-// encoding removes that class of failure from the tool entirely, and
-// the class NAME is still rendered in the ledger.
-static I64 ClassCode(U8 *c) {
-  I64 n = 0;
-  I64 i = 0;
-  while (c[i] != 0) {
-    n = n * 10 + (c[i] - 48);
-    i = i + 1;
-  }
-  return n;
-}
-
-// Load the case table. Returns the number of rows, or -1 on error.
+// Load the keyed case table. Returns the number of cases, or a negative
+// error code. Every row is consumed EXACTLY ONCE: a duplicate case_id is
+// an error, and so is a row that does not carry all eight fields.
 static I64 LoadCases(U8 *path) {
   I64 size = 0;
   U8 *buf = FileRead(path, &size);
   if (buf == NULL) return -1;
+  ARENA_N = 0;
   CASECOUNT = 0;
   I64 i = 0;
   U8 *line = buf;
-  while (i < size) {
-    if (buf[i] == 10) {
+  I64 lineno = 0;
+  I64 finished = 0;
+  while (finished == 0) {
+    I64 atend = 0;
+    if (i >= size) {
+      atend = 1;
+      finished = 1;
+    } else if (buf[i] == 10) {
       buf[i] = 0;
+      atend = 1;
+    }
+    if (atend == 1) {
+      lineno = lineno + 1;
       if (*line != 0 && *line != '#') {
         I64 n = SplitTabs(line, MAXFLD);
-        if (n >= 3 && CASECOUNT < MAXCASE) {
-          CASE_ID[CASECOUNT] = FLD[0];
-          CASE_ARGV[CASECOUNT] = FLD[1];
-          CASE_CLASS[CASECOUNT] = ClassCode(FLD[2]);
-          CASECOUNT++;
+        if (n < 8) {
+          "REASON_DETAIL=case table row %d does not carry 8 fields\n", lineno;
+          return -3;
         }
+        if (CASECOUNT >= MAXCASE) return -5;
+
+        // The id is the join key. A duplicate is a hard error.
+        U8 *id = FLD[0];
+        I64 d = 0;
+        while (d < CASECOUNT) {
+          if (StrEq(ArenaAt(IVC[ExpBase(d) + EX_PRESENT]), id)) {
+            "REASON_DETAIL=duplicate case id at row %d\n", lineno;
+            return -4;
+          }
+          d = d + 1;
+        }
+
+        I64 c = CASECOUNT;
+        I64 b = ExpBase(c);
+        I64 idoff = ArenaPut(id);
+        if (idoff < 0) return -6;
+        IVC[b + EX_PRESENT] = idoff;
+
+        I64 argoff = ArenaPut(FLD[1]);
+        if (argoff < 0) return -6;
+        ARGOFF[c] = argoff;
+
+        I64 ex = ParseInt(FLD[2]);
+        if (ex < 0) { "REASON_DETAIL=bad exit field at row %d\n", lineno; return -3; }
+        IVC[b + EX_EXIT] = ex;
+
+        I64 k = OutKindFromName(FLD[3]);
+        if (k < 0) { "REASON_DETAIL=bad stdout kind at row %d\n", lineno; return -3; }
+        IVC[b + EX_OUTKIND] = k;
+
+        if (StrEq(FLD[4], "YES")) IVC[b + EX_OUTNONEMPTY] = 1;
+        else if (StrEq(FLD[4], "NO")) IVC[b + EX_OUTNONEMPTY] = 0;
+        else { "REASON_DETAIL=bad stdout_nonempty at row %d\n", lineno; return -3; }
+
+        I64 rt = ParseRuntime(FLD[7]);
+        if (rt < -1) { "REASON_DETAIL=bad runtime field at row %d\n", lineno; return -3; }
+        IVC[b + EX_RUNTIME] = rt;
+
+        // The filesystem roster.
+        I64 arts = 0;
+        if (!StrEq(FLD[5], "NONE")) {
+          I64 m = SplitCommas(FLD[5], MAXART);
+          if (m < 0) { "REASON_DETAIL=roster too large at row %d\n", lineno; return -3; }
+          I64 a = 0;
+          while (a < m) {
+            U8 *spec = ITEM[a];
+            U8 *colon = 0;
+            I64 q = 0;
+            while (spec[q] != 0) {
+              if (spec[q] == 58 && colon == 0) colon = spec + q;
+              q = q + 1;
+            }
+            if (colon == 0) { "REASON_DETAIL=roster entry without class at row %d\n", lineno; return -3; }
+            *colon = 0;
+            I64 cls = ClassFromName(colon + 1);
+            if (cls < 0) { "REASON_DETAIL=unknown class in roster at row %d\n", lineno; return -3; }
+            if (cls == CLASS_NONE || cls == CLASS_INVALID) {
+              "REASON_DETAIL=invalid expected class in roster at row %d\n", lineno;
+              return -3;
+            }
+            I64 poff = ArenaPut(spec);
+            if (poff < 0) return -6;
+            I64 ab = ExpArtBase(c, a);
+            IVA[ab + EA_PATH] = poff;
+            IVA[ab + EA_CLASS] = cls;
+            arts = arts + 1;
+            a = a + 1;
+          }
+        }
+        IVC[b + EX_ARTCOUNT] = arts;
+
+        // The required-symbol roster.
+        I64 syms = 0;
+        if (!StrEq(FLD[6], "NONE")) {
+          I64 m = SplitCommas(FLD[6], MAXSYM);
+          if (m < 0) { "REASON_DETAIL=symbol roster too large at row %d\n", lineno; return -3; }
+          I64 a = 0;
+          while (a < m) {
+            I64 soff = ArenaPut(ITEM[a]);
+            if (soff < 0) return -6;
+            SYMOFF[c * MAXSYM + a] = soff;
+            syms = syms + 1;
+            a = a + 1;
+          }
+        }
+        IVC[b + EX_SYMCOUNT] = syms;
+        CASECOUNT = CASECOUNT + 1;
       }
       line = buf + i + 1;
     }
     i = i + 1;
   }
-  if (line < buf + size && *line != 0 && *line != '#') {
-    I64 n = SplitTabs(line, MAXFLD);
-    if (n >= 3 && CASECOUNT < MAXCASE) {
-      CASE_ID[CASECOUNT] = FLD[0];
-      CASE_ARGV[CASECOUNT] = FLD[1];
-      CASE_CLASS[CASECOUNT] = ClassCode(FLD[2]);
-      CASECOUNT++;
-    }
-  }
   return CASECOUNT;
 }
 
-// The artifact class of a produced file, read from its BYTES.
+// ------------------------------------------------------------------
+// THE CLASSIFIER.
 //
-// The class is NEVER read from the file's NAME: a compiler that writes
-// an executable into a .o path must be detected as the wrong class.
+// Every class is derived from the artifact's BYTES. The filename is
+// never consulted: a compiler that writes an executable into a .o path
+// must be detected as the wrong class.
 //
-//   CLASS_NONE    the file does not exist
-//   CLASS_OBJECT  a Mach-O or ELF relocatable object
-//   CLASS_EXEC    a Mach-O or ELF executable
-//   CLASS_ASM     an assembly listing (not an object)
-//   CLASS_DYLIB   a Mach-O or ELF dynamic library
+// The Mach-O filetypes are DISJOINT. A bundle (8) is NOT a dynamic
+// library (6), and an unsupported filetype is INVALID rather than
+// silently "assembly".
 //
-static I64 ClassifyArtifact(U8 *path) {
-  I64 size = 0;
-  U8 *buf = FileRead(PATH_BUF, &size);
-  if (buf == NULL) return CLASS_NONE;
-  if (size < 16) return CLASS_ASM;
+// The ELF branch validates the identity bytes, the class, the
+// endianness and the FULL header length BEFORE it interprets `e_type`.
+// A 17-byte ELF-magic file is therefore rejected instead of being
+// classified from a byte beyond its recorded length.
+// ------------------------------------------------------------------
 
-  // The Mach-O magic.
-  I64 m = buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24);
-  if (m == 0xFEEDFACF) {
-    // The filetype is at offset 12.
-    I64 ft = buf[12] | (buf[13] << 8) | (buf[14] << 16) | (buf[15] << 24);
-    // THE MACHO FILETYPES, from Apple's loader.h:
-    //
-    //   MH_OBJECT   0x1   relocatable object file
-    //   MH_EXECUTE  0x2   demand paged executable file
-    //   MH_DYLIB    0x6   dynamically bound shared library
-    //   MH_BUNDLE   0x8   dynamically bound bundle file
-    //
-    // This mapping was WRONG: it read 6 as MH_EXECUTE and 8 as
-    // MH_DYLIB, so a real dynamic library was reported as an
-    // executable and a bundle was reported as a dynamic library. The
-    // M-POLYC-MACHO-01 experiment measured the misclassification
-    // against the SDK's own definitions, and the mapping was
-    // corrected.
-    if (ft == 1) return CLASS_OBJECT;      // MH_OBJECT
-    if (ft == 2) return CLASS_EXEC;        // MH_EXECUTE
-    if (ft == 6) return CLASS_DYLIB;       // MH_DYLIB
-    if (ft == 8) return CLASS_DYLIB;       // MH_BUNDLE (a dynamic bundle)
-    return CLASS_ASM;
-  }
-  if (m == 0xFEEDFACE) return CLASS_OBJECT;
-
-  // The ELF magic, byte-order invariant.
-  if (buf[0] == 0x7F && buf[1] == 0x45 && buf[2] == 0x4C && buf[3] == 0x46) {
-    // The e_type field is at offset 16, little-endian.
-    I64 et = buf[16] | (buf[17] << 8);
-    if (et == 1) return CLASS_OBJECT;      // ET_REL
-    if (et == 2) return CLASS_EXEC;        // ET_EXEC
-    if (et == 3) return CLASS_DYLIB;       // ET_DYN
-    return CLASS_ASM;
-  }
-  return CLASS_ASM;
+static I64 LE16(U8 *p) { return p[0] + p[1] * 256; }
+static I64 LE32(U8 *p) { return p[0] + p[1] * 256 + p[2] * 65536 + p[3] * 16777216; }
+static I64 BE16(U8 *p) { return p[1] + p[0] * 256; }
+static I64 BE32(U8 *p) {
+  return p[3] + p[2] * 256 + p[1] * 65536 + p[0] * 16777216;
 }
 
-// Append a byte string to a buffer at `*n`. The buffer is bounded, so
-// an over-long append is TRUNCATED rather than overflowing.
-static U0 App(U8 *buf, I64 max, I64 *n, U8 *s) {
+static I64 MachArch(I64 cputype) {
+  if (cputype == 0x01000007) return ARCH_X86_64;
+  if (cputype == 0x0100000C) return ARCH_ARM64;
+  if (cputype == 7) return ARCH_X86_64;
+  if (cputype == 12) return ARCH_ARM64;
+  return ARCH_UNKNOWN;
+}
+
+static I64 MachClass(I64 filetype) {
+  if (filetype == MH_OBJECT)  return CLASS_OBJECT;
+  if (filetype == MH_EXECUTE) return CLASS_EXEC;
+  if (filetype == MH_DYLIB)   return CLASS_DYLIB;
+  if (filetype == MH_BUNDLE)  return CLASS_BUNDLE;
+  return CLASS_INVALID;
+}
+
+// The Mach-O branch. `magic64` selects the 64-bit header layout.
+//
+// The header length, the command-table length and the CPU type are all
+// validated BEFORE the filetype is believed: a file whose magic and
+// filetype merely LOOK plausible is not a valid Mach-O image.
+static I64 ClassifyMachO(U8 *buf, I64 size, I64 magic64) {
+  I64 hdr = 0;
+  if (magic64 == 1) hdr = 32;
+  else hdr = 28;
+  if (size < hdr) return CLASS_INVALID;
+  I64 cputype = LE32(buf + 4);
+  I64 filetype = LE32(buf + 12);
+  I64 ncmds = LE32(buf + 16);
+  I64 sizeofcmds = LE32(buf + 20);
+  if (ncmds > 4096) return CLASS_INVALID;
+  if (sizeofcmds > size - hdr) return CLASS_INVALID;
+  I64 cls = MachClass(filetype);
+  I64 arch = MachArch(cputype);
+  CLS_ARCH = arch;
+  if (cls == CLASS_INVALID) { CLS_SEM = 0; return CLASS_INVALID; }
+  if (arch == ARCH_UNKNOWN) { CLS_SEM = 0; return CLASS_INVALID; }
+  CLS_SEM = 1;
+  return cls;
+}
+
+// The ELF branch.
+//
+// EI_CLASS (byte 4) and EI_DATA (byte 5) are validated first. `e_type`
+// lives at offset 16 and needs EIGHTEEN bytes, and the FULL header needs
+// 52 (ELF32) or 64 (ELF64) bytes; every one of those lengths is checked
+// before the field is read.
+static I64 ClassifyELF(U8 *buf, I64 size) {
+  if (size < 16) return CLASS_INVALID;
+  I64 eclass = buf[4];
+  I64 edata = buf[5];
+  if (eclass != 1 && eclass != 2) return CLASS_INVALID;
+  if (edata != 1 && edata != 2) return CLASS_INVALID;
+  I64 hdr = 0;
+  if (eclass == 1) hdr = 52;
+  else hdr = 64;
+  if (size < hdr) return CLASS_INVALID;
+  if (size < 18) return CLASS_INVALID;
+  I64 etype = 0;
+  I64 machine = 0;
+  if (edata == 1) {
+    etype = LE16(buf + 16);
+    machine = LE16(buf + 18);
+  } else {
+    etype = BE16(buf + 16);
+    machine = BE16(buf + 18);
+  }
+  I64 arch = ARCH_UNKNOWN;
+  if (machine == 183) arch = ARCH_ARM64;      // EM_AARCH64
+  if (machine == 62) arch = ARCH_X86_64;      // EM_X86_64
+  CLS_ARCH = arch;
+  if (arch == ARCH_UNKNOWN) { CLS_SEM = 0; return CLASS_INVALID; }
+  CLS_SEM = 1;
+  if (etype == 1) return CLASS_OBJECT;        // ET_REL
+  if (etype == 2) return CLASS_EXEC;          // ET_EXEC
+  if (etype == 3) return CLASS_DYLIB;         // ET_DYN
+  return CLASS_INVALID;
+}
+
+// Is the buffer printable text? A NUL byte, or any byte outside the
+// printable/layout range, means it is NOT text.
+static I64 IsTextBytes(U8 *buf, I64 size) {
   I64 i = 0;
-  while (s[i] != 0 && *n < max - 1) {
-    buf[*n] = s[i];
-    *n = *n + 1;
+  while (i < size) {
+    I64 ch = buf[i];
+    I64 ok = 0;
+    if (ch == 9) ok = 1;
+    if (ch == 10) ok = 1;
+    if (ch == 13) ok = 1;
+    if (ch >= 32 && ch <= 126) ok = 1;
+    if (ok == 0) return 0;
     i = i + 1;
   }
-  buf[*n] = 0;
+  return 1;
 }
 
-// Append one character to a buffer at `*n`.
-static U0 AppCh(U8 *buf, I64 max, I64 *n, U8 c) {
-  if (*n < max - 1) {
-    buf[*n] = c;
-    *n = *n + 1;
-  }
-  buf[*n] = 0;
-}
-
-// Run one compiler over one case, in its own working directory.
-//
-// The runner builds a shell command that REDIRECTS the compiler's
-// stdout and stderr into files and records the exit status, so the two
-// runs are OBSERVED rather than interleaved.
-//
-// The working directory is FRESH for each run: the runner removes the
-// previous run's outputs first, so a stale artifact can never be
-// mistaken for a fresh one.
-static U0 RunCase(Names *nm, U8 *compiler, U8 *workdir, U8 *argvline) {
-
+// Does the file assemble? This is the SEMANTIC validation for the ASM
+// class: a garbage file that two producers happen to share must not
+// satisfy an assembly expectation.
+static I64 Assembles(U8 *path, U8 *wd) {
   I64 n = 0;
   CMD_BUF[0] = 0;
+  App(CMD_BUF, 8192, &n, "mkdir -p ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/asmtmp && cp ");
+  App(CMD_BUF, 8192, &n, path);
+  App(CMD_BUF, 8192, &n, " ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/asmtmp/check.s >/dev/null 2>&1 && cc -c ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/asmtmp/check.s -o ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/asmtmp/check.o >/dev/null 2>&1");
+  I64 st = System(CMD_BUF);
+  if (st == 0) return 1;
+  return 0;
+}
 
-  App(CMD_BUF, 4096, &n, nm->cd_frag);
-  App(CMD_BUF, 4096, &n, workdir);
-  App(CMD_BUF, 4096, &n, nm->and_frag);
-  App(CMD_BUF, 4096, &n, compiler);
-  AppCh(CMD_BUF, 4096, &n, 32);
-  App(CMD_BUF, 4096, &n, argvline);
-  App(CMD_BUF, 4096, &n, nm->redirect_frag);
+// The complete classifier for one file.
+//
+// It respects its `path` parameter: the predecessor read a GLOBAL
+// pathname buffer and classified whatever happened to be in it.
+static I64 ClassifyFile(U8 *path, U8 *wd) {
+  CLS_ARCH = ARCH_UNKNOWN;
+  CLS_SEM = 0;
+  I64 size = 0;
+  U8 *buf = FileRead(path, &size);
+  if (buf == NULL) return CLASS_NONE;
+  if (size <= 0) return CLASS_INVALID;
+  if (size >= 4) {
+    I64 m = LE32(buf);
+    if (m == 0xFEEDFACF) return ClassifyMachO(buf, size, 1);
+    if (m == 0xFEEDFACE) return ClassifyMachO(buf, size, 0);
+  }
+  if (size >= 4) {
+    if (buf[0] == 127 && buf[1] == 69 && buf[2] == 76 && buf[3] == 70) {
+      return ClassifyELF(buf, size);
+    }
+  }
+  if (size >= 8) {
+    if (buf[0] == 33 && buf[1] == 60 && buf[2] == 97 && buf[3] == 114 &&
+        buf[4] == 99 && buf[5] == 104 && buf[6] == 62 && buf[7] == 10) {
+      CLS_ARCH = ARCH_UNKNOWN;
+      CLS_SEM = 1;
+      return CLASS_ARCHIVE;
+    }
+  }
+  // Unknown binary data must NOT become "assembly" automatically.
+  if (!IsTextBytes(buf, size)) return CLASS_INVALID;
+  CLS_ARCH = ARCH_UNKNOWN;
+  if (Assembles(path, wd) == 1) {
+    CLS_SEM = 1;
+    return CLASS_ASM;
+  }
+  CLS_SEM = 1;
+  return CLASS_TEXT;
+}
 
+// Is `sym` present in `buf` as a WHOLE token?
+//
+// The boundary test is what makes `_main` different from `_main_helper`:
+// a plain substring search would accept a symbol the table did not ask
+// for.
+static I64 SymbolToken(U8 *buf, I64 size, U8 *sym) {
+  I64 sl = Len(sym);
+  if (sl == 0) return 0;
+  I64 i = 0;
+  while (i + sl <= size) {
+    I64 j = 0;
+    I64 same = 1;
+    while (j < sl) {
+      if (buf[i + j] != sym[j]) { same = 0; j = sl; }
+      else j = j + 1;
+    }
+    if (same == 1) {
+      I64 okb = 0;
+      I64 oka = 0;
+      if (i == 0) okb = 1;
+      else {
+        I64 pb = buf[i - 1];
+        if (pb == 32 || pb == 9 || pb == 10) okb = 1;
+      }
+      I64 ae = i + sl;
+      if (ae >= size) oka = 1;
+      else {
+        I64 pa = buf[ae];
+        if (pa == 32 || pa == 9 || pa == 10 || pa == 13) oka = 1;
+      }
+      if (okb == 1 && oka == 1) return 1;
+    }
+    i = i + 1;
+  }
+  return 0;
+}
+
+// Which of the case's required symbols does this artifact carry?
+//
+// The symbol table is read with the platform's own `nm`; the runner does
+// not reimplement a Mach-O symbol reader. Returns -1 when the reader
+// could not be run at all, otherwise a bitmask over the case's symbols.
+static I64 SymbolMask(U8 *path, U8 *wd, I64 c) {
+  I64 ns = IVC[ExpBase(c) + EX_SYMCOUNT];
+  if (ns == 0) return 0;
+  I64 n = 0;
+  CMD_BUF[0] = 0;
+  App(CMD_BUF, 8192, &n, "mkdir -p ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/asmtmp && nm ");
+  App(CMD_BUF, 8192, &n, path);
+  App(CMD_BUF, 8192, &n, " > ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/asmtmp/syms.txt 2>/dev/null");
+  I64 st = System(CMD_BUF);
+  if (st != 0) return -1;
+  JoinPath(PATH_BUF, 2048, wd, "asmtmp/syms.txt");
+  I64 size = 0;
+  U8 *buf = FileRead(PATH_BUF, &size);
+  if (buf == NULL) return -1;
+  I64 mask = 0;
+  I64 i = 0;
+  I64 bit = 1;
+  while (i < ns) {
+    U8 *sym = ArenaAt(SYMOFF[c * MAXSYM + i]);
+    if (SymbolToken(buf, size, sym) == 1) mask = mask + bit;
+    bit = bit * 2;
+    i = i + 1;
+  }
+  return mask;
+}
+
+// The member roster and payload digest of a static archive.
+//
+// The archive is compared by its MEMBERS, not by its outer size: the
+// member identities and their PAYLOADS must agree. The archive's own
+// timestamp metadata is deliberately NOT part of the comparison, and it
+// is reported separately by the evidence, never normalised into
+// equivalence.
+//
+// The members are read from the ARCHIVE BYTES with the standard `ar`
+// layout (60-byte header, name in bytes 0..15, size in bytes 48..57,
+// payload 2-byte aligned), which is deterministic and does not depend on
+// a second extraction step or on the filesystem's state.
+static I64 ArchiveMembers(U8 *path, U8 *wd, I64 *memdig) {
+  *memdig = -1;
+  I64 size = 0;
+  U8 *buf = FileRead(path, &size);
+  if (buf == NULL) return -1;
+  if (size < 68) return -1;
+  if (!(buf[0] == 33 && buf[1] == 60 && buf[2] == 97 && buf[3] == 114 &&
+        buf[4] == 99 && buf[5] == 104 && buf[6] == 62 && buf[7] == 10)) return -1;
+
+  I64 count = 0;
+  I64 w = 0;
+  TMP_BUF[0] = 0;
+  I64 off = 8;
+  while (off + 60 <= size) {
+    U8 *hdr = buf + off;
+    // The name field, trimmed of trailing spaces and of the BSD '/'.
+    U8 name[32];
+    I64 nlen = 0;
+    I64 k = 0;
+    while (k < 16 && hdr[k] != 0) {
+      if (k < 31) { name[nlen] = hdr[k]; nlen = nlen + 1; }
+      k = k + 1;
+    }
+    while (nlen > 0 && (name[nlen - 1] == 32 || name[nlen - 1] == 47)) nlen = nlen - 1;
+    name[nlen] = 0;
+
+    // The size field, decimal, space padded.
+    I64 msize = 0;
+    k = 48;
+    while (k < 58) {
+      I64 c = hdr[k];
+      if (c >= 48 && c <= 57) msize = msize * 10 + (c - 48);
+      k = k + 1;
+    }
+    if (msize < 0) return -1;
+    if (off + 60 + msize > size) return -1;
+    I64 msize_raw = msize;
+
+    U8 *payload = hdr + 60;
+    // BSD `ar` stores a name that does not fit in the 16-byte field as
+    // `#1/<n>`, with the real name in the first `n` payload bytes. The
+    // SYMBOL TABLE member is stored that way, so this must be handled
+    // before the index members can be recognised and skipped.
+    if (hdr[0] == 35 && hdr[1] == 49 && hdr[2] == 47) {
+      I64 extlen = 0;
+      k = 3;
+      while (k < 16) {
+        I64 c = hdr[k];
+        if (c >= 48 && c <= 57) extlen = extlen * 10 + (c - 48);
+        k = k + 1;
+      }
+      if (extlen <= 0 || extlen > msize) return -1;
+      nlen = 0;
+      k = 0;
+      while (k < extlen && k < 31) { name[nlen] = payload[k]; nlen = nlen + 1; k = k + 1; }
+      name[nlen] = 0;
+      payload = payload + extlen;
+      msize = msize - extlen;
+    }
+    // `__.SYMDEF` and friends are an INDEX, not member payloads.
+    I64 symdef = 0;
+    if (name[0] == 95 && name[1] == 95 && name[2] == 46) symdef = 1;
+    if (symdef == 0 && nlen > 0) {
+      U8 md[17];
+      Digest(payload, msize, md);
+      if (w + 96 > 2000) return -1;
+      k = 0;
+      while (name[k] != 0 && w < 2000) { TMP_BUF[w] = name[k]; w = w + 1; k = k + 1; }
+      TMP_BUF[w] = 32;
+      w = w + 1;
+      k = 0;
+      while (k < 16 && w < 2000) { TMP_BUF[w] = md[k]; w = w + 1; k = k + 1; }
+      TMP_BUF[w] = 10;
+      w = w + 1;
+      TMP_BUF[w] = 0;
+      count = count + 1;
+    }
+    off = off + 60 + msize_raw;
+    if ((msize_raw & 1) == 1) off = off + 1;
+  }
+  if (wd == NULL) return count;
+  *memdig = DigestIntoArena(TMP_BUF, w);
+  return count;
+}
+
+// ------------------------------------------------------------------
+// THE OBSERVATION.
+// ------------------------------------------------------------------
+
+// Refresh the per-case working directory: it starts EMPTY except for the
+// fixtures, so a stale artifact from an earlier case or producer can
+// never be observed as a fresh one.
+static U0 PrepWork(U8 *wd, U8 *fixtures) {
+  I64 n = 0;
+  CMD_BUF[0] = 0;
+  App(CMD_BUF, 8192, &n, "rm -rf ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, " && mkdir -p ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, " && cp ");
+  App(CMD_BUF, 8192, &n, fixtures);
+  App(CMD_BUF, 8192, &n, "/*.HC ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, "/");
   System(CMD_BUF);
 }
 
-// Read the observed exit status from the status file.
-static I64 ReadStatus(Names *nm, U8 *workdir) {
-
-  I64 n = 0;
-  I64 i = 0;
-  U8 *w = workdir;
-  while (w[i] != 0 && n < 400) { PATH_BUF[n] = w[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 47; n = n + 1;   // '/'
-  i = 0;
-  U8 *s = nm->status_name;
-  while (s[i] != 0 && n < 500) { PATH_BUF[n] = s[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 0;
+// Read a status file produced by the shell. Returns -1 when it cannot be
+// read.
+static I64 ReadStatusFile(U8 *path) {
   I64 size = 0;
-  U8 *buf = FileRead(PATH_BUF, &size);
+  U8 *buf = FileRead(path, &size);
   if (buf == NULL) return -1;
   I64 v = 0;
   I64 k = 0;
   while (k < size) {
-    I64 c = buf[k];
-    if (c < 48 || c > 57) break;
-    v = v * 10 + (c - 48);
-    k = k + 1;
+    I64 ch = buf[k];
+    if (ch < 48 || ch > 57) { k = size; }
+    else { v = v * 10 + (ch - 48); k = k + 1; }
   }
   return v;
 }
 
-// The digest of a file's CONTENTS, or the empty string when the file
-// does not exist.
-static U0 FileDigest(Names *nm, U8 *workdir, U8 *name, U8 *out) {
+static I64 ReadStatus(U8 *wd) {
+  JoinPath(PATH_BUF, 2048, wd, "case.status");
+  return ReadStatusFile(PATH_BUF);
+}
 
-  I64 n = 0;
+// Is this directory entry a RUNNER-OWNED or FIXTURE name? Neither is a
+// generated artifact of the compiler invocation.
+static I64 ExcludedName(U8 *name) {
+  if (StrEq(name, "case.stdout")) return 1;
+  if (StrEq(name, "case.stderr")) return 1;
+  if (StrEq(name, "case.status")) return 1;
+  if (StrEq(name, "case.listing")) return 1;
+  if (StrEq(name, "case.rt")) return 1;
+  if (StrEq(name, "asmtmp")) return 1;
+  if (StrEq(name, "input.HC")) return 1;
+  if (StrEq(name, "other.HC")) return 1;
+  if (StrEq(name, "broken.HC")) return 1;
+  if (StrEq(name, "runtime-other.HC")) return 1;
+  return 0;
+}
+
+// Compare two interned paths, byte by byte.
+static I64 PathCmp(I64 aoff, I64 boff) {
+  U8 *a = ArenaAt(aoff);
+  U8 *b = ArenaAt(boff);
   I64 i = 0;
-  U8 *w = workdir;
-  while (w[i] != 0 && n < 400) { PATH_BUF[n] = w[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 47; n = n + 1;   // '/'
-  i = 0;
-  while (name[i] != 0 && n < 500) { PATH_BUF[n] = name[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 0;
+  while (a[i] != 0 && b[i] != 0) {
+    if (a[i] < b[i]) return -1;
+    if (a[i] > b[i]) return 1;
+    i = i + 1;
+  }
+  if (a[i] == 0 && b[i] == 0) return 0;
+  if (a[i] == 0) return -1;
+  return 1;
+}
+
+// Sort one case's EXPECTED roster by relative path.
+//
+// The observed rosters are sorted, so the expectation must be sorted by
+// the same rule or the positional comparison would compare a dylib with
+// an object. The table author therefore does NOT have to know the sort
+// order, and a table row cannot drift from the observation by ordering.
+static U0 SortExpectation(I64 c) {
+  I64 n = IVC[ExpBase(c) + EX_ARTCOUNT];
+  I64 i = 1;
+  while (i < n) {
+    I64 j = i;
+    while (j > 0) {
+      I64 a = ExpArtBase(c, j - 1);
+      I64 b = ExpArtBase(c, j);
+      if (PathCmp(IVA[a + EA_PATH], IVA[b + EA_PATH]) <= 0) j = 0;
+      else {
+        I64 k = 0;
+        while (k < EA_STRIDE) {
+          I64 t = IVA[a + k];
+          IVA[a + k] = IVA[b + k];
+          IVA[b + k] = t;
+          k = k + 1;
+        }
+        j = j - 1;
+      }
+    }
+    i = i + 1;
+  }
+}
+
+// Sort one observation's artifacts by relative path, so the two
+// producers are compared positionally and deterministically.
+static U0 SortArtifacts(I64 p, I64 c, I64 count) {
+  I64 i = 1;
+  while (i < count) {
+    I64 j = i;
+    while (j > 0) {
+      I64 a = ArtBase(p, c, j - 1);
+      I64 b = ArtBase(p, c, j);
+      if (PathCmp(IVA[a + OB_PATH], IVA[b + OB_PATH]) <= 0) j = 0;
+      else {
+        I64 k = 0;
+        while (k < OB_STRIDE) {
+          I64 t = IVA[a + k];
+          IVA[a + k] = IVA[b + k];
+          IVA[b + k] = t;
+          k = k + 1;
+        }
+        j = j - 1;
+      }
+    }
+    i = i + 1;
+  }
+}
+
+// Classify, digest, symbol-check and, for an EXECUTABLE, RUN one
+// discovered artifact. Everything the observation later asserts about
+// this file is established HERE, from the file itself.
+static U0 ObserveArtifact(I64 p, I64 c, I64 a, U8 *wd, U8 *name) {
+  I64 ab = ArtBase(p, c, a);
+  IVA[ab + OB_CLASS] = CLASS_INVALID;
+  IVA[ab + OB_ARCH] = ARCH_UNKNOWN;
+  IVA[ab + OB_DIG] = -1;
+  IVA[ab + OB_SYMS] = 0;
+  IVA[ab + OB_MEMBERS] = 0;
+  IVA[ab + OB_MEMDIG] = -1;
+  IVA[ab + OB_SEM] = 0;
+
+  JoinPath(TMP_BUF, 2048, wd, name);
+  I64 fsize = 0;
+  U8 *fbuf = FileRead(TMP_BUF, &fsize);
+  if (fbuf == NULL) return;
+
+  I64 cls = ClassifyFile(TMP_BUF, wd);
+  IVA[ab + OB_CLASS] = cls;
+  IVA[ab + OB_ARCH] = CLS_ARCH;
+  IVA[ab + OB_SEM] = CLS_SEM;
+  IVA[ab + OB_DIG] = DigestIntoArena(fbuf, fsize);
+
+  if (cls == CLASS_OBJECT || cls == CLASS_EXEC || cls == CLASS_DYLIB) {
+    IVA[ab + OB_SYMS] = SymbolMask(TMP_BUF, wd, c);
+  }
+  if (cls == CLASS_ARCHIVE) {
+    I64 md = -1;
+    I64 mc = ArchiveMembers(TMP_BUF, wd, &md);
+    IVA[ab + OB_MEMBERS] = mc;
+    IVA[ab + OB_MEMDIG] = md;
+  }
+  // EXECUTION_RESULT is MEASURED, never inferred from the filetype: the
+  // produced executable is actually RUN.
+  if (cls == CLASS_EXEC) {
+    I64 n = 0;
+    CMD_BUF[0] = 0;
+    App(CMD_BUF, 8192, &n, "\"");
+    App(CMD_BUF, 8192, &n, TMP_BUF);
+    App(CMD_BUF, 8192, &n, "\" >/dev/null 2>&1 ; echo $? > ");
+    App(CMD_BUF, 8192, &n, wd);
+    App(CMD_BUF, 8192, &n, "/case.rt");
+    System(CMD_BUF);
+    JoinPath(PATH_BUF, 2048, wd, "case.rt");
+    IVC[ProdBase(p, c) + PC_RUNTIME] = ReadStatusFile(PATH_BUF);
+  }
+}
+
+// Enumerate the generated artifacts of one observation.
+//
+// The roster is built from the DIRECTORY LISTING taken immediately after
+// the compiler ran, minus the runner's own files and minus the input
+// fixtures. Every entry is then classified from its BYTES.
+static U0 Enumerate(I64 p, I64 c, U8 *wd) {
+  I64 b = ProdBase(p, c);
+  IVC[b + PC_ARTCOUNT] = 0;
+  JoinPath(PATH_BUF, 2048, wd, "case.listing");
   I64 size = 0;
   U8 *buf = FileRead(PATH_BUF, &size);
   if (buf == NULL) {
-    out[0] = 45;   // '-'
-    out[1] = 0;
+    IVC[b + PC_VALID] = 0;
     return;
   }
-  Digest(buf, size, out);
-}
-
-// The class of an artifact in the working directory.
-//
-// The artifact is the DYNAMIC LIBRARY if the run produced one, and the
-// object otherwise. The dylib route (-lib) writes lib<name>.dylib and
-// does NOT write case.out.o, so the dylib is checked FIRST: without
-// that, the dylib route reported NONE and the case silently verified
-// nothing.
-static I64 WorkArtifactClass(Names *nm, U8 *workdir) {
-
-  I64 n = 0;
+  I64 count = 0;
   I64 i = 0;
-  U8 *w = workdir;
-  while (w[i] != 0 && n < 400) { PATH_BUF[n] = w[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 47; n = n + 1;   // '/'
-  i = 0;
-  U8 *s = nm->dylib_name;
-  while (s[i] != 0 && n < 500) { PATH_BUF[n] = s[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 0;
-  I64 dylib_class = ClassifyArtifact(PATH_BUF);
-  if (dylib_class != CLASS_NONE) return dylib_class;
-
-  n = 0;
-  i = 0;
-  w = workdir;
-  while (w[i] != 0 && n < 400) { PATH_BUF[n] = w[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 47; n = n + 1;   // '/'
-  i = 0;
-  s = nm->artifact_name;
-  while (s[i] != 0 && n < 500) { PATH_BUF[n] = s[i]; n = n + 1; i = i + 1; }
-  PATH_BUF[n] = 0;
-  return ClassifyArtifact(PATH_BUF);
+  I64 start = 0;
+  while (i <= size) {
+    I64 atend = 0;
+    if (i == size) atend = 1;
+    else if (buf[i] == 10) atend = 1;
+    if (atend == 1) {
+      buf[i] = 0;
+      U8 *name = buf + start;
+      if (name[0] != 0) {
+        if (ExcludedName(name) == 0) {
+          if (count >= MAXART) {
+            // More artifacts than the observation can hold is NOT a
+            // silent truncation: the observation is invalid.
+            IVC[b + PC_VALID] = 0;
+          } else {
+            I64 so = ArenaPut(name);
+            IVA[ArtBase(p, c, count) + OB_PATH] = so;
+            ObserveArtifact(p, c, count, wd, name);
+            count = count + 1;
+          }
+        }
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  IVC[b + PC_ARTCOUNT] = count;
+  SortArtifacts(p, c, count);
 }
 
-// The class as a name.
-static U8 *ClassName(Names *nm, I64 c) {
-  if (c == CLASS_OBJECT) return nm->class_object;
-  if (c == CLASS_EXEC) return nm->class_exec;
-  if (c == CLASS_ASM) return nm->class_asm;
-  if (c == CLASS_DYLIB) return nm->class_dylib;
-  return nm->class_none;
-}
-
-// Remove the observation files from a working directory, so a stale
-// artifact can never be mistaken for a fresh one.
-static U0 CleanWork(Names *nm, U8 *workdir) {
+// Run one compiler over one case and record the COMPLETE observation.
+static U0 Observe(I64 p, I64 c, U8 *wd, U8 *compiler, U8 *argvline) {
+  I64 b = ProdBase(p, c);
+  IVC[b + PC_VALID] = 1;
+  IVC[b + PC_RUNTIME] = -1;
+  IVC[b + PC_OUTKIND] = OUTK_BAD;
+  IVC[b + PC_OUTDIG] = -1;
+  IVC[b + PC_ERRDIG] = -1;
+  IVC[b + PC_OUTSIZE] = 0;
 
   I64 n = 0;
-  CMD2_BUF[0] = 0;
-  App(CMD2_BUF, 2048, &n, nm->rmf_frag);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_stdout);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_stderr);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_status);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_artifact);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_aout);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_asm);
-  App(CMD2_BUF, 2048, &n, workdir);
-  App(CMD2_BUF, 2048, &n, nm->slash_dylib);
-  System(CMD2_BUF);
+  CMD_BUF[0] = 0;
+  App(CMD_BUF, 8192, &n, "cd ");
+  App(CMD_BUF, 8192, &n, wd);
+  App(CMD_BUF, 8192, &n, " && ");
+  App(CMD_BUF, 8192, &n, compiler);
+  AppCh(CMD_BUF, 8192, &n, 32);
+  App(CMD_BUF, 8192, &n, argvline);
+  App(CMD_BUF, 8192, &n,
+      " > case.stdout 2> case.stderr ; echo $? > case.status ; ls -1A > case.listing");
+  System(CMD_BUF);
+
+  IVC[b + PC_EXIT] = ReadStatus(wd);
+
+  // STDOUT: size, digest and KIND. An assembly artifact on stdout is
+  // PROVEN to be assembly by assembling it, exactly like a file.
+  JoinPath(PATH_BUF, 2048, wd, "case.stdout");
+  I64 ssz = 0;
+  U8 *sb = FileRead(PATH_BUF, &ssz);
+  if (sb == NULL) {
+    IVC[b + PC_VALID] = 0;
+  } else {
+    IVC[b + PC_OUTSIZE] = ssz;
+    IVC[b + PC_OUTDIG] = DigestIntoArena(sb, ssz);
+    if (ssz == 0) {
+      IVC[b + PC_OUTKIND] = OUTK_NONE;
+    } else if (IsTextBytes(sb, ssz) == 0) {
+      IVC[b + PC_OUTKIND] = OUTK_BAD;
+      IVC[b + PC_VALID] = 0;
+    } else if (Assembles(PATH_BUF, wd) == 1) {
+      IVC[b + PC_OUTKIND] = OUTK_ASM;
+    } else {
+      IVC[b + PC_OUTKIND] = OUTK_TEXT;
+    }
+  }
+
+  // STDERR: digest only. Its CONTENT is compared between the producers
+  // and its EXACT bytes are never normalised away.
+  JoinPath(PATH_BUF, 2048, wd, "case.stderr");
+  I64 esz = 0;
+  U8 *eb = FileRead(PATH_BUF, &esz);
+  if (eb == NULL) {
+    IVC[b + PC_VALID] = 0;
+  } else {
+    IVC[b + PC_ERRDIG] = DigestIntoArena(eb, esz);
+  }
+
+  Enumerate(p, c, wd);
 }
 
-// Run one compiler over one case and OBSERVE the result.
-static U0 Observe(Names *nm, U8 *compiler, U8 *workdir, U8 *argvline) {
-  CleanWork(nm, workdir);
-  RunCase(nm, compiler, workdir, argvline);
-  RUN_EXIT = ReadStatus(nm, workdir);
-  RUN_CLASS = WorkArtifactClass(nm, workdir);
-  FileDigest(nm, workdir, nm->stdout_name, RUN_OUT);
-  FileDigest(nm, workdir, nm->stderr_name, RUN_ERR);
-  // The CONTENT digest is taken of whichever artifact the class was
-  // read from, so a dylib is compared by its bytes and not by an
-  // empty digest of a file that was never produced.
-  if (RUN_CLASS == CLASS_DYLIB) {
-    FileDigest(nm, workdir, nm->dylib_name, RUN_ART);
-  } else {
-    FileDigest(nm, workdir, nm->artifact_name, RUN_ART);
+// ------------------------------------------------------------------
+// THE THREE PREDICATES.
+// ------------------------------------------------------------------
+
+// A. Is the observation WELL FORMED?
+static I64 ValidObservation(I64 p, I64 c) {
+  I64 b = ProdBase(p, c);
+  if (IVC[b + PC_VALID] != 1) return 0;
+  if (IVC[b + PC_EXIT] < 0) return 0;
+  if (IVC[b + PC_OUTKIND] == OUTK_BAD) return 0;
+  I64 n = IVC[b + PC_ARTCOUNT];
+  I64 a = 0;
+  while (a < n) {
+    I64 ab = ArtBase(p, c, a);
+    I64 cls = IVA[ab + OB_CLASS];
+    if (cls == CLASS_INVALID || cls == CLASS_NONE) return 0;
+    if (cls == CLASS_OBJECT || cls == CLASS_EXEC ||
+        cls == CLASS_DYLIB || cls == CLASS_BUNDLE) {
+      if (IVA[ab + OB_ARCH] != EXPECTED_ARCH) return 0;
+      if (IVA[ab + OB_SEM] != 1) return 0;
+    }
+    if (cls == CLASS_ASM) {
+      if (IVA[ab + OB_SEM] != 1) return 0;
+    }
+    if (cls == CLASS_ARCHIVE) {
+      if (IVA[ab + OB_MEMBERS] < 1) return 0;
+      if (IVA[ab + OB_MEMDIG] < 0) return 0;
+    }
+    if (cls == CLASS_EXEC) {
+      // An executable whose RUN was not observed is not a valid
+      // observation of an executable.
+      if (IVC[b + PC_RUNTIME] < 0) return 0;
+    }
+    a = a + 1;
+  }
+  return 1;
+}
+
+// The names of the classes, for the diagnostic ledger.
+static U8 *ClassName(I64 cls) {
+  if (cls == CLASS_OBJECT)  return "OBJECT";
+  if (cls == CLASS_EXEC)    return "EXEC";
+  if (cls == CLASS_ASM)     return "ASM";
+  if (cls == CLASS_DYLIB)   return "DYLIB";
+  if (cls == CLASS_ARCHIVE) return "ARCHIVE";
+  if (cls == CLASS_BUNDLE)  return "BUNDLE";
+  if (cls == CLASS_TEXT)    return "TEXT";
+  if (cls == CLASS_INVALID) return "INVALID";
+  return "NONE";
+}
+
+static U8 *OutKindName(I64 k) {
+  if (k == OUTK_NONE) return "NONE";
+  if (k == OUTK_TEXT) return "TEXT";
+  if (k == OUTK_ASM)  return "ASM";
+  return "BAD";
+}
+
+// Are two arena-referenced strings the same? A missing value (-1) equals
+// only another missing value.
+static I64 SameArena(I64 a, I64 b) {
+  if (a < 0 && b < 0) return 1;
+  if (a < 0 || b < 0) return 0;
+  return StrEq(ArenaAt(a), ArenaAt(b));
+}
+
+// B. Does this producer MATCH the table's declared expectation?
+//
+// This is the predicate the predecessor never applied to a NONE
+// expectation. It is applied UNCONDITIONALLY to every case.
+static I64 MatchesExpectation(I64 p, I64 c) {
+  I64 b = ProdBase(p, c);
+  I64 e = ExpBase(c);
+  if (IVC[b + PC_EXIT] != IVC[e + EX_EXIT]) return 0;
+  if (IVC[b + PC_OUTKIND] != IVC[e + EX_OUTKIND]) return 0;
+  if (IVC[e + EX_OUTNONEMPTY] == 1 && IVC[b + PC_OUTSIZE] <= 0) return 0;
+  I64 n = IVC[e + EX_ARTCOUNT];
+  if (IVC[b + PC_ARTCOUNT] != n) return 0;
+  I64 ns = IVC[e + EX_SYMCOUNT];
+  I64 allmask = 0;
+  I64 bit = 1;
+  I64 i = 0;
+  while (i < ns) {
+    allmask = allmask + bit;
+    bit = bit * 2;
+    i = i + 1;
+  }
+  I64 a = 0;
+  while (a < n) {
+    I64 ab = ArtBase(p, c, a);
+    I64 eb = ExpArtBase(c, a);
+    if (SameArena(IVA[ab + OB_PATH], IVA[eb + EA_PATH]) == 0) return 0;
+    if (IVA[ab + OB_CLASS] != IVA[eb + EA_CLASS]) return 0;
+    I64 cls = IVA[ab + OB_CLASS];
+    if (cls == CLASS_OBJECT || cls == CLASS_EXEC || cls == CLASS_DYLIB) {
+      if (ns > 0) {
+        if (IVA[ab + OB_SYMS] != allmask) return 0;
+      }
+    }
+    if (cls == CLASS_ASM) {
+      if (IVA[ab + OB_SEM] != 1) return 0;
+    }
+    if (cls == CLASS_ARCHIVE) {
+      if (IVA[ab + OB_MEMBERS] < 1) return 0;
+    }
+    a = a + 1;
+  }
+  if (IVC[e + EX_RUNTIME] >= 0) {
+    if (IVC[b + PC_RUNTIME] != IVC[e + EX_RUNTIME]) return 0;
+  }
+  return 1;
+}
+
+// C. Do the two producers AGREE?
+//
+// The comparison is over the COMPLETE observation, so artifacts the
+// predecessor never looked at are compared too.
+static I64 Equivalent(I64 c) {
+  I64 b0 = ProdBase(0, c);
+  I64 b1 = ProdBase(1, c);
+  if (IVC[b0 + PC_EXIT] != IVC[b1 + PC_EXIT]) return 0;
+  if (IVC[b0 + PC_OUTKIND] != IVC[b1 + PC_OUTKIND]) return 0;
+  if (IVC[b0 + PC_OUTSIZE] != IVC[b1 + PC_OUTSIZE]) return 0;
+  if (IVC[b0 + PC_ARTCOUNT] != IVC[b1 + PC_ARTCOUNT]) return 0;
+  if (IVC[b0 + PC_RUNTIME] != IVC[b1 + PC_RUNTIME]) return 0;
+  if (SameArena(IVC[b0 + PC_OUTDIG], IVC[b1 + PC_OUTDIG]) == 0) return 0;
+  if (SameArena(IVC[b0 + PC_ERRDIG], IVC[b1 + PC_ERRDIG]) == 0) return 0;
+  I64 n = IVC[b0 + PC_ARTCOUNT];
+  I64 a = 0;
+  while (a < n) {
+    I64 x = ArtBase(0, c, a);
+    I64 y = ArtBase(1, c, a);
+    if (SameArena(IVA[x + OB_PATH], IVA[y + OB_PATH]) == 0) return 0;
+    if (IVA[x + OB_CLASS] != IVA[y + OB_CLASS]) return 0;
+    if (IVA[x + OB_ARCH] != IVA[y + OB_ARCH]) return 0;
+    if (SameArena(IVA[x + OB_DIG], IVA[y + OB_DIG]) == 0) return 0;
+    if (IVA[x + OB_SYMS] != IVA[y + OB_SYMS]) return 0;
+    if (IVA[x + OB_MEMBERS] != IVA[y + OB_MEMBERS]) return 0;
+    if (SameArena(IVA[x + OB_MEMDIG], IVA[y + OB_MEMDIG]) == 0) return 0;
+    if (IVA[x + OB_SEM] != IVA[y + OB_SEM]) return 0;
+    a = a + 1;
+  }
+  return 1;
+}
+
+// The single reason a case did not pass, in the ledger's vocabulary.
+static U8 *CaseReason(I64 v0, I64 v1, I64 e0, I64 e1, I64 eq) {
+  if (v0 == 0 || v1 == 0) return "INVALID_OBSERVATION";
+  if (e0 == 0 || e1 == 0) return "EXPECTATION_MISMATCH";
+  if (eq == 0) return "PRODUCERS_DISAGREE";
+  return "OK";
+}
+
+// Print the observed roster of one producer, for the failure ledger.
+static U0 DumpRoster(U8 *tag, I64 p, I64 c) {
+  I64 b = ProdBase(p, c);
+  I64 n = IVC[b + PC_ARTCOUNT];
+  "%s ROLL EXIT=%d OUT=%s(%d) ART=%d RUNTIME=%d\n",
+    tag,
+    IVC[b + PC_EXIT],
+    OutKindName(IVC[b + PC_OUTKIND]),
+    IVC[b + PC_OUTSIZE],
+    n,
+    IVC[b + PC_RUNTIME];
+  I64 a = 0;
+  while (a < n) {
+    I64 ab = ArtBase(p, c, a);
+    "  %s ART %s CLASS=%s ARCH=%d SEM=%d SYMS=%d MEMBERS=%d DIG=%s\n",
+      tag,
+      ArenaAt(IVA[ab + OB_PATH]),
+      ClassName(IVA[ab + OB_CLASS]),
+      IVA[ab + OB_ARCH],
+      IVA[ab + OB_SEM],
+      IVA[ab + OB_SYMS],
+      IVA[ab + OB_MEMBERS],
+      ArenaAt(IVA[ab + OB_DIG]);
+    a = a + 1;
   }
 }
 
-// The number of artifacts present in the working directory.
-static I64 ArtifactCount(Names *nm, U8 *workdir) {
-  I64 c = 0;
-  if (WorkArtifactClass(nm, workdir) != CLASS_NONE) c = c + 1;
-  return c;
-}
-
-// The result of one case, in the ledger's flat form.
-static I64 G0_EXIT;
-static I64 G1_EXIT;
-static I64 G0_CLASS;
-static I64 G1_CLASS;
-static I64 G0_COUNT;
-static I64 G1_COUNT;
-static U8  G0_OUT[64];
-static U8  G1_OUT[64];
-static U8  G0_ERR[64];
-static U8  G1_ERR[64];
-static U8  G0_ART[64];
-static U8  G1_ART[64];
-
+// The entry point.
+//
+//   <cases.tsv> <g0-hcc> <g1-hcc> <workdir> <fixture-dir>
 I32 Main(I32 argc, U8 **argv) {
-  if (argc < 5) {
-    "REASON_DETAIL=usage: <cases> <g0> <g1> <workdir>\n";
+  if (argc < 6) {
+    "REASON_DETAIL=usage: <cases.tsv> <g0-hcc> <g1-hcc> <workdir> <fixture-dir>\n";
     return 2;
   }
-
-  // The names. They are built at RUNTIME, for the reason recorded
-  // above: this compiler can emit a string literal as an undefined
-  // label symbol in some shapes, and the tool would then fail to link.
-  InitNamesA();
-  InitNamesB();
-  static Names nm;
-  nm.stdout_name = N_BUF + NB_STDOUT;
-  nm.stderr_name = N_BUF + NB_STDERR;
-  nm.status_name = N_BUF + NB_STATUS;
-  nm.artifact_name = N_BUF + NB_ARTIFACT;
-  nm.aout_name = N_BUF + NB_AOUT;
-  nm.asm_name = N_BUF + NB_ASM;
-  nm.dylib_name = N_BUF + NB_DYLIB;
-  nm.cd_frag = N_BUF + NB_CD;
-  nm.and_frag = N_BUF + NB_AND;
-  nm.redirect_frag = N_BUF + NB_REDIRECT;
-  nm.rmf_frag = N_BUF + NB_RMF;
-  nm.g0_frag = N_BUF + NB_G0;
-  nm.g1_frag = N_BUF + NB_G1;
-  nm.slash_stdout = N_BUF + NB_SLASH_STDOUT;
-  nm.slash_stderr = N_BUF + NB_SLASH_STDERR;
-  nm.slash_status = N_BUF + NB_SLASH_STATUS;
-  nm.slash_artifact = N_BUF + NB_SLASH_ARTIFACT;
-  nm.slash_aout = N_BUF + NB_SLASH_AOUT;
-  nm.slash_asm = N_BUF + NB_SLASH_ASM;
-  nm.slash_dylib = N_BUF + NB_SLASH_DYLIB;
-  nm.class_object = N_BUF + NB_CLASS_OBJECT;
-  nm.class_exec = N_BUF + NB_CLASS_EXEC;
-  nm.class_asm = N_BUF + NB_CLASS_ASM;
-  nm.class_dylib = N_BUF + NB_CLASS_DYLIB;
-  nm.class_none = N_BUF + NB_CLASS_NONE;
-  nm.verdict_agree = N_BUF + NB_VERDICT_AGREE;
-  nm.verdict_disagree = N_BUF + NB_VERDICT_DISAGREE;
 
   I64 n = LoadCases(argv[1]);
   if (n < 0) {
-    "REASON_DETAIL=case table unreadable\n";
+    // FAIL CLOSED. A table that cannot be consumed exactly once is not a
+    // reason to run a subset.
+    "CASE_TABLE_ERROR=%d\n", n;
+    "REASON_DETAIL=the case table was rejected\n";
     return 2;
   }
   if (n == 0) {
-    "REASON_DETAIL=case table empty\n";
+    "CASE_TABLE_ERROR=empty\n";
     return 2;
   }
 
+  U8 g0dir[1024];
+  U8 g1dir[1024];
+  JoinPath(g0dir, 1024, argv[4], "g0");
+  JoinPath(g1dir, 1024, argv[4], "g1");
 
-
-  I64 k = 0;
-  while (argv[4][k] != 0 && k < 480) { G0_WORK_BUF[k] = argv[4][k]; k = k + 1; }
-  G0_WORK_BUF[k] = 0;
-  App(G0_WORK_BUF, 512, &k, nm.g0_frag);
-  // The two working directories are DISTINCT, so a stale artifact in
-  // one can never be observed in the other.
-
-  k = 0;
-  TMP_BUF[0] = 0;
-  while (argv[4][k] != 0 && k < 480) { TMP_BUF[k] = argv[4][k]; k = k + 1; }
-  TMP_BUF[k] = 0;
-  App(TMP_BUF, 512, &k, nm.g1_frag);
-  CopyStr(G1_WORK_BUF, 512, TMP_BUF);
+  // The expected rosters are sorted once, by the same rule the observed
+  // rosters are sorted by.
+  I64 s = 0;
+  while (s < CASECOUNT) {
+    SortExpectation(s);
+    s = s + 1;
+  }
 
   failures = 0;
+  g0_expect_failures = 0;
+  g1_expect_failures = 0;
+  invalid_observations = 0;
+  disagreements = 0;
+  executed = 0;
+
   I64 c = 0;
   while (c < CASECOUNT) {
-    // G0: the selector-OFF C-authoritative oracle.
-    Observe(&nm, argv[2], G0_WORK_BUF, CASE_ARGV[c]);
-    G0_EXIT = RUN_EXIT; G0_CLASS = RUN_CLASS;
-    G0_COUNT = ArtifactCount(&nm, G0_WORK_BUF);
-    CopyStr(G0_OUT, 64, RUN_OUT);
-    CopyStr(G0_ERR, 64, RUN_ERR);
-    CopyStr(G0_ART, 64, RUN_ART);
+    U8 *arg = ArenaAt(ARGOFF[c]);
+    U8 *id = ArenaAt(IVC[ExpBase(c) + EX_PRESENT]);
 
-    // G1: the selector-ON PolyC-authoritative compiler.
-    Observe(&nm, argv[3], G1_WORK_BUF, CASE_ARGV[c]);
-    G1_EXIT = RUN_EXIT; G1_CLASS = RUN_CLASS;
-    G1_COUNT = ArtifactCount(&nm, G1_WORK_BUF);
-    CopyStr(G1_OUT, 64, RUN_OUT);
-    CopyStr(G1_ERR, 64, RUN_ERR);
-    CopyStr(G1_ART, 64, RUN_ART);
+    PrepWork(g0dir, argv[5]);
+    Observe(0, c, g0dir, argv[2], arg);
+    PrepWork(g1dir, argv[5]);
+    Observe(1, c, g1dir, argv[3], arg);
 
-    // The comparison. Only the properties that apply to the case are
-    // compared: a diagnostic-only case is compared on its exit status
-    // and its diagnostics, not on an artifact.
-    I64 agree = 1;
-    if (G0_EXIT != G1_EXIT) agree = 0;
-    if (StrEq(G0_OUT, G1_OUT) != 1) agree = 0;
-    if (StrEq(G0_ERR, G1_ERR) != 1) agree = 0;
-    if (G0_COUNT != G1_COUNT) agree = 0;
-    if (G0_CLASS != G1_CLASS) agree = 0;
-    if (StrEq(G0_ART, G1_ART) != 1) agree = 0;
-    // The EXPECTED class is checked too: a case that expects an
-    // OBJECT must actually have produced one, in BOTH generations.
-    if (CASE_CLASS[c] != CLASS_NONE) {
-      if (G0_CLASS != CASE_CLASS[c]) agree = 0;
-      if (G1_CLASS != CASE_CLASS[c]) agree = 0;
-    }
+    I64 v0 = ValidObservation(0, c);
+    I64 v1 = ValidObservation(1, c);
+    I64 e0 = MatchesExpectation(0, c);
+    I64 e1 = MatchesExpectation(1, c);
+    I64 eq = Equivalent(c);
 
-    if (agree == 0) failures++;
+    executed = executed + 1;
+    if (v0 == 0 || v1 == 0) invalid_observations = invalid_observations + 1;
+    if (e0 == 0) g0_expect_failures = g0_expect_failures + 1;
+    if (e1 == 0) g1_expect_failures = g1_expect_failures + 1;
+    if (eq == 0) disagreements = disagreements + 1;
 
-    // PolyC has no ternary operator, so the verdict is chosen with an
-    // explicit if.
+    I64 pass = 1;
+    if (v0 == 0 || v1 == 0) pass = 0;
+    if (e0 == 0 || e1 == 0) pass = 0;
+    if (eq == 0) pass = 0;
+    if (pass == 0) failures = failures + 1;
 
-    if (agree == 1) {
-      CopyStr(VERDICT_BUF, 16, nm.verdict_agree);
+    if (pass == 1) {
+      "%s VALID=%d/%d EXPECT=%d/%d EQUIV=%d RESULT=PASS\n",
+        id, v0, v1, e0, e1, eq;
     } else {
-      CopyStr(VERDICT_BUF, 16, nm.verdict_disagree);
+      "%s VALID=%d/%d EXPECT=%d/%d EQUIV=%d RESULT=FAIL REASON=%s\n",
+        id, v0, v1, e0, e1, eq, CaseReason(v0, v1, e0, e1, eq);
+      DumpRoster("G0", 0, c);
+      DumpRoster("G1", 1, c);
     }
-
-    "%s G0=%d/%s G1=%d/%s %s\n",
-      CASE_ID[c],
-      G0_EXIT, ClassName(&nm, G0_CLASS),
-      G1_EXIT, ClassName(&nm, G1_CLASS),
-      VERDICT_BUF;
     c = c + 1;
   }
 
   "CASES=%d\n", CASECOUNT;
-  "DISAGREE=%d\n", failures;
+  "CASES_EXECUTED=%d\n", executed;
+  "INVALID_OBSERVATIONS=%d\n", invalid_observations;
+  "G0_EXPECTATION_FAILURES=%d\n", g0_expect_failures;
+  "G1_EXPECTATION_FAILURES=%d\n", g1_expect_failures;
+  "EXPECTED_BEHAVIOR_FAILURES=%d\n", g0_expect_failures + g1_expect_failures;
+  "G0_G1_DISAGREEMENTS=%d\n", disagreements;
   if (failures > 0) {
+    "FAILED_CASES=%d\n", failures;
     "DIFFERENTIAL=FAIL\n";
     return 1;
   }
