@@ -747,6 +747,33 @@ static I32 CtlStandin(U8 *scenario) {
     return CtlRun("printf '\\n// tampered\\n' >> input.HC");
   }
 
+  // W4a -- COMPANION-ONLY change. Both producers run the same `-lib`
+  // route; only the SECOND producer's companion object changes. A
+  // detected disagreement is therefore attributable to the companion
+  // artifact alone.
+  if (CtlEq(scenario, "companion-only-changed")) {
+    I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -lib case.out input.HC");
+    if (st != 0) return st;
+    if (g1 == 1) return CtlAppendByte("input.o", 88);
+    return 0;
+  }
+
+  // W4b -- ARCHIVE-MEMBER-ONLY change. The companion object `input.o` is
+  // identical in BOTH producers; only the SECOND producer's archive has
+  // one member PAYLOAD replaced, with the member NAME and ORDER kept by
+  // `ar r`. A detected disagreement is therefore attributable to the
+  // archive member payload alone.
+  if (CtlEq(scenario, "archive-member-only-changed")) {
+    I64 st = CtlRun4(hcc, " --install-dir=", prefix, " -lib case.out input.HC");
+    if (st != 0) return st;
+    if (g1 == 0) return 0;
+    st = CtlRun("mkdir -p tamper && sed 's/return 7/return 8/' input.HC > tamper/input.HC");
+    if (st != 0) return st;
+    st = CtlRun4(hcc, " --install-dir=", prefix, " -c tamper/input.HC -o tamper/input.o");
+    if (st != 0) return st;
+    return CtlRun("ar r libcase.out.a tamper/input.o && rm -rf tamper");
+  }
+
   "REASON_DETAIL=standin: unknown scenario\n";
   return 2;
 }

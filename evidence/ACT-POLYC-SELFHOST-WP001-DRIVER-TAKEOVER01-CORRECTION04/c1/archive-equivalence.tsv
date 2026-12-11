@@ -5,5 +5,8 @@ NON_ARCHIVE_BYTE_EQUALITY	REQUIRED for every non-archive artifact	PRESERVED
 MEMBER_COUNT	compared	IMPLEMENTED
 MEMBER_ORDER	encoded in the ordered member digest string	IMPLEMENTED
 MEMBER_PAYLOAD	compared through OB_MEMDIG	IMPLEMENTED
-COMPANION_OBJECT	compared as its own artifact (independent of the archive)	PRESERVED; NC06 changes only input.o and the oracle reports PRODUCERS_DISAGREE
-INDEPENDENT_MEMBER_PAYLOAD_WITNESS	not yet a distinct commit-level experiment	OPEN (C2 obligation)
+COMPANION_OBJECT	compared as its own artifact (independent of the archive)	PRESERVED
+W4A_COMPANION_ONLY	identical `-lib` route in both producers; only producer G1's input.o gains one byte	EXPECT=1/1 EQUIV=0 REASON=PRODUCERS_DISAGREE (detected independently of the archive)
+W4B_ARCHIVE_MEMBER_ONLY	input.o identical in both producers; only producer G1's archive member payload is replaced with `ar r` keeping the member NAME and ORDER	EXPECT=1/1 EQUIV=0 REASON=PRODUCERS_DISAGREE (detected independently of the companion)
+INDEPENDENCE_PAIR	neither mutation substitutes for the other: each is detected with the other artifact held identical	ESTABLISHED
+WITNESS_SCENARIOS	companion-only-changed, archive-member-only-changed	stand-in only materializes; the verdict is the runner's
