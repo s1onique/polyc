@@ -716,7 +716,29 @@ static I32 CtlStandin(U8 *scenario) {
     return st;
   }
 
-  // W3 -- the fixture itself is TAMPERED after the compiler has read it.
+  // W2 -- eight artifacts, each with a LONG name, so that a table of
+  // many such cases consumes the observation arena while the TABLE
+  // itself is still small enough to load. This is the bounded
+  // OBSERVATION_CAPACITY_EXHAUSTION fixture: the digests that cannot be
+  // produced are missing, and a missing mandatory observation must not
+  // be able to satisfy equivalence.
+  if (CtlEq(scenario, "eight-long-artifacts")) {
+    I64 i = 1;
+    while (i <= 8) {
+      I64 w = 0;
+      CTL_AUX[0] = 0;
+      I64 k = 0;
+      while (k < 240) { CTL_AUX[k] = 97; k = k + 1; }
+      CTL_AUX[240] = 48 + i;
+      CTL_AUX[241] = 0;
+      CTL_AUX[242] = 120;
+      CTL_AUX[243] = 10;
+      if (CtlWrite(CTL_AUX, CTL_AUX + 242, 2) != 0) return 1;
+      i = i + 1;
+    }
+    return 0;
+  }
+
   // The observed artifact is correct and the run still reports PASS, so
   // the entry oracle has no original fixture identity to compare with.
   if (CtlEq(scenario, "fixture-mutated")) {

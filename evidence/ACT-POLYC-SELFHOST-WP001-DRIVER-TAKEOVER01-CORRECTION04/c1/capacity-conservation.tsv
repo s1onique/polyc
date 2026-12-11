@@ -3,5 +3,6 @@ MAXCASE	64 cases	LoadCases returns -5 => table error exit 2	declared
 MAXART	8 artifacts per observation	PC_VALID=0 => INVALID_OBSERVATION (no silent truncation)	declared
 MAXSYM	4 required symbols per case	SplitCommas returns -1 => table error	declared
 MAXFLD	9 split fields; exact 8 required	row rejected	W6 witnesses, exit 2
-ARENA_CAP	262144 bytes	ArenaPut/ArenaReserve return -1 and the caller fails closed	measured: 264064-byte table => -6
+ARENA_CAP	262144 bytes	ArenaPut/ArenaReserve return -1 and the caller fails closed	measured: a 264064-byte table => CASE_TABLE_ERROR=-6 exit 2
 ARENA_PRESENCE	any -1 digest is INVALID	ValidObservation	implemented
+OBSERVATION_CAPACITY_EXHAUSTION	64 cases x 8 artifacts with 241-byte names (130048-byte table)	32 of 64 observations become INVALID	measured: corrected oracle INVALID_OBSERVATIONS=32; entry oracle INVALID_OBSERVATIONS=0 (FAILED_CASES=32 for the wrong reason)
