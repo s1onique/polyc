@@ -1,0 +1,36 @@
+KEY	VALUE	MECHANISM
+VALIDATOR_COMMAND	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 8de1f66c16105671deffc15725f953f4159e5544	actual invocation
+VALIDATOR_EXIT	0	measured
+VALIDATOR_RAW_OUTPUT	ACT=ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 ENTRY=ee7211cda5d3becf50b474c972788e2f16799e47 FIRST=4501008b973506831655e07a777a54f32e4f1393 CLOSE=8de1f66c16105671deffc15725f953f4159e5544 COMMITS=5 VERDICT=PASS STATUS=PASS	measured
+VALIDATOR_STATUS	PASS	measured
+CLOSE_IDENTITY	8de1f66c16105671deffc15725f953f4159e5544	git rev-parse HEAD
+FIRST_PHASE	RED	git rev-list --reverse shows 4501008b first, carrying ACT-Phase: RED
+TERMINAL_CLOSE_COUNT	1	exactly one commit in the range carries ACT-Phase: CLOSE
+LIFECYCLE_SEQUENCE	RED, IMPL, IMPL, EVIDENCE, CLOSE	git rev-list --reverse ee7211cd..HEAD with %(trailers:key=ACT-Phase,valueonly)
+SAME_ACT_LIFECYCLE_COMMIT_COUNT	5	all five commits carry the ACT trailer; the two IMPL commits are real proof steps, not one-per-phase manufacture
+TOTAL_ENTRY_TO_FINAL_COMMIT_COUNT	5	git rev-list --count ee7211cd..HEAD at CLOSE
+EXTERNAL_RECEIPT_COMMIT_COUNT	0	measured at the CLOSE; the optional receipt is recorded separately below
+IMMEDIATE_PREDECESSOR_RANGE_STATUS	PASS	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 31c325c36c1eac9ff89771ecdfab7f97bd9c052d reports COMMITS=4 VERDICT=PASS STATUS=PASS
+IMMEDIATE_PREDECESSOR_ENTRY	1dc55c3b44257792038edc50927c7d25068bb0b0	validator output
+IMMEDIATE_PREDECESSOR_FIRST	f14a4d7243b68064c62ef8046142898d41b86787	validator output
+OLDER_PREDECESSOR_RANGE_STATUS	FAIL	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04 be9bce98db7bafb794b6074ead1f34bc73aa44c2
+OLDER_PREDECESSOR_FAILURE_RULE	6	validator output
+OLDER_PREDECESSOR_FAILURE_COMMIT	09009b921b8bdbd5afbe5894fb4cf8c9cf571501	validator REASON names this commit
+R06_PRESERVED	YES	the rule-6 failure is visible and unrepaired; CORRECTION05 was not created
+ILLEGAL_POST_CLOSE_DESCENDANTS	0	git rev-list --count 8de1f66c..HEAD returns 0 and every descendant was inspected for an ACT trailer match
+CURRENT_RANGE_STATUS_AT_CLOSE	PASS	measured
+CURRENT_RANGE_STATUS_FINAL	PENDING -- measured after the optional external receipt	measured
+REPLACE_REFS	0	git replace -l is empty
+WORKTREE_CLEAN	YES	git status --porcelain=v1 --untracked-files=all is empty
+APPEND_ONLY	11/11 PASS with FAIL=0	sh scripts/quality/factory-append-only-test.sh
+PRODUCTION_LEXER_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c -- byte-identical to the accepted repaired identity
+PRODUCTION_LEXER_HEADER_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 src/lexer.h
+PRODUCTION_MAIN_SHA256	3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	shasum -a 256 src/main.c
+PRODUCTION_DELTA	0	git diff --name-only ee7211cd..HEAD -- src/ is empty
+HISTORICAL_EVIDENCE_DELTA	0	git diff --name-only ee7211cd..HEAD -- evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01/ is empty
+GOVERNANCE_IMPLEMENTATION_DELTA	0	git diff --name-only ee7211cd..HEAD -- AGENTS.md docs/factory/DOCTRINE.md scripts/quality/factory-v2-range-check.sh scripts/quality/factory-v2-commit-msg-check.sh is empty
+FINAL_HEAD_AT_CLOSE	8de1f66c16105671deffc15725f953f4159e5544	git rev-parse HEAD
+FINAL_TREE_AT_CLOSE	51436d0079bf746fa3f878216867af1045915c07	git rev-parse HEAD^{tree}
+CLOSURE_STATUS_CHECK	PASS with MANIFEST_ROWS=76, PAIR_OK=76, PAIR_FAIL=0, MISSING_HANDOFF_FILES=0, MALFORMED_HANDOFF_VERDICT=0	sh scripts/quality/factory-closure-status-check.sh
+COMMIT_MSG_CHECK_AT_CLOSE	MODE=ACT ACT=ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 PHASE=CLOSE VERDICT=PASS STATUS=PASS	sh scripts/quality/factory-v2-commit-msg-check.sh
+HALT_TRAILER_ON_CLOSE	NONE	the CLOSE message carries no HALT_CLASS or BLOCKS_NEXT trailer
