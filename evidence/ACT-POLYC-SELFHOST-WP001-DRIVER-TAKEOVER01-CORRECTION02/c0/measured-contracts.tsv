@@ -1,0 +1,92 @@
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
+# c0 -- THE MEASURED OUTPUT CONTRACT OF EVERY FROZEN CASE.
+#
+# HOW IT WAS MEASURED
+#
+#   For each row of the frozen case table:
+#     * a FRESH directory was created and the fixtures
+#       (input.HC, other.HC, broken.HC, runtime-other.HC) were copied
+#       into it;
+#     * the inventory was recorded (`ls -1A | sort`);
+#     * the GENUINE selector-OFF compiler was run ONCE in that
+#       directory (serial invocations: the toolchain shares
+#       /tmp/holyc-asm.s as a scratch file):
+#           <G0> --install-dir=<prefix> <argv>
+#     * the new inventory was recorded and diffed against the first;
+#     * every new file was described with `file -b` and sized with
+#       `wc -c`;
+#     * every executable among the new files was RUN and its exit
+#       status recorded.
+#
+# Recorded fields: EXIT = compiler exit status; OUT/ERR = byte sizes of
+# stdout/stderr; FS = the generated filesystem roster as measured;
+# CLASS = the class the CORRECTED oracle assigns from the bytes;
+# RUNTIME = exit status of the produced executable.
+#
+# These are the values frozen into tests/driver-wp001/takeover/cases.tsv.
+# Where the predecessor table disagreed, the discrepancy is recorded
+# explicitly in the DISCREPANCY column rather than silently absorbed.
+
+CASE	EXIT	OUT	ERR	FS	CLASS	SYMBOLS	RUNTIME	DISCREPANCY
+D01_object	0	0	234	case.out.o	OBJECT	_main	-	none
+D02_executable	0	0	0	case.out.o	EXEC	_main	7	none
+D03_assemble_S	0	0	0	case.out.o	ASM	-	-	none
+D04_prec_obj_and_S	0	0	234	case.out.o	OBJECT	_main	-	none
+D05_prec_S_and_obj	0	0	234	case.out.o	OBJECT	_main	-	none
+D06_prec_obj_and_o	0	0	234	case.out.o	OBJECT	_main	-	none
+D07_prec_o_and_obj	0	0	234	case.out.o	OBJECT	_main	-	none
+D08_prec_tokens_and_ast	0	190	0	none	-	-	-	none
+D09_prec_ast_and_tokens	0	190	0	none	-	-	-	none
+D10_prec_repl_and_tokens	0	0	2076	none	-	-	-	none
+D11_prec_dumpir_and_ast	0	151	0	none	-	-	-	none
+D12_stdout_dash	0	283	0	none	-	-	-	none (stdout is ASSEMBLY)
+D13_dash_filename	0	0	0	`-`	ASM	-	-	PREDECESSOR_EXPECTED_NONE_BUT_FILE_EXISTS
+D14_dylib	0	0	609	libcase.out.dylib,libcase.out.a,input.o	DYLIB,ARCHIVE,OBJECT	_main	-	PREDECESSOR_OBSERVED_ONE_OF_THREE
+D15_missing_value	1	0	57	none	-	-	-	none
+D16_unknown_option	1	0	39	none	-	-	-	none
+D17_invalid_combination	1	0	87	none	-	-	-	none
+D18_parse_error	1	0	382	none	-	-	-	none
+D19_help	0	3140	0	none	-	-	-	none
+D20_version	0	200	0	none	-	-	-	none
+D21_terry	0	0	240	none	-	-	-	none
+D22_mem_stats	0	1795	0	a.out	EXEC	_main	7	none
+D23_dump_ir	0	463	0	none	-	-	-	none
+D24_print_ast	0	151	0	none	-	-	-	none
+D25_transpile	0	462	0	none	-	-	-	none
+D26_cfg	0	0	0	input.dot	TEXT	-	-	none
+D27_tokens	0	190	0	none	-	-	-	none
+D28_ast_pipeline	0	0	234	case.out.o	OBJECT	_main	-	none
+D29_multiple_inputs	0	0	234	case.out.o	OBJECT	_main	-	PREDECESSOR_EXPECTED_NONE_BUT_OBJECT_PRODUCED
+D30_target	0	0	234	case.out.o	OBJECT	_main	-	PREDECESSOR_EXPECTED_NONE_BUT_OBJECT_PRODUCED
+
+# INDEPENDENT STRUCTURAL WITNESSES (platform tools, not this oracle)
+# file -b D01 case.out.o   -> Mach-O 64-bit object arm64
+# file -b D02 case.out.o   -> Mach-O 64-bit executable arm64
+# file -b D03 case.out.o   -> assembler source text
+# file -b D14 dylib        -> Mach-O 64-bit dynamically linked shared library arm64
+# file -b D14 archive      -> current ar archive random library
+# file -b D14 input.o      -> Mach-O 64-bit object arm64
+# file -b D22 a.out        -> Mach-O 64-bit executable arm64
+# nm D01 case.out.o        -> T _main      (the symbol is `_main`, measured)
+# nm D14 input.o           -> T _main
+# nm -g D14 dylib          -> T _main
+# ar t D14 archive         -> __.SYMDEF SORTED, input.o
+# cc -c <D13 dash file>    -> exit 0, a 544-byte object (the file really IS assembly)
+# cc -c <garbage>          -> exit 1 (a non-assembly text file is rejected)
+
+# THE DISCREPANCIES THE ACT REQUIRES TO BE REPORTED BEFORE CHANGING THEM
+#
+# D29 and D30: the predecessor table declared expected class NONE. The
+# genuine compiler produces case.out.o in BOTH. The declared NONE was
+# therefore never a statement about the compiler; it was a statement
+# that was never checked. The measured OBJECT is frozen instead.
+#
+# D13: the predecessor table declared NONE and the predecessor runner
+# reported NONE, while `-o -` writes a 283-byte file literally named
+# `-`. The measured ASSEMBLY artifact is frozen instead. `-o-` (D12)
+# remains a DISTINCT case: it writes nothing and emits assembly on
+# stdout.
+#
+# D14: the predecessor table declared DYLIB and the predecessor runner
+# observed one of the THREE files the route writes. The full roster is
+# frozen instead.

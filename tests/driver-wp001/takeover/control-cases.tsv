@@ -1,0 +1,38 @@
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
+#
+# THE CONTROLLED WITNESS TABLE.
+#
+# Each row drives the DETERMINISTIC COMPILER STAND-IN
+# (tools/quality/wp001-driver-takeover01-oracle-controls.HC) through the
+# SAME differential runner, the SAME table parser and the SAME
+# validation code the production matrix uses. The stand-in materializes
+# one KNOWN artifact combination; the runner must judge it.
+#
+# Format: identical to cases.tsv (case_id, argv, exit, stdout_kind,
+# stdout_nonempty, fs_roster, required_symbols, runtime_exit).
+#
+# The expectations below are the CORRECT contract for the case, so a
+# corrected oracle FAILS the row whenever the stand-in's artifact
+# contradicts it, and PASSES it when the artifact satisfies it (W6).
+#
+# --- W1: an artifact where the case expects NONE ---------------------------
+W1_IDENTICAL_UNEXPECTED_OBJECT	unexpected-object input.HC	0	NONE	NO	NONE	NONE	NONE
+# --- W2: MH_BUNDLE written under the dylib name ---------------------------
+W2_BUNDLE_AS_DYLIB	bundle-as-dylib case.out input.HC	0	NONE	NO	libcase.out.dylib:DYLIB	NONE	NONE
+# --- W3: the observed artifact is identical, the companion is not ---------
+W3_SECOND_ARTIFACT_CHANGED	second-changed case.out input.HC	0	NONE	NO	libcase.out.dylib:DYLIB,libcase.out.a:ARCHIVE,input.o:OBJECT	_main	NONE
+# --- W4a: class-valid object for the WRONG architecture -------------------
+W4A_WRONG_ARCH	wrong-arch input.HC	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+# --- W4b: class-valid object MISSING the required symbol ------------------
+W4B_MISSING_SYMBOL	missing-symbol input.HC	0	NONE	NO	case.out.o:OBJECT	_main	NONE
+# --- W4c: executable whose RUNTIME RESULT is not the frozen one -----------
+W4C_BAD_RUNTIME	bad-runtime input.HC	0	NONE	NO	case.out.o:EXEC	_main	7
+# --- W5: 17-byte ELF magic file -------------------------------------------
+W5_TRUNCATED_ELF	truncated-elf input.HC	0	NONE	NO	case.out.o:OBJECT	NONE	NONE
+# --- W6: the file literally named `-` -------------------------------------
+# This row is the ONE controlled witness that must PASS: the stand-in
+# produces exactly the artifact the contract names.
+W6_DASH_FILE_OBSERVED	dash-file input.HC	0	NONE	NO	-:ASM	NONE	NONE
+# --- W6b/W6c: the same artifact, corrupted or missing ---------------------
+W6B_DASH_FILE_CORRUPT	dash-file-corrupt input.HC	0	NONE	NO	-:ASM	NONE	NONE
+W6C_DASH_FILE_MISSING	dash-file-missing input.HC	0	NONE	NO	-:ASM	NONE	NONE

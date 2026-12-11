@@ -1,0 +1,175 @@
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
+# c0 -- ENTRY IDENTITY AND BASELINE.
+#
+# Every row below was produced by a command run against the ENTRY tree.
+# The file records FACTS, not intentions.
+
+# --------------------------------------------------------------------
+# 1. ENTRY IDENTITY (git)
+# --------------------------------------------------------------------
+FIELD	VALUE	COMMAND
+BRANCH	main	git branch --show-current
+ENTRY_HEAD	b04994d8e32410033aeacc2ffc683a1aaf5161ba	git rev-parse HEAD
+ENTRY_TREE	96f7c762e9a2bbfbf7667016eb50723635ebe303	git rev-parse HEAD^{tree}
+WORKTREE	clean(empty porcelain)	git status --porcelain=v1
+REPLACE_REFS	none(empty)	git replace -l
+
+# --------------------------------------------------------------------
+# 2. PREDECESSOR CLOSURE
+#
+# CORRECTION01 is TERMINAL on the entry tree and its Factory-v2 range
+# validates. This ACT therefore opens as a NEW correction rather than
+# appending to a closed one.
+# --------------------------------------------------------------------
+PREDECESSOR_ACT	ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION01
+PREDECESSOR_ENTRY	16a7fc93ab36de713d090b2b97b7454247ea1157
+PREDECESSOR_CLOSE	b04994d8e32410033aeacc2ffc683a1aaf5161ba
+PREDECESSOR_COMMITS	4
+PREDECESSOR_VERDICT	PASS_WITH_RESIDUE
+PREDECESSOR_RANGE_STATUS	PASS	./scripts/quality/factory-v2-range-check.sh ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION01 b04994d8e32410033aeacc2ffc683a1aaf5161ba
+
+# --------------------------------------------------------------------
+# 3. ENTRY FILE DIGESTS (sha256)
+# --------------------------------------------------------------------
+DIGEST_TOOLS_QUALITY_WP001_DRIVER_TAKEOVER01_DIFF_HC	1fe6d03bc79f5362a0f5868fa46e65b9e9495afe61eab78f4d9693e077f16d62	tools/quality/wp001-driver-takeover01-diff.HC
+DIGEST_TESTS_DRIVER_WP001_TAKEOVER_CASES_TSV	739503566137cf606df03742b0fba4ed1445e38332c705f69c5f9888d9cb7529	tests/driver-wp001/takeover/cases.tsv
+DIGEST_TOOLS_BOOTSTRAP_SELFHOST_DRIVER_WP001_HC	7e3dc39d10d9026b30beafbc63304c1a81a4d92fb31a6417390a1011c38ecad2	tools/bootstrap/selfhost-driver-wp001.HC
+DIGEST_SRC_MAIN_C	3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	src/main.c
+DIGEST_SRC_CLI_C	6b7459adf57b28db10e8440c1591a1e204920190255df794d089bbde1a9c6a90	src/cli.c
+
+# --------------------------------------------------------------------
+# 4. THE TWO PRODUCTION COMPILER GENERATIONS
+#
+# Both are built from the SAME clean entry revision (no src file is
+# newer than either binary: `find src -newer <binary> -type f` is
+# empty for both). They differ ONLY in the PolyC driver selector:
+#
+#   G0 = selector OFF -> the legacy C route decision (independent oracle)
+#   G1 = selector ON  -> the compiled PolyC driver owns the decision
+#
+# Both use the SAME build type (Release), the SAME install prefix
+# (build/test-prefix), the SAME target and the SAME runtime.
+# --------------------------------------------------------------------
+G0_PATH	build/driver-wp001-correction03/off/hcc
+G0_SHA256	e335d545b9f6c5fcc3fa63ac68f615efe68444484cff046d7f9c7afb8f18e6ad
+G0_SELECTOR	HCC_USE_SELFHOST_DRIVER_WP001=OFF
+G1_PATH	build/driver-wp001-correction03/on/hcc
+G1_SHA256	3b999c57de2cd78f602fcc873d7e47404f6b98005f58d1fe5c43abb80afa2e51
+G1_SELECTOR	HCC_USE_SELFHOST_DRIVER_WP001=ON
+BUILD_TYPE	Release
+INSTALL_PREFIX	build/test-prefix
+# The two generations are DEMONSTRABLY current for the committed entry
+# sources: MAKE reports both file targets up-to-date against their real
+# prerequisites, and no file under src/ is newer than either binary.
+G0_MAKE_Q_EXIT	0	`make -q build/driver-wp001-correction03/off/hcc` (0 = up to date)
+G1_MAKE_Q_EXIT	0	`make -q build/driver-wp001-correction03/on/hcc` (0 = up to date)
+G0_NEWER_SRC_COUNT	0	find src -newer build/driver-wp001-correction03/off/hcc -type f | wc -l
+G1_NEWER_SRC_COUNT	0	find src -newer build/driver-wp001-correction03/on/hcc -type f | wc -l
+G0_FILE	binary	file -> Mach-O 64-bit executable arm64
+G1_FILE	binary	file -> Mach-O 64-bit executable arm64
+RUNNER_PATH	build/wp001-takeover-diff
+RUNNER_SHA256_ENTRY	432d9f457e93c5347651d9fce0a6eaabce6b4327aba1d16a8004f1645a2a098d
+
+# --------------------------------------------------------------------
+# 5. ENTRY BASELINE MATRIX (the result this ACT must NOT mistake for
+#    acceptance)
+#
+# The %P placeholder is expanded to the compiler's --install-dir option
+# before the table is handed to the runner, because the runner prepends
+# the compiler path itself.
+# --------------------------------------------------------------------
+BASELINE_COMMAND	./build/wp001-takeover-diff /tmp/wp001c02/cases-subst.tsv <G0> <G1> /tmp/wp001c02/work
+BASELINE_CASES	30
+BASELINE_DISAGREE	0
+BASELINE_DIFFERENTIAL	PASS
+BASELINE_EXIT	0
+
+# The per-case entry observations. D13 is reported NONE although the
+# compiler really writes a file literally named `-`; D29 and D30 are
+# reported OBJECT although the table expects NONE. Those are the W6/W1
+# relevance witnesses developed in c0/red-witnesses.tsv.
+CASE	D01_object	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D02_executable	G0=0/EXEC	G1=0/EXEC	AGREE
+CASE	D03_assemble_S	G0=0/ASM	G1=0/ASM	AGREE
+CASE	D04_prec_obj_and_S	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D05_prec_S_and_obj	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D06_prec_obj_and_o	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D07_prec_o_and_obj	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D08_prec_tokens_and_ast	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D09_prec_ast_and_tokens	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D10_prec_repl_and_tokens	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D11_prec_dumpir_and_ast	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D12_stdout_dash	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D13_dash_filename	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D14_dylib	G0=0/DYLIB	G1=0/DYLIB	AGREE
+CASE	D15_missing_value	G0=1/NONE	G1=1/NONE	AGREE
+CASE	D16_unknown_option	G0=1/NONE	G1=1/NONE	AGREE
+CASE	D17_invalid_combination	G0=1/NONE	G1=1/NONE	AGREE
+CASE	D18_parse_error	G0=1/NONE	G1=1/NONE	AGREE
+CASE	D19_help	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D20_version	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D21_terry	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D22_mem_stats	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D23_dump_ir	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D24_print_ast	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D25_transpile	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D26_cfg	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D27_tokens	G0=0/NONE	G1=0/NONE	AGREE
+CASE	D28_ast_pipeline	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D29_multiple_inputs	G0=0/OBJECT	G1=0/OBJECT	AGREE
+CASE	D30_target	G0=0/OBJECT	G1=0/OBJECT	AGREE
+
+# --------------------------------------------------------------------
+# 6. RED QUALIFICATION -- CONTROLLED WITNESSES (the ENTRY oracle)
+#
+# The deterministic compiler stand-in
+# (tools/quality/wp001-driver-takeover01-oracle-controls.HC, mode
+# `standin`) materializes one KNOWN artifact combination per case and
+# the ENTRY runner compares the two producers. Every row below returned
+# AGREE, i.e. the ENTRY oracle accepted a case whose artifacts
+# CONTRADICT the case's real contract. That is the defect being
+# repaired; the exit status of the whole run was 0 and the runner
+# printed DIFFERENTIAL=PASS.
+#
+# COMMAND:
+#   WP001_CONTROL_HCC=<G0> WP001_CONTROL_PREFIX=<prefix> \
+#   ./build/wp001-takeover-diff tests/driver-wp001/takeover/control-cases.tsv \
+#       <standin> <standin> <work>
+# --------------------------------------------------------------------
+RED_CONTROLLED_COMMAND	./build/wp001-takeover-diff control-cases.tsv <standin> <standin> <work>
+RED_CONTROLLED_CASES	8
+RED_CONTROLLED_DISAGREE	0
+RED_CONTROLLED_DIFFERENTIAL	PASS	(false green)
+RED_CONTROLLED_EXIT	0
+W1_IDENTICAL_UNEXPECTED_OBJECT	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W1_EXPECTED_NONE_NOT_ENFORCED	ARTIFACT=case.out.o produced by both producers while the case expects NONE
+W2_BUNDLE_AS_DYLIB	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W2_MH_BUNDLE_ACCEPTED_AS_DYLIB	ARTIFACT=MH_BUNDLE(filetype 8) written as libcase.out.dylib
+W3_SECOND_ARTIFACT_CHANGED	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W3_ARTIFACT_COUNT_IS_NOT_A_COUNT	ARTIFACT=third artifact (input.o) differs between producers, oracle observes one file
+W4A_WRONG_ARCH	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W4_ARCHITECTURE_NOT_OBSERVED	ARTIFACT=x86_64 Mach-O object accepted for an arm64 target
+W4B_MISSING_SYMBOL	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W4_REQUIRED_SYMBOLS_NOT_OBSERVED	ARTIFACT=object defining Other() and not Main()
+W4C_BAD_RUNTIME	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W4_EXECUTION_RESULT_NOT_OBSERVED	ARTIFACT=executable returning 3 where the fixture contract is 7
+W5_TRUNCATED_ELF	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W5_ELF_READS_BEYOND_LOGICAL_LENGTH	ARTIFACT=17-byte ELF-magic file classified ET_REL from byte 17
+W6_DASH_FILE_NOT_OBSERVED	ENTRY_VERDICT=AGREE	ENTRY_RESULT=DIFFERENTIAL_PASS	DEFECT=W6_DASH_NAMED_FILE_NEVER_OBSERVED	ARTIFACT=a real assembly file literally named `-` exists and is invisible to the oracle
+
+# --------------------------------------------------------------------
+# 7. RED QUALIFICATION -- GENUINE PRODUCTION WITNESSES
+#
+# The same defects are relevant to the SHIPPED matrix: the real
+# selector-OFF compiler produces these outputs, and the ENTRY runner
+# either reports NONE or reports a single artifact.
+#
+# COMMAND (serial, one compiler invocation at a time; the toolchain
+# shares /tmp/holyc-asm.s):
+#   <G0> --install-dir=<prefix> -S input.HC -o -
+#   <G0> --install-dir=<prefix> -lib case.out input.HC
+#   <G0> --install-dir=<prefix> -c input.HC other.HC -o case.out.o
+#   <G0> --install-dir=<prefix> --target=aarch64-apple-darwin -c input.HC -o case.out.o
+# --------------------------------------------------------------------
+PROD_WITNESS_D13	EXIT=0	FILESYSTEM="-" present	FILE_SIZE=283	RUNNER_REPORTS=G0=0/NONE G1=0/NONE AGREE	CASE_TABLE_EXPECTS=0(NONE)	VERDICT=FALSE_GREEN
+PROD_WITNESS_D14	EXIT=0	FILESYSTEM=libcase.out.dylib,libcase.out.a,input.o	RUNNER_COUNTS=1	RUNNER_REPORTS=G0=0/DYLIB G1=0/DYLIB AGREE	CASE_TABLE_EXPECTS=4(DYLIB)	VERDICT=FALSE_GREEN_WRT_COUNT_AND_ROSTER
+PROD_WITNESS_D29	EXIT=0	FILESYSTEM=case.out.o present	RUNNER_REPORTS=G0=0/OBJECT G1=0/OBJECT AGREE	CASE_TABLE_EXPECTS=0(NONE)	VERDICT=EXPECTATION_CONTRADICTS_MEASURED_BEHAVIOUR
+PROD_WITNESS_D30	EXIT=0	FILESYSTEM=case.out.o present	RUNNER_REPORTS=G0=0/OBJECT G1=0/OBJECT AGREE	CASE_TABLE_EXPECTS=0(NONE)	VERDICT=EXPECTATION_CONTRADICTS_MEASURED_BEHAVIOUR
+
+# Independent structural witnesses for the D14 roster (`file -b`):
+D14_WITNESS_DYLIB	Mach-O 64-bit dynamically linked shared library arm64
+D14_WITNESS_ARCHIVE	current ar archive random library
+D14_WITNESS_OBJECT	Mach-O 64-bit object arm64
