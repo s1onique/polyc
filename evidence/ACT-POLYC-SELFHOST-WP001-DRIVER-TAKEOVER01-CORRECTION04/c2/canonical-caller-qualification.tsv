@@ -1,0 +1,10 @@
+CALLER	Makefile:wp001-takeover-execute
+BUILD_ONLY_CALLER	Makefile:wp001-takeover-diff (preserved, unchanged semantics)
+EXECUTES_MATRIX	YES
+EXECUTES_CONTROLS	YES
+ABSOLUTE_PRODUCERS	YES ($(CURDIR)/hcc)
+PREFIX_EXPANSION	YES (%P -> --install-dir=$(TEST_PREFIX), derived table in build/wp001-takeover-run)
+SERIALIZED	YES (exclusive build/wp001-takeover.lock)
+STATUS_PROPAGATION	implemented for both phases (differential_exit / controls_exit)
+POSITIVE_RUN	WP001_TAKEOVER_EXECUTE=PASS exit 0, lock released
+ADVERSE_PROPAGATION_EXERCISED	NO - AC23 remains UNPROVEN

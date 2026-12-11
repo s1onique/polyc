@@ -1,0 +1,19 @@
+GROUP	OBLIGATION	STATE	EVIDENCE
+C0	identity, ancestry, contract binding, baseline, RED witnesses	COMPLETE	c0/*
+C1	W1..W8 implementation and witnesses	COMPLETE	c1/*
+C2	M01..M16 campaign	EXECUTED 16/16; 15 KILLED, M10 SURVIVED	c2/mutation-*
+C2	production differential and negative controls	PASS	c2/production-differential.tsv, c2/oracle-negative-controls.tsv
+C2	canonical caller	PASS (positive); adverse propagation NOT_EXERCISED	c2/canonical-caller-qualification.tsv
+C2	parser conservation	NOT_RUN	c2/parser-conservation.tsv
+C2	lexer conservation	NOT_RUN	c2/lexer-conservation.tsv
+C2	driver causal conservation	NOT_RUN	c2/driver-causal-conservation.tsv
+C2	source and historical evidence conservation	PASS	c2/source-conservation.tsv, c2/historical-evidence-conservation.tsv
+C2	gate-fast	PASS	c2/gates.tsv
+C2	gate-push, append-only suite, range check	NOT_RUN	c2/gates.tsv
+C3	CLOSE and external terminality receipt	NOT_ATTEMPTED	no CLOSE exists; range RED,IMPL,EVIDENCE
+RESIDUE	M10 survives: the archive-member-only witness does not isolate the OB_MEMDIG predicate	P0	c2/mutation-qualification-summary.tsv
+RESIDUE	python3 was invoked once to rewrite the M02 row of c1/mutation-manifest.tsv, which F-NO-PYTHON forbids	P0 (process violation, disclosed)	this record
+RESIDUE	AC16, AC23, AC25, AC26, AC27, AC29, AC33, AC34 unproven	P0 for closure	c2/acceptance-status.tsv
+DEFERRED	D01 legacy C lexer EOF overread; D02 multi-input semantic contract; D03 static-array defect; D04 cross-platform; D05 assembler scratch file; D06 parallel build race; D07 unconsumed driver exports; D08 WP-002; D09 binary-verification infrastructure; D10 historical Factory lifecycle remediation	NOT_IMPLEMENTED	ACT section 16
+ACT_VERDICT	NONE	this commit carries no ACT-Verdict trailer; the ACT is not closed	-
+ACT_DISPOSITION	INCOMPLETE (RED,IMPL,EVIDENCE committed; CLOSE not attempted)	-	-

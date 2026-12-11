@@ -1,0 +1,36 @@
+AC_ID	REQUIREMENT	SUBJECT_SHA	EVIDENCE_REFERENCE	EXECUTION_STATUS	VERDICT	REASON
+AC01	Entry identity established	d8f302a0	c0/entry-identity.tsv	MEASURED	PASS	HEAD d8f302a0 tree 986fa0e7 branch main, no replace refs
+AC02	Predecessor terminality and ancestry verified	2fed7b01..d8f302a0	c0/history-conservation.tsv	MEASURED	PASS	CORRECTION02 CLOSE preserved; CORRECTION03 PRESERVED_UNCLOSED
+AC03	Entry production matrix reproduced	d8f302a0	c0/baseline.tsv	30/30	PASS	DIFFERENTIAL=PASS
+AC04	Entry negative-control suite reproduced	d8f302a0	c0/baseline.tsv	16/16	PASS	SUITE=PASS
+AC05	W1-W8 independently classified	d8f302a0	c0/red-witnesses.tsv	MEASURED	PASS	seven executable false greens plus one source-confirmed
+AC06	Malformed runtime expectations rejected (incl. ParseInt boundary)	ff4fdc52	c1/integer-boundaries.tsv	17 rows	PASS	all overflow inputs TABLE_REJECTED; maximum accepted
+AC07	Mandatory missing observations invalidate cases	ff4fdc52	c1/observation-presence.tsv	MEASURED	PASS	entry 0 -> corrected 32 INVALID
+AC08	Capacity failures cannot silently pass	ff4fdc52	c1/capacity-conservation.tsv	MEASURED	PASS	INVALID_OBSERVATIONS=32; oversized table refused -6
+AC09	Fixture modifications, removals and replacements detected	ff4fdc52	c1/filesystem-integrity.tsv	MEASURED	PASS	fixture-mutated -> INVALID_OBSERVATION
+AC10	Setup and enumeration failures invalidate observations	ff4fdc52	c2/mutation-results.tsv (M13)	MEASURED	PASS	empty fixture directory -> INVALID_OBSERVATION
+AC11	Unexpected bounded-domain output detected	ff4fdc52	c2/oracle-negative-controls.tsv	16/16	PASS	NC07 extra-artifact sensitive
+AC12	Archive normalization policy matches implementation	ff4fdc52	c1/archive-equivalence.tsv	MEASURED	PASS	raw digest excluded, member identity compared
+AC13	Independent archive-member mutation detected	ff4fdc52	c1/archive-equivalence.tsv	MEASURED	PASS	W4B PRODUCERS_DISAGREE
+AC14	Independent companion-object mutation detected	ff4fdc52	c1/archive-equivalence.tsv	MEASURED	PASS	W4A PRODUCERS_DISAGREE
+AC15	Undefined symbols cannot satisfy definition contracts	ff4fdc52	c2/mutation-results.tsv (M06)	MEASURED	PASS	undefined `_main` rejected
+AC16	Symbol observation failures invalidate applicable observations	ff4fdc52	c1/symbol-definitions.tsv	NOT_WITNESSED	UNPROVEN	predicate implemented; no executed witness
+AC17	Exact eight-field grammar enforced	ff4fdc52	c2/mutation-results.tsv (M04)	MEASURED	PASS	nine-field row rejected
+AC18	Unsupported expectation combinations rejected	ff4fdc52	c1/table-grammar.tsv	MEASURED	PASS	NONE/YES and duplicate path rejected
+AC19	Existing NC01-NC16 remain passing	ff4fdc52	c2/oracle-negative-controls.tsv	16/16	PASS	SUITE=PASS
+AC20	Mandatory assertion mutation manifest executed	ff4fdc52	c2/mutation-executions.tsv	16/16 executed	PASS	all sixteen mutant binaries built and run
+AC21	No unresolved surviving mandatory non-equivalent mutant	ff4fdc52	c2/mutation-qualification-summary.tsv	MUTANTS_SURVIVED=1	FAIL	M10 survives; remediation per section 10.4 not completed
+AC22	All canonical callers inventoried and qualified	ff4fdc52	c2/canonical-caller-qualification.tsv	MEASURED	PASS	build-only and executing caller inventoried
+AC23	Canonical adverse result propagates failure	ff4fdc52	c2/canonical-caller-qualification.tsv	NOT_EXERCISED	UNPROVEN	propagation path present, adverse run not performed
+AC24	Corrected production matrix passes all 30 cases	ff4fdc52	c2/production-differential.tsv	30/30	PASS	DIFFERENTIAL=PASS
+AC25	Parser conservation passes	ff4fdc52	c2/parser-conservation.tsv	NOT_RUN	UNPROVEN	not executed in this session
+AC26	Lexer conservation passes	ff4fdc52	c2/lexer-conservation.tsv	NOT_RUN	UNPROVEN	not executed in this session
+AC27	Driver causal witness conserved	ff4fdc52	c2/driver-causal-conservation.tsv	NOT_RUN	UNPROVEN	not executed in this session
+AC28	Production compiler delta is zero	d8f302a0..ff4fdc52	c2/source-conservation.tsv	MEASURED	PASS	no src/, src/holyc-lib/, tools/bootstrap/ or scripts/quality/ delta
+AC29	Canonical fast and push gates pass	ff4fdc52	c2/gates.tsv	gate-fast PASS, gate-push NOT_RUN	UNPROVEN	push gate not executed
+AC30	Historical evidence remains immutable	d8f302a0..ff4fdc52	c2/historical-evidence-conservation.tsv	MEASURED	PASS	zero delta outside CORRECTION04
+AC31	Remaining compiler findings registered separately	ff4fdc52	c2/final-obligation-accounting.tsv	MEASURED	PASS	D01..D10 plus M10 registered, not implemented
+AC32	All evidence bound to actual subjects	ff4fdc52	c2/**	MEASURED	PASS	every record names its command, binary sha or witness
+AC33	Factory-v2 lifecycle validated	ff4fdc52	c2/gates.tsv	NO_CLOSE	UNPROVEN	no CLOSE commit exists
+AC34	External post-CLOSE terminality receipt produced	-	c3/terminality-plan.tsv	NOT_PRODUCIBLE	UNPROVEN	no CLOSE exists
+AC35	No push, history rewrite or unauthorized change	ff4fdc52	c2/source-conservation.tsv	MEASURED	PASS	no push, no rewrite, changed paths limited to the authorized set

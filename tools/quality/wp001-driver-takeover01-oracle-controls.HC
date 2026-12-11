@@ -771,10 +771,22 @@ static I32 CtlStandin(U8 *scenario) {
     if (st != 0) return st;
     st = CtlRun4(hcc, " --install-dir=", prefix, " -c tamper/input.HC -o tamper/input.o");
     if (st != 0) return st;
-    return CtlRun("ar r libcase.out.a tamper/input.o && rm -rf tamper");
+    return CtlRun("ar d libcase.out.a input.o >/dev/null 2>&1 && ar r libcase.out.a tamper/input.o >/dev/null 2>&1 && rm -rf tamper");
+  }
+
+  // M11 -- the SAME `-lib` route, but the second producer compiles two
+  // seconds later, so the member mtimes (and therefore the raw archive
+  // bytes) differ while every member PAYLOAD is identical. This is the
+  // witness for the authorized normalization policy: an oracle that
+  // compares raw archive bytes must report a nondeterministic
+  // disagreement here.
+  if (CtlEq(scenario, "delayed-lib")) {
+    if (g1 == 1) CtlRun("sleep 2");
+    return CtlRun4(hcc, " --install-dir=", prefix, " -lib case.out input.HC");
   }
 
   "REASON_DETAIL=standin: unknown scenario\n";
+
   return 2;
 }
 

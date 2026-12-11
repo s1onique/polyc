@@ -1,0 +1,7 @@
+GATE	COMMAND	EXIT	RESULT	SUBJECT
+commit-message	scripts/quality/factory-v2-commit-msg-check.sh <msg>	0	STATUS=PASS for the RED, IMPL and EVIDENCE messages	82b3f460 / c924b81d / 86042f3f / ff4fdc52
+patch-hygiene	git diff --cached --check	0	clean	staged sets
+fast	scripts/quality/gate-fast.sh	0	STATUS=PASS VERDICT=PASS (factory-closure-status PAIR_OK=73, large-file-guard PASS)	ff4fdc52 tree
+push	make gate-push	NOT_RUN	-	-
+append-only	scripts/quality/factory-append-only-test.sh	NOT_RUN	-	-
+range	factory-v2-range-check.sh <ACT-ID> <CLOSE>	NOT_RUN	re CLOSE has not been created	-
