@@ -1,0 +1,80 @@
+# ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02
+# c2 -- CONSERVATION.
+#
+# Every row is a command that was actually run on this tree after the
+# correction, with its observed result.
+
+# --------------------------------------------------------------------
+# 1. PRODUCTION SEMANTIC DELTA
+#
+# The ACT forbids touching the compiler. This is the measurement.
+# --------------------------------------------------------------------
+PRODUCTION_DELTA	git diff --stat -- src tools/bootstrap	EMPTY (no changed file)
+SRC_MAIN_C_SHA256	3a1e47340a3c40751a281b2d3679d985325228404c326bc980c6e10cf437990f	unchanged from entry
+SRC_CLI_C_SHA256	6b7459adf57b28db10e8440c1591a1e204920190255df794d089bbde1a9c6a90	unchanged from entry
+DRIVER_SUBJECT_SHA256	7e3dc39d10d9026b30beafbc63304c1a81a4d92fb31a6417390a1011c38ecad2	unchanged from entry
+PRODUCTION_SEMANTIC_DELTA	0	measured, not asserted
+
+# The changed/new paths of this ACT, for comparison:
+#   M tools/quality/wp001-driver-takeover01-diff.HC        (the oracle)
+#   M tests/driver-wp001/takeover/cases.tsv                (the table)
+#   ?? tools/quality/wp001-driver-takeover01-oracle-controls.HC
+#   ?? tests/driver-wp001/takeover/control-cases.tsv
+#   ?? tests/driver-wp001/takeover/fixtures/
+#   ?? evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02/
+
+# --------------------------------------------------------------------
+# 2. PARSER
+#
+# MEASURED: the canonical parser suite PASSES, including the
+# four-generation fixed point, the negative control and the mutation
+# load-bearing check.
+#
+# DISCLOSED LIMITATION, NOT A CLAIM: the predecessor recorded
+# `ASSERTIONS=376/376 BLOCKS=90 MD5=b6f117eb1386ca80f81bc06226e2a741`.
+# The current `parser-padding-test` target does not PRINT that count or
+# that digest, and the number is not recoverable from any command in
+# this tree, so it is NOT re-derived here and is NOT reported as a
+# fresh observation. The conservation evidence for this ACT is the
+# passing suite below.
+# --------------------------------------------------------------------
+PARSER_TARGET	make parser-padding-test
+PARSER_RESULT	PARSER_PADDING_TEST=PASS
+PARSER_EXIT	0
+PARSER_FIXEDPOINT	PARSER_PADDING_4GEN_FIXEDPOINT=PASS
+PARSER_NEGATIVE_CONTROL	PARSER_PADDING_NEGATIVE_CONTROL=PASS
+PARSER_MUTATION_LOAD_BEARING	PARSER_PADDING_MUTATION_LOAD_BEARING=PASS
+PARSER_ASSERTION_COUNT_NOT_REPRINTED	376/376 MD5 b6f117eb... is the predecessor's record; not re-derived
+
+# --------------------------------------------------------------------
+# 3. LEXER
+# --------------------------------------------------------------------
+LEXER07_TARGET	make lexer07-direct-differential
+LEXER07_RESULT	ACT_SELFHOST_LEXER02_DIRECT_DIFF_PASS=89 DIRECT_DIFF_FAIL=0 STATUS=PASS LEXER07_DIRECT_DIFFERENTIAL=PASS
+LEXER08_TARGET	make lexer08-direct-differential
+LEXER08_RESULT	DIRECT_DIFFERENTIAL_PASS=45 DIRECT_DIFFERENTIAL_FAIL=0 STATUS=PASS
+LEXER09_TARGET	make lexer09-direct-differential
+LEXER09_RESULT	DIRECT_DIFFERENTIAL_PASS=23 DIRECT_DIFFERENTIAL_FAIL=0 STATUS=PASS
+
+# --------------------------------------------------------------------
+# 4. GATES
+# --------------------------------------------------------------------
+GATE_FAST	make gate-fast	VERDICT=PASS	EXIT=0
+GATE_PUSH	make gate-push	VERDICT=PASS (CHECK=lsp 43/43, CHECK=diff-check PASS, POLYC_GATE_RANGE_MODE=tip)	EXIT=0
+
+# --------------------------------------------------------------------
+# 5. WP-001 CAUSAL AND DORMANCY PROOFS
+#
+# The compiled conflict-predicate RED links the REAL production driver
+# subject and calls the REAL exported predicate. It must NOT fire: the
+# predicate's observable behaviour is already correct, and this ACT did
+# not touch it.
+# --------------------------------------------------------------------
+WP001_CONFLICT_RED	./build/wp001-takeover-conflict-red	WP001_EMIT_LLVM_CONFLICT_RED=NOT_FIRED	EXIT=0
+WP001_DIFFERENTIAL_TARGET	make wp001-takeover-diff	up to date; the runner executes in c2/production-differential.tsv
+WP001_DRIVER_SUBJECT	build/wp001-driver-subject.o	identity conserved (digest above)
+
+# The two compiler generations used by this ACT are the SAME binaries
+# the predecessor's causal work used: G0 is the selector-OFF C oracle,
+# G1 the selector-ON PolyC-authority compiler, and both are current for
+# the committed entry sources (`make -q` exit 0, no src file newer).

@@ -9998,3 +9998,39 @@ CORRECTION03 was closed.
 
 See `docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01.md`
 and `evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01/`.
+
+### `ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02`
+
+**Successor registration.** The WP-001 G0/G1 differential oracle was
+corrected after six independently reproduced false positives (W1..W6)
+were frozen as binding requirements: an artifact produced for a case
+expecting NONE was accepted; `MH_BUNDLE` was accepted as `MH_DYLIB`; the
+"artifact count" was 0 or 1; architecture, required symbols and the
+runtime result were advertised and never checked; the ELF branch read
+past a truncated file's logical length and ignored its `path`; and the
+file literally named `-` was never observed.
+
+The oracle now observes one invocation as a COMPLETE bounded observation
+and requires THREE independent predicates per case -- observation
+validity, expected behaviour and differential equivalence -- so two
+invalid or two unexpected outputs can no longer pass. The case table is
+one keyed eight-field table consumed exactly once, and every expectation
+is a MEASURED fact (D13 `-:ASM`, D14 the three-artifact roster, D29/D30
+`case.out.o:OBJECT`, D02/D22 runtime 7, D26 `input.dot:TEXT`). The
+required symbol is the measured `_main` (and `_Other` for the
+multi-input route), not an assumed one.
+
+Measured on the corrected tree: `CASES=30 CASES_EXECUTED=30
+INVALID_OBSERVATIONS=0 G0_EXPECTATION_FAILURES=0
+G1_EXPECTATION_FAILURES=0 G0_G1_DISAGREEMENTS=0 DIFFERENTIAL=PASS`;
+negative controls `SUITE_CONTROLS=16 SUITE_SENSITIVE=16 SUITE=PASS`;
+parser suite PASS; LEXER07/08/09 89/45/23; conflict RED NOT_FIRED;
+`gate-fast` PASS; `gate-push` PASS. The production semantic delta is
+ZERO: this ACT changes verification, not compiler ownership.
+
+The `LEGACY_C_LEXER_EOF_OVERREAD` remains a separately confirmed
+compiler defect (`src/lexer.c`, `lexNextChar`) and is NOT repaired here.
+
+Evidence: `evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION02.md`.
