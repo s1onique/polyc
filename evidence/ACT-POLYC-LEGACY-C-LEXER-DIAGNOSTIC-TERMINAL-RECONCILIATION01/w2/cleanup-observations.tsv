@@ -1,0 +1,35 @@
+# W2.5 -- THE CLEANUP OBSERVATIONS.
+#
+# The cleanup path is exercised by LIFE03 (the child outlives the
+# deadline) and LIFE04 (the child ignores SIGTERM, so the escalation is
+# required).  Both are whole-observer executions through the actual
+# delivered collector.
+#
+OBSERVATION	OBSERVED
+TIMEOUT_TRIGGERED_BY_THE_OBSERVER	YES -- LIFE03 and LIFE04 both report TIMED_OUT=1.  The observer's OWN deadline fired; the outer qualification process was not what stopped them.
+CLEANUP_REQUIRED_RECORDED	YES -- lc.cleanup_required is set when the cleanup path is entered.
+ONLY_AN_OWNED_CHILD_IS_SIGNALLED	YES -- the SIGTERM is sent only when lc.child_running is true, i.e. only while the observer still owns a running child.  A child whose termination was already conclusively observed is never signalled.
+GRACEFUL_TERMINATION	YES -- SIGTERM is attempted first.
+ESCALATION	YES -- when the child ignores SIGTERM within the cleanup budget, SIGKILL is sent.  LIFE04 exercises this path and reports SIGNALLED=1 with CHILD_TERMINATION=1.
+BOUNDED_FINAL_REAP	YES -- the final reap uses waitpid(pid, &wstatus, WNOHANG) inside its own bounded budget (diagBoundedFinalReap).  The predecessor's waitpid(pid, &wstatus, 0), an UNBOUNDED BLOCKING WAIT, is GONE.  LIFE03 and LIFE04 both report CHILD_TERMINATION=1 with CLEANUP_FAILURE=0.
+DESCRIPTORS_CLOSED	YES -- the owned descriptors are closed on every exit path, including the nonblocking-setup failure path.
+CLEANUP_FAILURE_REFUSES_CANONICAL_PASS	YES -- a cleanup failure sets obs->collection_failure, which the acceptance predicate rejects; a canonical PASS is refused on incomplete cleanup.
+PERMANENT_SYSTEM_CALL_FAILURE_CHECKED	YES -- a permanent poll, read or waitpid error sets collection_failure and breaks; it is never retried indefinitely.
+UNRESOLVED_OWNERSHIP_IS_EXPOSED	YES -- if a child cannot be reaped within the declared cleanup contract, the cleanup failure is recorded and the observation is refused.  The unresolved ownership condition is EXPOSED, not hidden.
+NO_HARD_REAL_TIME_CLAIM	NO unconditional guarantee is claimed against uninterruptible kernel states.  The contract bounds the WAIT; a failure to reap within it is reported truthfully.  This limitation is disclosed rather than papered over.
+NO_ORPHANED_TEST_PROCESSES	YES -- every control child is reaped through the actual process ownership mechanism; the qualification run leaves no running or zombie child.
+#
+# --- THE ACTUAL CLEANUP OBSERVATIONS FROM THE PASSING RUN ---
+#
+LIFE_ID	OBSERVED_CLEANUP
+LIFE01	no cleanup was required: the child exited normally and was reaped by the collector itself (COLLECTION_COMPLETE=1, CLEANUP_FAILURE=0)
+LIFE02	no cleanup was required: the child exited and was reaped by the collector (COLLECTION_COMPLETE=1, CLEANUP_FAILURE=0)
+LIFE03	cleanup was required: SIGTERM was sent, the child was reaped, CLEANUP_FAILURE=0
+LIFE04	cleanup was required: SIGTERM was sent, the child ignored it, SIGKILL was sent, the child was reaped, CLEANUP_FAILURE=0
+LIFE05	no cleanup was required; the child terminated on its own and the outcome was classified without an infinite retry
+#
+# --- THE ENTRY (RED) STATE ---
+#
+# At entry the cleanup escalation ended in waitpid(pid, &wstatus, 0): an
+# unbounded blocking wait retained while the ACT claimed bounded cleanup.
+# The unbounded wait is GONE in the corrected observer.

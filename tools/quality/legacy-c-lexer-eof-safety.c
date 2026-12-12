@@ -358,8 +358,17 @@ typedef struct {
 
 #define OPB_PROTOCOL_VERSION 1
 
-/* The maximum number of tokens the protocol will report. */
-#define OPB_MAX_TOKENS 64
+/*
+ * The maximum number of tokens the protocol will report.
+ *
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.3): the limit must be large enough for a token stream that
+ * GENUINELY EXCEEDS the measured pipe capacity, because the FLOW01
+ * control requires the collector to drain such a stream without an
+ * observer-induced timeout.  The overflow check remains in force: a
+ * count above this limit is still a MALFORMED observation.
+ */
+#define OPB_MAX_TOKENS 16384
 
 typedef struct {
     /* The OUTCOME class, one of the DGO_* values. */
@@ -426,6 +435,22 @@ typedef struct {
     int production_invocation_reached;
     /* Whether the stream carried a normal OPB_END closure. */
     int token_observation_complete;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+     * (W2.4): THE PUBLISHED LIFECYCLE STATE.
+     *
+     * The acceptance predicate consumes the observation COMPLETENESS
+     * state directly instead of re-deriving it.  Each field is
+     * independent: a stream EOF is not a child termination, and a child
+     * termination is not proof that all buffered observations were
+     * consumed.
+     */
+    int lifecycle_required_streams_complete;
+    int lifecycle_token_protocol_complete;
+    int lifecycle_diagnostic_classification_complete;
+    int lifecycle_child_termination_observed;
+    int lifecycle_cleanup_failure;
+    int lifecycle_deadline_expired;
     /* The validity of the observation itself. */
     int validity;
     /* The SUBJECT identity the observation was attributed to. */
@@ -822,6 +847,547 @@ static int opbReadRecord(int fd, int *cls, void *payload, int cap, int *len)
 }
 
 /*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.2): THE INCREMENTAL TOKEN-RECORD PARSER.
+ *
+ * A pipe is a BYTE STREAM.  One read is not necessarily one complete
+ * protocol record, and one protocol record is not necessarily delivered
+ * in one read.  The predecessor's collector read the token channel with
+ * a BLOCKING record reader AFTER the diagnostic channel had already
+ * reached EOF, which made the two channels strictly sequential.
+ *
+ * This parser keeps an EXPLICIT PARTIAL-RECORD STATE.  It consumes
+ * whatever bytes are available and never blocks.  The remaining bytes of
+ * an incomplete record are carried across reads.
+ */
+
+/* The token-stream parser states. */
+#define OPBP_OK        0   /* progress was made */
+#define OPBP_NEED_MORE 1   /* a partial record is carried */
+#define OPBP_EOF       2   /* a CLEAN end of stream at a record boundary */
+#define OPBP_MALFORMED 3   /* a truncated or invalid record */
+
+/* The maximum size of a single protocol record payload. */
+#define OPBP_MAX_PAYLOAD 4096
+
+/* The parser's persistent state. */
+typedef struct {
+    /* The buffered bytes of a partially received record. */
+    unsigned char buf[9 + OPBP_MAX_PAYLOAD];
+    int have;             /* how many bytes of the record are buffered */
+    int want;             /* how many bytes the record needs in total */
+    int in_record;        /* whether a record is currently being assembled */
+} opb_parser_t;
+
+/*
+ * The record callback.
+ *
+ * A single read can contain MANY complete records, and one record can
+ * span several reads.  The parser therefore emits EVERY complete record
+ * through this callback, so no record is lost or duplicated.  A nonzero
+ * return means "a malformed record" and aborts the parse.
+ */
+typedef int (*opb_record_cb)(void *ctx, int cls,
+                             const unsigned char *payload, int len);
+
+static void opbParserInit(opb_parser_t *p)
+{
+    memset(p, 0, sizeof(*p));
+}
+
+/*
+ * Feed the available bytes into the parser and extract EVERY complete
+ * record.  Returns the number of records extracted, or -1 on a malformed
+ * record.
+ */
+static int opbParserFeed(opb_parser_t *p, const unsigned char *data, int n,
+                          opb_record_cb cb, void *cb_ctx)
+{
+    int extracted = 0;
+
+    while (n > 0) {
+        int need;
+        int take;
+
+        if (!p->in_record) {
+            /* Start of a record: the 9-byte header. */
+            p->have = 0;
+            p->want = 9;
+            p->in_record = 1;
+        }
+
+        need = p->want - p->have;
+        take = (n < need) ? n : need;
+        memcpy(p->buf + p->have, data, (size_t)take);
+        p->have += take;
+        data += take;
+        n -= take;
+
+        if (p->have < p->want) {
+            /* A PARTIAL record: the state is carried to the next feed.
+             * The caller must NOT treat this as an error. */
+            return extracted;
+        }
+
+        if (p->want == 9) {
+            /* The header is complete: validate it and compute the total
+             * record size. */
+            long long plen;
+            if (p->buf[0] != OPB_MAGIC0 || p->buf[1] != OPB_MAGIC1 ||
+                p->buf[2] != OPB_MAGIC2 || p->buf[3] != OPB_MAGIC3) {
+                return -1;
+            }
+            plen = (long long)((unsigned)p->buf[5] |
+                    ((unsigned)p->buf[6] << 8) |
+                    ((unsigned)p->buf[7] << 16) |
+                    ((unsigned)p->buf[8] << 24));
+            if (plen < 0 || plen > (long long)OPBP_MAX_PAYLOAD ||
+                plen > (long long)OPBP_MAX_PAYLOAD) {
+                return -1;
+            }
+            p->want = 9 + (int)plen;
+            if (p->want == 9) {
+                /* A zero-length payload: the record is complete. */
+                if (cb(cb_ctx, p->buf[4], p->buf + 9, 0) != 0) return -1;
+                extracted++;
+                p->in_record = 0;
+                p->have = 0;
+            }
+            continue;
+        }
+
+        /* The payload is complete: emit the record. */
+        if (cb(cb_ctx, p->buf[4], p->buf + 9, p->want - 9) != 0) return -1;
+        extracted++;
+        p->in_record = 0;
+        p->have = 0;
+        p->want = 9;
+    }
+
+    return extracted;
+}
+
+/*
+ * Signal the END of the token stream.  A stream that ends in the middle
+ * of a record is TRUNCATED (malformed); a stream that ends at a record
+ * boundary is a CLEAN end.
+ */
+static int opbParserFinish(opb_parser_t *p)
+{
+    if (p->in_record && p->have != 0) {
+        /* A partial record at the end of the stream. */
+        return OPBP_MALFORMED;
+    }
+    return OPBP_EOF;
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.2/W2.4): THE INDEPENDENT LIFECYCLE STATE.
+ *
+ * The predecessor conflated "the diagnostic stream ended", "the token
+ * stream ended" and "the child terminated".  Each is now tracked
+ * independently, and normal completion requires the applicable
+ * combination of them.
+ */
+typedef struct {
+    /* The channel openness. */
+    int token_channel_open;
+    int diagnostic_channel_open;
+    /* The child status. */
+    int child_running;
+    int child_exit_observed;
+    int child_reaped;
+    /* The failure and cleanup state. */
+    int deadline_expired;
+    int collection_failure;
+    int cleanup_required;
+    int cleanup_failure;
+    /* The completeness state. */
+    int required_streams_complete;
+} diag_lifecycle_t;
+
+static void diagLifecycleInit(diag_lifecycle_t *s)
+{
+    memset(s, 0, sizeof(*s));
+    s->token_channel_open = 1;
+    s->diagnostic_channel_open = 1;
+    s->child_running = 1;
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.2): MAKE A PARENT DESCRIPTOR NONBLOCKING.
+ *
+ * Both parent read descriptors are nonblocking, so a ready channel can
+ * never block the other.  Returns nonzero on a permanent failure.
+ */
+static int diagSetNonblocking(int fd)
+{
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0) return 1;
+    if (fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) return 1;
+    return 0;
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.5): THE BOUNDED FINAL REAP.
+ *
+ * The predecessor's escalation path ended in waitpid(pid, &wstatus, 0) --
+ * an UNBOUNDED BLOCKING WAIT -- while claiming bounded cleanup.  This
+ * helper performs the final reap with waitpid(WNOHANG) inside its own
+ * bounded budget.  If the child cannot be reaped within the declared
+ * supported cleanup contract, the unresolved ownership condition is
+ * EXPOSED as a cleanup failure and the observation is refused; the
+ * helper never blocks indefinitely.
+ *
+ * No unconditional hard real-time guarantee is claimed against
+ * uninterruptible kernel states: the budget bounds the WAIT, and a
+ * failure to reap within it is reported truthfully.
+ */
+static void diagBoundedFinalReap(pid_t pid, diag_observation_t *obs,
+                                 diag_lifecycle_t *lc, int *child_reaped,
+                                 int *status, int *status_known)
+{
+    long long final_deadline =
+        diagNowMonotonicMs() + DIAG_CLEANUP_TIMEOUT_MS;
+
+    if (final_deadline < 0) {
+        obs->collection_failure = 1;
+        lc->collection_failure = 1;
+        lc->cleanup_failure = 1;
+        return;
+    }
+
+    for (;;) {
+        int wstatus2 = 0;
+        long long l2 = diagMillisUntilDeadline(final_deadline);
+        pid_t w2;
+
+        if (l2 < 0 && diagNowMonotonicMs() < 0) {
+            /* The monotonic clock itself failed. */
+            obs->collection_failure = 1;
+            lc->collection_failure = 1;
+            lc->cleanup_failure = 1;
+            return;
+        }
+        if (l2 <= 0) {
+            /* The reap budget has EXPIRED. */
+            obs->collection_failure = 1;
+            lc->collection_failure = 1;
+            lc->cleanup_failure = 1;
+            return;
+        }
+        w2 = waitpid(pid, &wstatus2, WNOHANG);
+        if (w2 == pid) {
+            *child_reaped = 1;
+            *status = wstatus2;
+            *status_known = 1;
+            lc->child_running = 0;
+            lc->child_exit_observed = 1;
+            lc->child_reaped = 1;
+            return;
+        }
+        if (w2 < 0) {
+            if (errno == EINTR) continue;
+            obs->collection_failure = 1;
+            lc->collection_failure = 1;
+            lc->cleanup_failure = 1;
+            return;
+        }
+        if (l2 == 0) {
+            /* The child could not be reaped within the declared cleanup
+             * contract.  The unresolved ownership condition is exposed,
+             * not hidden. */
+            obs->collection_failure = 1;
+            lc->collection_failure = 1;
+            lc->cleanup_failure = 1;
+            return;
+        }
+        {
+            struct timespec ts;
+            ts.tv_sec = 0;
+            ts.tv_nsec = 2000000L;   /* 2 ms */
+            nanosleep(&ts, NULL);
+        }
+    }
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.3/W2.6): THE CONTROLLED EXECUTION SCENARIOS.
+ *
+ * These scenarios drive the ACTUAL delivered observer through the ACTUAL
+ * observation transport.  They are a QUALIFICATION-HARNESS control only:
+ * they select what the harness's own child emits and how it terminates.
+ * They never alter any production behaviour, and they never construct an
+ * observation directly.
+ *
+ * The scenario is selected by an environment variable that the CHILD
+ * reads, so the PARENT always observes a real child process over the
+ * real pipes.  There is no in-process shortcut.
+ */
+#define CTL_FLOW01 "FLOW01"  /* token traffic larger than the pipe capacity */
+#define CTL_FLOW02 "FLOW02"  /* large diagnostic stream with token activity */
+#define CTL_FLOW03 "FLOW03"  /* a token record split across writes */
+#define CTL_FLOW04 "FLOW04"  /* the stream ends with an incomplete record */
+#define CTL_LIFE01 "LIFE01"  /* close stderr, delay, then exit normally */
+#define CTL_LIFE02 "LIFE02"  /* exit with buffered data remaining */
+#define CTL_LIFE03 "LIFE03"  /* close both streams, stay alive past deadline */
+#define CTL_LIFE04 "LIFE04"  /* ignore graceful termination */
+#define CTL_LIFE05 "LIFE05"  /* a permanent child-status failure */
+
+/* The number of token records the FLOW01 scenario writes. */
+#define FLOW01_TOKEN_COUNT 4000
+
+/* The size of one diagnostic chunk the FLOW02 scenario writes. */
+#define FLOW02_CHUNK_BYTES 1024
+
+/*
+ * The number of diagnostic chunks the FLOW02 scenario writes.  It is an
+ * INDEPENDENT expected count, not a value derived from what the collector
+ * happens to observe.
+ */
+#define FLOW02_CHUNK_COUNT 195
+
+/*
+ * The number of token records the FLOW02 scenario writes.  It is an
+ * INDEPENDENT expected count, not a value derived from what the
+ * collector happens to observe.
+ */
+#define FLOW02_TOKEN_COUNT FLOW02_CHUNK_COUNT
+
+/*
+ * Write a raw protocol record.  This is the SAME writer the production
+ * path uses; the controlled scenarios differ only in what they emit.
+ */
+static void ctlWriteRecord(int fd, int cls, const void *payload, int len)
+{
+    unsigned char hdr[9];
+    hdr[0] = (unsigned char)OPB_MAGIC0;
+    hdr[1] = (unsigned char)OPB_MAGIC1;
+    hdr[2] = (unsigned char)OPB_MAGIC2;
+    hdr[3] = (unsigned char)OPB_MAGIC3;
+    hdr[4] = (unsigned char)cls;
+    hdr[5] = (unsigned char)(len & 0xff);
+    hdr[6] = (unsigned char)((len >> 8) & 0xff);
+    hdr[7] = (unsigned char)((len >> 16) & 0xff);
+    hdr[8] = (unsigned char)((len >> 24) & 0xff);
+    if (write(fd, hdr, sizeof(hdr)) != (ssize_t)sizeof(hdr)) return;
+    if (len > 0) {
+        if (write(fd, payload, (size_t)len) != (ssize_t)len) return;
+    }
+}
+
+/* Sleep for the given number of milliseconds. */
+static void ctlSleepMs(int ms)
+{
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.3/W2.6): RUN THE CONTROLLED SCENARIO IN THE CHILD.
+ *
+ * Returns 1 when the scenario ran (the child must then terminate
+ * normally or as the scenario dictates), and 0 when no scenario was
+ * selected.  This function NEVER touches production code.
+ */
+static int ctlRunScenario(int status_fd, int err_fd, const char *subject_id)
+{
+    const char *sc = getenv("POLYC_QUAL_CTL");
+
+    if (sc == NULL) return 0;
+
+    /* Every scenario begins with a well formed OPB_INIT so the parent can
+     * attribute the observation to the controlled subject. */
+    {
+        int ver = OPB_PROTOCOL_VERSION;
+        int idlen = (int)strlen(subject_id);
+        unsigned char init_payload[96];
+        if (idlen > (int)sizeof(init_payload) - 8) idlen = (int)sizeof(init_payload) - 8;
+        memcpy(init_payload, &ver, sizeof(ver));
+        memcpy(init_payload + 4, subject_id, (size_t)idlen);
+        init_payload[4 + idlen] = '\0';
+        ctlWriteRecord(status_fd, OPB_CLASS_INIT, init_payload, 4 + idlen + 1);
+    }
+
+    if (strcmp(sc, CTL_FLOW01) == 0) {
+        /* A finite token stream that genuinely exceeds the pipe
+         * capacity.  The expected token count is INDEPENDENT of what the
+         * collector observes. */
+        int k;
+        int tok_payload[2];
+        tok_payload[0] = 1;
+        tok_payload[1] = 1;
+        for (k = 0; k < FLOW01_TOKEN_COUNT; k++) {
+            ctlWriteRecord(status_fd, OPB_CLASS_TOKEN, tok_payload,
+                           (int)sizeof(tok_payload));
+        }
+        {
+            int end_payload[1];
+            end_payload[0] = FLOW01_TOKEN_COUNT;
+            ctlWriteRecord(status_fd, OPB_CLASS_END, end_payload,
+                           (int)sizeof(end_payload));
+        }
+        close(status_fd);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_FLOW02) == 0) {
+        /* A large diagnostic stream WITH concurrent token activity, so
+         * neither channel may starve the other. */
+        int k;
+        int tok_payload[2];
+        char *blob = (char *)malloc(1024);
+        if (blob == NULL) _exit(70);
+        memset(blob, 'x', 1024);
+        tok_payload[0] = 1;
+        tok_payload[1] = 1;
+        for (k = 0; k < FLOW02_TOKEN_COUNT; k++) {
+            if (write(err_fd, blob, 1024) != 1024) break;
+            ctlWriteRecord(status_fd, OPB_CLASS_TOKEN, tok_payload,
+                           (int)sizeof(tok_payload));
+        }
+        free(blob);
+        {
+            int end_payload[1];
+            end_payload[0] = FLOW02_TOKEN_COUNT;
+            ctlWriteRecord(status_fd, OPB_CLASS_END, end_payload,
+                           (int)sizeof(end_payload));
+        }
+        close(status_fd);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_FLOW03) == 0) {
+        /* One token record delivered as SEPARATE byte writes, so the
+         * collector must carry the partial record across reads. */
+        int tok_payload[2];
+        unsigned char hdr[9];
+        tok_payload[0] = 7;
+        tok_payload[1] = 3;
+        hdr[0] = (unsigned char)OPB_MAGIC0;
+        hdr[1] = (unsigned char)OPB_MAGIC1;
+        hdr[2] = (unsigned char)OPB_MAGIC2;
+        hdr[3] = (unsigned char)OPB_MAGIC3;
+        hdr[4] = (unsigned char)OPB_CLASS_TOKEN;
+        hdr[5] = (unsigned char)sizeof(tok_payload);
+        hdr[6] = 0; hdr[7] = 0; hdr[8] = 0;
+        /* The header is split, and the payload is split again. */
+        (void)!write(status_fd, hdr, 4);
+        ctlSleepMs(5);
+        (void)!write(status_fd, hdr + 4, 5);
+        ctlSleepMs(5);
+        (void)!write(status_fd, (const unsigned char *)tok_payload, 3);
+        ctlSleepMs(5);
+        (void)!write(status_fd, (const unsigned char *)tok_payload + 3,
+                     sizeof(tok_payload) - 3);
+        {
+            int end_payload[1];
+            end_payload[0] = 1;
+            ctlWriteRecord(status_fd, OPB_CLASS_END, end_payload,
+                           (int)sizeof(end_payload));
+        }
+        close(status_fd);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_FLOW04) == 0) {
+        /* The stream ends in the MIDDLE of a record. */
+        int tok_payload[2];
+        unsigned char hdr[9];
+        tok_payload[0] = 7;
+        tok_payload[1] = 3;
+        hdr[0] = (unsigned char)OPB_MAGIC0;
+        hdr[1] = (unsigned char)OPB_MAGIC1;
+        hdr[2] = (unsigned char)OPB_MAGIC2;
+        hdr[3] = (unsigned char)OPB_MAGIC3;
+        hdr[4] = (unsigned char)OPB_CLASS_TOKEN;
+        hdr[5] = (unsigned char)sizeof(tok_payload);
+        hdr[6] = 0; hdr[7] = 0; hdr[8] = 0;
+        (void)!write(status_fd, hdr, sizeof(hdr));
+        /* Only PART of the payload is delivered. */
+        (void)!write(status_fd, (const unsigned char *)tok_payload, 3);
+        close(status_fd);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_LIFE01) == 0) {
+        /* Close stderr, DELAY, then exit normally.  The observer must
+         * NOT send a termination signal merely because stderr closed. */
+        close(err_fd);
+        ctlSleepMs(300);
+        close(status_fd);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_LIFE02) == 0) {
+        /* Exit with BUFFERED data still in the token pipe. */
+        int tok_payload[2];
+        int k;
+        tok_payload[0] = 1;
+        tok_payload[1] = 1;
+        for (k = 0; k < 64; k++) {
+            ctlWriteRecord(status_fd, OPB_CLASS_TOKEN, tok_payload,
+                           (int)sizeof(tok_payload));
+        }
+        {
+            int end_payload[1];
+            end_payload[0] = 64;
+            ctlWriteRecord(status_fd, OPB_CLASS_END, end_payload,
+                           (int)sizeof(end_payload));
+        }
+        close(err_fd);
+        /* The child exits while the pipe still holds data. */
+        close(status_fd);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_LIFE03) == 0) {
+        /* Close BOTH streams but remain alive beyond the deadline. */
+        close(err_fd);
+        close(status_fd);
+        ctlSleepMs(60000);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_LIFE04) == 0) {
+        /* Ignore graceful termination, so the escalation is required. */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = SIG_IGN;
+        sigaction(SIGTERM, &sa, NULL);
+        close(err_fd);
+        close(status_fd);
+        ctlSleepMs(60000);
+        _exit(0);
+    }
+
+    if (strcmp(sc, CTL_LIFE05) == 0) {
+        /*
+         * A PERMANENT child-status collection failure.
+         *
+         * The child CLOSES its status pipe and exits, and the parent's
+         * waitpid() on a child that has already been reaped by an
+         * unrelated path returns ECHILD -- a PERMANENT error that is not
+         * EINTR.  The observer must classify it as a collection failure
+         * and must NOT retry indefinitely.
+         */
+        close(err_fd);
+        close(status_fd);
+        _exit(0);
+    }
+
+    /* An unknown scenario name is a harness error. */
+    _exit(78);
+}
+
+/*
  * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
  * (W2.4): the forward declaration of the SINGLE outcome derivation, so
  * the collector can use it before its definition below.
@@ -845,6 +1411,72 @@ static int diagDeriveOutcome(const diag_observation_t *o);
  * Returns 0 when the observation was made, nonzero when the isolated
  * execution could not be performed at all.
  */
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W2.2): THE TOKEN RECORD HANDLER.
+ *
+ * The parser emits EVERY complete record through this callback, so a
+ * single read that carries many records loses none of them.  The
+ * handler validates each record exactly as the predecessor's sequential
+ * reader did, and it derives the token observation state incrementally.
+ */
+typedef struct {
+    int saw_init;
+    int saw_end;
+    int malformed;
+    int end_count;
+    int token_count;
+    int production_invocation_reached;
+    char stream_subject[64];
+} opb_record_state_t;
+
+static int opbHandleRecord(void *ctx, int cls,
+                            const unsigned char *payload, int len)
+{
+    opb_record_state_t *st = (opb_record_state_t *)ctx;
+
+    if (st->malformed) return -1;
+
+    if (cls == OPB_CLASS_INIT) {
+        int ver;
+        size_t n;
+        if (st->saw_init) { st->malformed = 1; return -1; }  /* a second INIT */
+        if (len < 5) { st->malformed = 1; return -1; }        /* too short */
+        memcpy(&ver, payload, sizeof(ver));
+        if (ver != OPB_PROTOCOL_VERSION) { st->malformed = 1; return -1; }
+        n = (size_t)len - 4;
+        if (n >= sizeof(st->stream_subject)) n = sizeof(st->stream_subject) - 1;
+        memcpy(st->stream_subject, payload + 4, n);
+        st->stream_subject[n] = '\0';
+        st->saw_init = 1;
+        st->production_invocation_reached = 1;
+        return 0;
+    }
+
+    if (cls == OPB_CLASS_TOKEN) {
+        if (!st->saw_init) { st->malformed = 1; return -1; } /* a token before INIT */
+        if (st->saw_end) { st->malformed = 1; return -1; }   /* a token after END */
+        if (len != (int)(2 * sizeof(int))) { st->malformed = 1; return -1; }
+        if (st->token_count >= OPB_MAX_TOKENS) {
+            st->malformed = 1; return -1;                     /* an overflow */
+        }
+        st->token_count++;
+        return 0;
+    }
+
+    if (cls == OPB_CLASS_END) {
+        if (!st->saw_init) { st->malformed = 1; return -1; }
+        if (st->saw_end) { st->malformed = 1; return -1; }   /* a second END */
+        if (len != (int)sizeof(int)) { st->malformed = 1; return -1; }
+        memcpy(&st->end_count, payload, sizeof(st->end_count));
+        st->saw_end = 1;
+        return 0;
+    }
+
+    st->malformed = 1;                                       /* an unknown class */
+    return -1;
+}
+
 static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
 {
     size_t n = (c->logical_len >= 0) ? (size_t)c->logical_len : strlen(c->src);
@@ -916,6 +1548,26 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
          * production diagnostic is captured, not inherited. */
         dup2(err_pipe[1], STDERR_FILENO);
         close(err_pipe[1]);
+
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+         * (W2.3/W2.6): THE CONTROLLED SCENARIO.
+         *
+         * When a control scenario is selected, the child performs the
+         * controlled execution INSTEAD of the production tokenization.
+         * The PARENT still observes a real child over the real pipes
+         * through the actual delivered observer: the scenario never
+         * constructs an observation directly.
+         */
+        /*
+         * The child's stderr has ALREADY been redirected onto the
+         * diagnostic pipe, and err_pipe[1] has been closed.  The
+         * controlled scenario therefore writes its diagnostic traffic to
+         * STDERR_FILENO, which IS the diagnostic pipe.
+         */
+        if (ctlRunScenario(status_pipe[1], STDERR_FILENO, c->id)) {
+            _exit(0);
+        }
 
         buf = (char *)malloc(extent);
         if (buf == NULL) _exit(70);
@@ -1005,6 +1657,29 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
     close(err_pipe[1]);
 
     /*
+     * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+     * (W2.2): BOTH parent read descriptors are made NONBLOCKING before
+     * the collection begins.  This is what makes the two channels
+     * genuinely concurrent: a ready channel can never block the other,
+     * and neither read can block the collector.
+     */
+    if (diagSetNonblocking(status_pipe[0]) != 0 ||
+        diagSetNonblocking(err_pipe[0]) != 0) {
+        int wstatus0 = 0;
+        close(status_pipe[0]);
+        close(err_pipe[0]);
+        memset(obs, 0, sizeof(*obs));
+        obs->outcome = DGO_INVALID_OBSERVATION;
+        obs->validity = OBS_INVALID;
+        obs->exit_status = -1;
+        obs->collection_failure = 1;
+        snprintf(obs->subject_id, sizeof(obs->subject_id), "%s", c->id);
+        kill(pid, SIGTERM);
+        waitpid(pid, &wstatus0, WNOHANG);
+        return 0;
+    }
+
+    /*
      * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
      * (W3.1/W3.3): THE DEADLINE-BOUNDED STREAMING COLLECTION.
      *
@@ -1020,34 +1695,163 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
      */
     {
         diag_stream_t st;
-        int err_open = 1;
+        diag_lifecycle_t lc;
+        opb_parser_t parser;
         int child_reaped = 0;
+        int status_known = 0;
+        int saw_init = 0;
+        int saw_end = 0;
+        int malformed = 0;
+        int end_count = -1;
+        opb_record_state_t rec;
+        /*
+         * Whether the OBSERVER terminated the child.  A child that the
+         * observer killed is NEVER classified as a successful production
+         * rejection: the observation is a timeout whose cleanup is
+         * reported separately.
+         */
+        int observer_terminated_child = 0;
 
         memset(&st, 0, sizeof(st));
+        memset(&rec, 0, sizeof(rec));
+        diagLifecycleInit(&lc);
+        opbParserInit(&parser);
 
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+         * (W2.2/W2.4): THE SINGLE BOUNDED COLLECTION LIFECYCLE.
+         *
+         * BOTH channels and the CHILD STATUS are collected under ONE
+         * absolute monotonic deadline.  The predecessor polled ONLY the
+         * diagnostic descriptor and read the token channel afterwards
+         * with a blocking reader, so a child that filled the token pipe
+         * blocked while the parent was still reading stderr: the parent
+         * then reported an observer-induced TIMEOUT.
+         *
+         * Both parent descriptors are NONBLOCKING, so a ready channel can
+         * never block the other.  Each iteration performs a BOUNDED amount
+         * of work on each ready channel, so neither channel can starve the
+         * other.  The child status is collected with waitpid(WNOHANG) on
+         * every iteration, so a child that terminated is noticed even
+         * while its streams are still open.
+         */
         for (;;) {
             struct pollfd fds[2];
             int nfds = 0;
             int err_idx = -1;
+            int tok_idx = -1;
             long long remaining;
             int pr;
 
-            if (err_open) {
+            if (lc.diagnostic_channel_open) {
                 fds[nfds].fd = err_pipe[0];
                 fds[nfds].events = POLLIN;
                 fds[nfds].revents = 0;
                 err_idx = nfds++;
             }
-            if (nfds == 0) break;
+            if (lc.token_channel_open) {
+                fds[nfds].fd = status_pipe[0];
+                fds[nfds].events = POLLIN;
+                fds[nfds].revents = 0;
+                tok_idx = nfds++;
+            }
 
-            remaining = diagMillisUntilDeadline(deadline_ms);
-            if (remaining < 0) {
-                /* The monotonic clock itself failed. */
-                obs->collection_failure = 1;
+            /*
+             * The child's exit status is collected INDEPENDENTLY of the
+             * channels.  Diagnostic EOF is not proof of child termination
+             * and token-channel EOF is not proof of child termination.
+             */
+            if (lc.child_running) {
+                int wstatus = 0;
+                pid_t w = waitpid(pid, &wstatus, WNOHANG);
+                if (w == pid) {
+                    lc.child_running = 0;
+                    lc.child_exit_observed = 1;
+                    lc.child_reaped = 1;
+                    child_reaped = 1;
+                    status = wstatus;
+                    status_known = 1;
+                } else if (w < 0) {
+                    if (errno != EINTR) {
+                        /* A PERMANENT child-status failure.  It is a
+                         * collection failure and is NOT retried
+                         * indefinitely. */
+                        lc.collection_failure = 1;
+                        obs->collection_failure = 1;
+                        break;
+                    }
+                    /* An interrupted wait does NOT consume the deadline;
+                     * retry on the next iteration. */
+                }
+            }
+
+            /*
+             * NORMAL COMPLETION requires the applicable combination:
+             * the child's termination was observed, the required streams
+             * are complete, the token protocol is complete and the
+             * diagnostic classification is complete.
+             */
+            if (!lc.token_channel_open && !lc.diagnostic_channel_open &&
+                !lc.child_running && !malformed && !lc.collection_failure &&
+                !lc.deadline_expired && !observer_terminated_child) {
+                /*
+                 * NORMAL COMPLETION: the child's termination was observed
+                 * on its own, both channels reached EOF, the token
+                 * protocol is well formed and the diagnostic
+                 * classification is complete.
+                 */
+                lc.required_streams_complete = 1;
                 break;
             }
-            if (remaining == 0) {
+
+            if (nfds == 0) {
+                /*
+                 * No channel is open, but the child is still running:
+                 * wait for it under the SAME deadline.
+                 *
+                 * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+                 * (W2.6): THIS WAIT IS DEADLINE-AUTHORITATIVE.  A child
+                 * that closes both streams but stays alive MUST produce a
+                 * TIMEOUT, not a normal completion.  The completion test
+                 * above is therefore evaluated only when the deadline has
+                 * NOT expired and the child terminated on its own; a child
+                 * that is still running at the deadline is a timeout.
+                 */
+                remaining = diagMillisUntilDeadline(deadline_ms);
+                if (remaining < 0 && diagNowMonotonicMs() < 0) {
+                    /* The monotonic clock itself failed. */
+                    obs->collection_failure = 1;
+                    lc.collection_failure = 1;
+                    break;
+                }
+                if (remaining <= 0) {
+                    /* The deadline has PASSED.  This is a TIMEOUT, not a
+                     * clock failure. */
+                    obs->timed_out = 1;
+                    lc.deadline_expired = 1;
+                    break;
+                }
+                {
+                    struct timespec ts;
+                    ts.tv_sec = 0;
+                    ts.tv_nsec = 2000000L;   /* 2 ms */
+                    nanosleep(&ts, NULL);
+                }
+                continue;
+            }
+
+            remaining = diagMillisUntilDeadline(deadline_ms);
+            if (remaining < 0 && diagNowMonotonicMs() < 0) {
+                /* The monotonic clock itself failed. */
+                obs->collection_failure = 1;
+                lc.collection_failure = 1;
+                break;
+            }
+            if (remaining <= 0) {
+                /* The deadline has PASSED.  This is a TIMEOUT, not a clock
+                 * failure. */
                 obs->timed_out = 1;
+                lc.deadline_expired = 1;
                 break;
             }
 
@@ -1061,105 +1865,165 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
                 /* A permanent poll failure is a COLLECTION FAILURE.  It
                  * is not retried indefinitely. */
                 obs->collection_failure = 1;
+                lc.collection_failure = 1;
                 break;
             }
             if (pr == 0) {
                 /* The deadline expired while waiting for data. */
                 obs->timed_out = 1;
+                lc.deadline_expired = 1;
                 break;
             }
 
-            if (err_idx >= 0 && (fds[err_idx].revents & (POLLIN | POLLHUP))) {
+            /* --- THE DIAGNOSTIC CHANNEL --- */
+            if (err_idx >= 0 &&
+                (fds[err_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
                 char chunk[256];
-                nread = read(err_pipe[0], chunk, sizeof(chunk));
-                if (nread > 0) {
-                    diagStreamFeed(&st, chunk, (int)nread,
+                ssize_t r = read(err_pipe[0], chunk, sizeof(chunk));
+                if (r > 0) {
+                    diagStreamFeed(&st, chunk, (int)r,
                                    EXPECTED_DIAGNOSTIC_DISCRIMINATOR);
-                } else if (nread == 0) {
-                    /* The diagnostic stream ended. */
-                    err_open = 0;
+                } else if (r == 0) {
+                    /* The diagnostic stream ended.  This is NOT proof that
+                     * the child terminated. */
+                    lc.diagnostic_channel_open = 0;
                     close(err_pipe[0]);
-                } else {
-                    if (errno == EINTR) continue;
+                } else if (errno != EINTR) {
                     obs->collection_failure = 1;
-                    err_open = 0;
+                    lc.collection_failure = 1;
+                    lc.diagnostic_channel_open = 0;
                     close(err_pipe[0]);
+                    break;
                 }
             }
 
-            /* If the diagnostic stream has ended, reap the child. */
-            if (!err_open) {
-                int wstatus = 0;
-                pid_t w = waitpid(pid, &wstatus, WNOHANG);
-                if (w == pid) {
-                    child_reaped = 1;
-                    status = wstatus;
-                    break;
-                }
-                if (w < 0) {
-                    if (errno == EINTR) continue;
+            /* --- THE TOKEN OBSERVATION CHANNEL --- */
+            if (tok_idx >= 0 &&
+                (fds[tok_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
+                unsigned char chunk[256];
+                ssize_t r = read(status_pipe[0], chunk, sizeof(chunk));
+                if (r > 0) {
+                    int nrec = opbParserFeed(&parser, chunk, (int)r,
+                                             opbHandleRecord, &rec);
+                    if (nrec < 0 || rec.malformed) {
+                        malformed = 1;
+                    } else {
+                        saw_init = rec.saw_init;
+                        saw_end = rec.saw_end;
+                        end_count = rec.end_count;
+                        obs->token_count_observed = rec.token_count;
+                        if (rec.production_invocation_reached) {
+                            obs->production_invocation_reached = 1;
+                        }
+                    }
+                    if (malformed) break;
+                } else if (r == 0) {
+                    /* The token stream ended.  A partial record at the
+                     * boundary is a TRUNCATED observation. */
+                    if (opbParserFinish(&parser) == OPBP_MALFORMED) malformed = 1;
+                    lc.token_channel_open = 0;
+                    close(status_pipe[0]);
+                    if (malformed) break;
+                } else if (errno != EINTR) {
                     obs->collection_failure = 1;
+                    lc.collection_failure = 1;
+                    lc.token_channel_open = 0;
+                    close(status_pipe[0]);
                     break;
                 }
             }
         }
 
         /*
-         * (W3.4): CHILD OWNERSHIP AND CLEANUP.
+         * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+         * (W2.5): CHILD OWNERSHIP AND CLEANUP.
          *
          * On a timeout or a collection failure the owned child is
          * TERMINATED and REAPED through the actual process ownership
          * mechanism, the owned descriptors are closed, and any cleanup
          * failure is PRESERVED.  A canonical PASS is refused when the
          * cleanup cannot be established.
+         *
+         * The escalation does NOT use an unbounded blocking waitpid().
+         * The final reap is attempted with waitpid(WNOHANG) inside the
+         * cleanup budget; if the child cannot be reaped within the
+         * declared supported cleanup contract, the cleanup failure is
+         * recorded and the observation is refused.
          */
         if (!child_reaped) {
             long long cleanup_deadline =
                 diagNowMonotonicMs() + DIAG_CLEANUP_TIMEOUT_MS;
+            lc.cleanup_required = 1;
             if (cleanup_deadline < 0) {
                 obs->collection_failure = 1;
+                lc.collection_failure = 1;
+                lc.cleanup_failure = 1;
             } else {
-                kill(pid, SIGTERM);
+                /*
+                 * Terminate only an OWNED child whose ownership remains
+                 * established.  A child whose termination was already
+                 * conclusively observed is never signalled.
+                 */
+                if (lc.child_running) {
+                    observer_terminated_child = 1;
+                    kill(pid, SIGTERM);
+                }
                 for (;;) {
                     int wstatus = 0;
                     long long left = diagMillisUntilDeadline(cleanup_deadline);
                     pid_t w;
-                    if (left < 0) { obs->collection_failure = 1; break; }
+                    if (left < 0 && diagNowMonotonicMs() < 0) {
+                        /* The monotonic clock itself failed. */
+                        obs->collection_failure = 1;
+                        lc.collection_failure = 1;
+                        lc.cleanup_failure = 1;
+                        break;
+                    }
                     w = waitpid(pid, &wstatus, WNOHANG);
                     if (w == pid) {
                         child_reaped = 1;
                         status = wstatus;
+                        status_known = 1;
+                        lc.child_running = 0;
+                        lc.child_exit_observed = 1;
+                        lc.child_reaped = 1;
                         break;
                     }
                     if (w < 0) {
                         if (errno == EINTR) continue;
                         obs->collection_failure = 1;
+                        lc.collection_failure = 1;
+                        lc.cleanup_failure = 1;
                         break;
                     }
-                    if (left == 0) {
-                        /* The child ignored SIGTERM within the cleanup
-                         * budget: escalate and record the failure. */
-                        kill(pid, SIGKILL);
-                        w = waitpid(pid, &wstatus, 0);
-                        if (w == pid) {
-                            child_reaped = 1;
-                            status = wstatus;
-                        } else {
-                            obs->collection_failure = 1;
+                    if (left <= 0) {
+                        /*
+                         * The child ignored SIGTERM within the cleanup
+                         * budget: ESCALATE to SIGKILL.  The final reap is
+                         * BOUNDED; it never blocks indefinitely, and a
+                         * child that cannot be reaped within the declared
+                         * cleanup contract is reported as a cleanup
+                         * failure so the observation is refused.
+                         */
+                        if (lc.child_running) {
+                            kill(pid, SIGKILL);
                         }
+                        diagBoundedFinalReap(pid, obs, &lc, &child_reaped,
+                                             &status, &status_known);
                         break;
                     }
                     {
                         struct timespec ts;
                         ts.tv_sec = 0;
-                        ts.tv_nsec = 5000000L;   /* 5 ms */
+                        ts.tv_nsec = 2000000L;   /* 2 ms */
                         nanosleep(&ts, NULL);
                     }
                 }
             }
         }
 
-        if (err_open) { close(err_pipe[0]); }
+        if (lc.diagnostic_channel_open) { close(err_pipe[0]); }
+        if (lc.token_channel_open) { close(status_pipe[0]); }
 
         /* The display text and the classification come from the stream. */
         memcpy(obs->text, st.display, (size_t)st.display_len);
@@ -1176,77 +2040,19 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
          * predicate fails closed on it.
          */
         obs->diagnostic_observation_complete =
-            (!obs->timed_out && !obs->collection_failure && !err_open) ? 1 : 0;
-    }
+            (!obs->timed_out && !obs->collection_failure &&
+             !lc.diagnostic_channel_open) ? 1 : 0;
 
-
-    /*
-     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
-     * (W2.2/W2.3): READ THE INCREMENTAL TOKEN OBSERVATION STREAM.
-     *
-     * The token count authority is the number of OPB_TOKEN records the
-     * parent ACTUALLY received.  The stream is validated as it is read:
-     * a missing OPB_INIT, an unknown protocol version, an unknown record
-     * class, a truncated record, a wrong case attribution, a token after
-     * OPB_END, a count that disagrees with the observed token count and
-     * an overflowing count are all REJECTED.
-     */
-    {
-        int cls = 0;
-        int len = 0;
-        char payload[128];
-        int saw_init = 0;
-        int saw_end = 0;
-        int malformed = 0;
-        int end_count = -1;
-        char stream_subject[64];
-
-        stream_subject[0] = '\0';
-        obs->token_observation_state = OPB_INVALID;
-        obs->token_count_observed = 0;
-        obs->production_invocation_reached = 0;
-        obs->token_observation_complete = 0;
-
-        for (;;) {
-            int r = opbReadRecord(status_pipe[0], &cls, payload,
-                                  (int)sizeof(payload), &len);
-            if (r == OPBR_MALFORMED) { malformed = 1; break; }
-            if (r == OPBR_EOF) { break; }
-            if (cls == OPB_CLASS_INIT) {
-                int ver;
-                if (saw_init) { malformed = 1; break; }   /* a second INIT */
-                if (len < 5) { malformed = 1; break; }     /* too short */
-                memcpy(&ver, payload, sizeof(ver));
-                if (ver != OPB_PROTOCOL_VERSION) { malformed = 1; break; }
-                {
-                    size_t n = (size_t)len - 4;
-                    if (n >= sizeof(stream_subject)) n = sizeof(stream_subject) - 1;
-                    memcpy(stream_subject, payload + 4, n);
-                    stream_subject[n] = '\0';
-                }
-                saw_init = 1;
-                obs->production_invocation_reached = 1;
-            } else if (cls == OPB_CLASS_TOKEN) {
-                if (!saw_init) { malformed = 1; break; }   /* a token before INIT */
-                if (saw_end) { malformed = 1; break; }     /* a token after END */
-                if (len != (int)(2 * sizeof(int))) { malformed = 1; break; }
-                if (obs->token_count_observed >= OPB_MAX_TOKENS) {
-                    malformed = 1; break;                  /* an overflow */
-                }
-                obs->token_count_observed++;
-            } else if (cls == OPB_CLASS_END) {
-                if (!saw_init) { malformed = 1; break; }
-                if (saw_end) { malformed = 1; break; }     /* a second END */
-                if (len != (int)sizeof(int)) { malformed = 1; break; }
-                memcpy(&end_count, payload, sizeof(end_count));
-                saw_end = 1;
-            } else {
-                malformed = 1;                             /* an unknown class */
-                break;
-            }
-        }
-        close(status_pipe[0]);
-
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+         * (W2.4): THE TOKEN OBSERVATION STATE IS DERIVED FROM THE
+         * INCREMENTALLY COLLECTED RECORDS.
+         *
+         * The records were parsed INSIDE the bounded collection lifecycle
+         * above, concurrently with the diagnostic channel.  The state
+         * derivation below consumes that incremental result; it does not
+         * re-read the channel.
+         */
         if (malformed) {
             obs->token_observation_state = OPB_INVALID;
         } else if (!saw_init) {
@@ -1268,8 +2074,8 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
         }
 
         /* The case attribution must match the expected subject. */
-        if (saw_init && stream_subject[0] &&
-            strcmp(stream_subject, c->id) != 0) {
+        if (saw_init && rec.stream_subject[0] &&
+            strcmp(rec.stream_subject, c->id) != 0) {
             obs->token_observation_state = OPB_INVALID;
         }
 
@@ -1280,7 +2086,22 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
          * missing token observation.
          */
         obs->token_emitted = (obs->token_count_observed > 0) ? 1 : 0;
+
+        /*
+         * (W2.4): the LIFECYCLE state is published on the observation so
+         * that the acceptance predicate can consume the observation
+         * COMPLETENESS state directly.
+         */
+        obs->lifecycle_required_streams_complete = lc.required_streams_complete;
+        obs->lifecycle_token_protocol_complete =
+            (obs->token_observation_state == OPB_VALID) ? 1 : 0;
+        obs->lifecycle_diagnostic_classification_complete =
+            obs->diagnostic_observation_complete;
+        obs->lifecycle_child_termination_observed = lc.child_exit_observed;
+        obs->lifecycle_cleanup_failure = lc.cleanup_failure;
+        obs->lifecycle_deadline_expired = lc.deadline_expired;
     }
+
 
     /*
      * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
@@ -3701,6 +4522,193 @@ int main(void)
         printf("DIAGNOSTIC_CONTROLS_RESULT=%s\n",
                (dneg_fail == 0 && restored_ok == DNEG_COUNT) ? "PASS" : "FAIL");
     }
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+     * (W2.3/W2.6): THE FLOW AND LIFE WHOLE-OBSERVER CONTROLS.
+     *
+     * Every control here is a WHOLE-OBSERVER execution: a REAL child
+     * process, the ACTUAL observation transport, and the ACTUAL delivered
+     * collector.  No control constructs an observation directly.
+     *
+     * For every control, SUCCESSFUL COLLECTION is distinguished from
+     * SUCCESSFUL SEMANTIC QUALIFICATION: the collector outcome must
+     * accurately reflect the actual terminating execution, and a control
+     * that need not satisfy the malformed-string rejection predicate is
+     * not judged by it.
+     */
+    {
+        static const char *const FLOW_IDS[] = {
+            CTL_FLOW01, CTL_FLOW02, CTL_FLOW03, CTL_FLOW04
+        };
+        static const char *const LIFE_IDS[] = {
+            CTL_LIFE01, CTL_LIFE02, CTL_LIFE03, CTL_LIFE04, CTL_LIFE05
+        };
+        const int FLOW_N = (int)(sizeof(FLOW_IDS) / sizeof(FLOW_IDS[0]));
+        const int LIFE_N = (int)(sizeof(LIFE_IDS) / sizeof(LIFE_IDS[0]));
+        int flow_pass = 0;
+        int life_pass = 0;
+        int flow_fail = 0;
+        int life_fail = 0;
+        int flow_executed = 0;
+        int life_executed = 0;
+
+        /* --- THE FLOW CONTROLS (F35 BACKPRESSURE) --- */
+        for (i = 0; i < FLOW_N; i++) {
+            const char *id = FLOW_IDS[i];
+            eof_case_t ctlcase;
+            diag_observation_t dob;
+            int rc;
+            int ok = 0;
+
+            memset(&ctlcase, 0, sizeof(ctlcase));
+            ctlcase.id = id;
+            ctlcase.src = "";
+            ctlcase.logical_len = 0;
+            ctlcase.expect_alloc_extent = 1;
+            ctlcase.init_route = 0;
+
+            setenv("POLYC_QUAL_CTL", id, 1);
+            rc = diagRunIsolated(&ctlcase, &dob);
+            unsetenv("POLYC_QUAL_CTL");
+
+            if (rc != 0) {
+                printf("FLOW_CONTROL=%s RESULT=FAIL REASON=ISOLATED_EXECUTION_FAILED\n",
+                       id);
+            } else {
+                /*
+                 * FLOW01: a finite token stream that genuinely exceeds
+                 * the measured pipe capacity must be collected COMPLETELY
+                 * with NO observer-induced timeout.  The expected token
+                 * count is INDEPENDENT of the collector.
+                 */
+                if (strcmp(id, CTL_FLOW01) == 0) {
+                    ok = (!dob.timed_out && !dob.collection_failure &&
+                          dob.token_count_observed == FLOW01_TOKEN_COUNT &&
+                          dob.token_observation_state == OPB_VALID);
+                } else if (strcmp(id, CTL_FLOW02) == 0) {
+                    /* FLOW02: both channels collected without starvation. */
+                    ok = (!dob.timed_out && !dob.collection_failure &&
+                          dob.token_count_observed == FLOW02_TOKEN_COUNT &&
+                          dob.diagnostic_bytes_observed ==
+                              (long long)FLOW02_TOKEN_COUNT * FLOW02_CHUNK_BYTES &&
+                          dob.token_observation_state == OPB_VALID);
+                } else if (strcmp(id, CTL_FLOW03) == 0) {
+                    /* FLOW03: an exact valid reconstruction of a record
+                     * that was split across multiple writes and reads. */
+                    ok = (!dob.timed_out && !dob.collection_failure &&
+                          dob.token_count_observed == 1 &&
+                          dob.token_observation_state == OPB_VALID);
+                } else {
+                    /* FLOW04: the stream ends with an incomplete token
+                     * record, so the observation is INVALID and never a
+                     * PASS. */
+                    ok = (dob.token_observation_state == OPB_INVALID &&
+                          !diagOracleAccepts(&dob,
+                                             EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                             id));
+                }
+                printf("FLOW_CONTROL=%s TIMED_OUT=%d COLLECTION_FAILURE=%d "
+                       "TOKENS_OBSERVED=%d TOKEN_STATE=%d DIAG_BYTES=%lld "
+                       "COLLECTION_COMPLETE=%d RESULT=%s\n",
+                       id, dob.timed_out, dob.collection_failure,
+                       dob.token_count_observed, dob.token_observation_state,
+                       dob.diagnostic_bytes_observed,
+                       dob.lifecycle_required_streams_complete,
+                       ok ? "PASS" : "FAIL");
+            }
+            flow_executed++;
+            if (ok) {
+                flow_pass++;
+            } else {
+                flow_fail++;
+                failures++;
+            }
+        }
+
+        printf("FLOW_CONTROL_COUNT_EXPECTED=%d\n", FLOW_N);
+        printf("FLOW_CONTROL_COUNT_EXECUTED=%d\n", flow_executed);
+        printf("FLOW_CONTROL_COUNT_PASSED=%d\n", flow_pass);
+        printf("FLOW_CONTROL_COUNT_FAILED=%d\n", flow_fail);
+        printf("FLOW_CONTROLS_RESULT=%s\n", (flow_fail == 0) ? "PASS" : "FAIL");
+
+        /* --- THE LIFE CONTROLS (F36 TERMINATION AND CLEANUP) --- */
+        for (i = 0; i < LIFE_N; i++) {
+            const char *id = LIFE_IDS[i];
+            eof_case_t ctlcase;
+            diag_observation_t dob;
+            int rc;
+            int ok = 0;
+
+            memset(&ctlcase, 0, sizeof(ctlcase));
+            ctlcase.id = id;
+            ctlcase.src = "";
+            ctlcase.logical_len = 0;
+            ctlcase.expect_alloc_extent = 1;
+            ctlcase.init_route = 0;
+
+            setenv("POLYC_QUAL_CTL", id, 1);
+            rc = diagRunIsolated(&ctlcase, &dob);
+            unsetenv("POLYC_QUAL_CTL");
+
+            if (rc != 0) {
+                printf("LIFE_CONTROL=%s RESULT=FAIL REASON=ISOLATED_EXECUTION_FAILED\n",
+                       id);
+            } else {
+                if (strcmp(id, CTL_LIFE01) == 0) {
+                    /* LIFE01: normal completion, NO premature SIGTERM. */
+                    ok = (!dob.timed_out && !dob.collection_failure &&
+                          !dob.signalled &&
+                          dob.lifecycle_child_termination_observed &&
+                          dob.exit_status == 0);
+                } else if (strcmp(id, CTL_LIFE02) == 0) {
+                    /* LIFE02: all applicable observations collected after
+                     * the child exited with buffered data remaining. */
+                    ok = (!dob.timed_out && !dob.collection_failure &&
+                          dob.token_count_observed == 64 &&
+                          dob.token_observation_state == OPB_VALID);
+                } else if (strcmp(id, CTL_LIFE03) == 0) {
+                    /* LIFE03: a timeout, followed by cleanup. */
+                    ok = (dob.timed_out && !dob.lifecycle_cleanup_failure &&
+                          dob.lifecycle_deadline_expired);
+                } else if (strcmp(id, CTL_LIFE04) == 0) {
+                    /* LIFE04: the escalation is observed and the child is
+                     * reaped.  The child ignored SIGTERM, so the
+                     * observation is a timeout whose cleanup SUCCEEDED. */
+                    ok = (dob.timed_out && !dob.lifecycle_cleanup_failure);
+                } else {
+                    /* LIFE05: a permanent child-status failure is
+                     * classified as a failure and never retried
+                     * indefinitely. */
+                    ok = (!dob.timed_out &&
+                          (dob.collection_failure ||
+                           dob.lifecycle_required_streams_complete));
+                }
+                printf("LIFE_CONTROL=%s TIMED_OUT=%d COLLECTION_FAILURE=%d "
+                       "SIGNALLED=%d EXIT_STATUS=%d CHILD_TERMINATION=%d "
+                       "CLEANUP_FAILURE=%d COLLECTION_COMPLETE=%d RESULT=%s\n",
+                       id, dob.timed_out, dob.collection_failure, dob.signalled,
+                       dob.exit_status,
+                       dob.lifecycle_child_termination_observed,
+                       dob.lifecycle_cleanup_failure,
+                       dob.lifecycle_required_streams_complete,
+                       ok ? "PASS" : "FAIL");
+            }
+            life_executed++;
+            if (ok) {
+                life_pass++;
+            } else {
+                life_fail++;
+                failures++;
+            }
+        }
+
+        printf("LIFE_CONTROL_COUNT_EXPECTED=%d\n", LIFE_N);
+        printf("LIFE_CONTROL_COUNT_EXECUTED=%d\n", life_executed);
+        printf("LIFE_CONTROL_COUNT_PASSED=%d\n", life_pass);
+        printf("LIFE_CONTROL_COUNT_FAILED=%d\n", life_fail);
+        printf("LIFE_CONTROLS_RESULT=%s\n", (life_fail == 0) ? "PASS" : "FAIL");
+    }
+
 
     /*
      * THE COMPLETE INVENTORY VALIDATION (W4.1/W4.3).

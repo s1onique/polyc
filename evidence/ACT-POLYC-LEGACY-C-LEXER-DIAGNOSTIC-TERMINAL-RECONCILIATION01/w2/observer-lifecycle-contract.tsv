@@ -1,0 +1,24 @@
+# W2.2/W2.4 -- THE OBSERVER LIFECYCLE CONTRACT, AS IMPLEMENTED.
+#
+# All edits are confined to tools/quality/legacy-c-lexer-eof-safety.c.
+# src/lexer.c, src/lexer.h and tools/bootstrap/ are untouched.
+#
+CONTRACT_ITEM	IMPLEMENTATION	EVIDENCE
+BOTH_CHANNELS_POLLED	YES -- the pollfd set contains BOTH err_pipe[0] (the diagnostic channel) and status_pipe[0] (the token observation channel).  The predecessor polled ONLY the diagnostic descriptor.	tools/quality/legacy-c-lexer-eof-safety.c diagRunIsolated
+NONBLOCKING_PARENT_DESCRIPTORS	YES -- diagSetNonblocking() sets O_NONBLOCKING on BOTH parent read descriptors before collection begins, so a ready channel can never block the other.	diagSetNonblocking
+INCREMENTAL_TOKEN_PARSING	YES -- opbParserFeed() emits EVERY complete record through the opbHandleRecord callback; a single read carrying many records loses none.  A single read is NOT necessarily one complete protocol record.	opbParserFeed / opbHandleRecord
+EXPLICIT_PARTIAL_RECORD_STATE	YES -- opb_parser_t carries the buffered bytes of a partially received record across reads; opbParserFinish distinguishes a CLEAN end at a record boundary from a TRUNCATED record.	opb_parser_t
+INCREMENTAL_DIAGNOSTIC_CLASSIFICATION	YES -- diagStreamFeed() classifies the diagnostic stream as it arrives; the retained DISPLAY text is bounded but the CLASSIFICATION sees the whole stream.	diagStreamFeed (unchanged)
+NONBLOCKING_CHILD_STATUS_COLLECTION	YES -- waitpid(pid, &wstatus, WNOHANG) is executed on EVERY collection iteration, so a child that terminated is noticed even while its streams are still open.	diagRunIsolated
+ONE_ABSOLUTE_MONOTONIC_DEADLINE	YES -- one CLOCK_MONOTONIC deadline computed once before the fork covers child execution, token collection, diagnostic collection and child termination; it is never restarted after a partial read or an interrupted system call.	diagNowMonotonicMs / diagMillisUntilDeadline
+COLLECTION_FAIRNESS	YES -- each iteration performs a BOUNDED amount of work on each ready channel (one 256-byte read per channel), so neither channel can starve the other.	diagRunIsolated collection loop
+READINESS_HANGUP_EOF_EINTR_PERMANENT	YES -- POLLIN|POLLHUP|POLLERR are all handled; read()==0 is EOF, read()<0 with EINTR is retried, and any other read error is a PERMANENT collection failure that is not retried indefinitely.	diagRunIsolated
+OBSERVATION_COMPLETENESS_CONSUMED_BY_PREDICATE	YES -- the lifecycle completeness state is PUBLISHED on diag_observation_t (lifecycle_required_streams_complete, lifecycle_token_protocol_complete, lifecycle_diagnostic_classification_complete, lifecycle_child_termination_observed, lifecycle_cleanup_failure, lifecycle_deadline_expired) so the acceptance predicate consumes the observation completeness state directly.	diag_observation_t
+CHILD_STATUS_INDEPENDENT_OF_CHANNELS	YES -- diagnostic EOF is not proof of child termination and token-channel EOF is not proof of child termination; each is tracked independently.	diag_lifecycle_t
+NORMAL_COMPLETION_REQUIRES	CHILD_TERMINATION_OBSERVED AND REQUIRED_STREAMS_COMPLETE AND TOKEN_PROTOCOL_COMPLETE AND DIAGNOSTIC_CLASSIFICATION_COMPLETE -- the completion test requires both channels closed, the child not running, no malformed record, no collection failure, no deadline expiry and no observer-terminated child.	diagRunIsolated completion test
+NO_SIGNAL_ON_STDERR_EOF	YES -- a termination signal is sent ONLY in the cleanup path, on an actual timeout or a genuine collection failure, and only to an owned child whose ownership remains established.	cleanup path
+OBSERVER_INDUCED_TERMINATION_NEVER_A_REJECTION	YES -- a child the observer terminated is marked observer_terminated_child and can never satisfy the normal-completion test; its observation is a timeout, never a successful production rejection.	observer_terminated_child
+BOUNDED_CLEANUP	YES -- separate execution and cleanup budgets; the escalation SIGTERM -> SIGKILL is bounded; the final reap uses waitpid(WNOHANG) inside its own budget; the predecessor's unbounded waitpid(pid,&wstatus,0) is GONE.	diagBoundedFinalReap
+CLEANUP_FAILURE_REFUSES_CANONICAL_PASS	YES -- a cleanup failure sets obs->collection_failure, which the acceptance predicate rejects.	diagBoundedFinalReap
+PERMANENT_SYSTEM_CALL_FAILURE	YES -- a permanent poll, read or waitpid error sets collection_failure and breaks; it is never retried indefinitely.	diagRunIsolated
+NO_HARD_REAL_TIME_CLAIM	YES -- the cleanup contract bounds the WAIT; a child that cannot be reaped within it is reported truthfully as a cleanup failure rather than blocked on.	diagBoundedFinalReap comment

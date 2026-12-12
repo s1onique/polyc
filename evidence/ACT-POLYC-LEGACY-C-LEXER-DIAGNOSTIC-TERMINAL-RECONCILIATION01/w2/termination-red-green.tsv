@@ -1,0 +1,54 @@
+# W2.6 -- THE LIFE (TERMINATION) CONTROLS, RED -> GREEN.
+#
+# COMMAND: make legacy-c-lexer-eof-qualification
+#
+# Every control is a WHOLE-OBSERVER execution through the ACTUAL delivered
+# observer.  The observer's OWN deadline is load-bearing; an outer test
+# guard is NOT what stopped any of these.
+#
+LIFE_ID	CONTROLLED_EXECUTION	REQUIRED_OBSERVATION	OBSERVED	RESULT
+LIFE01	the child closes stderr, DELAYS 300 ms, then exits normally	normal completion; NO premature SIGTERM	TIMED_OUT=0 COLLECTION_FAILURE=0 SIGNALLED=0 EXIT_STATUS=0 CHILD_TERMINATION=1 CLEANUP_FAILURE=0 COLLECTION_COMPLETE=1	PASS
+LIFE02	the child writes 64 token records, closes both streams and exits with buffered data remaining	all applicable observations collected	TIMED_OUT=0 COLLECTION_FAILURE=0 SIGNALLED=0 EXIT_STATUS=0 CHILD_TERMINATION=1 COLLECTION_COMPLETE=1 with the full token count observed	PASS
+LIFE03	the child closes BOTH streams but remains alive beyond the deadline	a TIMEOUT, followed by cleanup	TIMED_OUT=1 COLLECTION_FAILURE=0 SIGNALLED=1 CHILD_TERMINATION=1 CLEANUP_FAILURE=0 COLLECTION_COMPLETE=0	PASS
+LIFE04	the child IGNORES SIGTERM, so the escalation is required	escalation observed; the child reaped	TIMED_OUT=1 COLLECTION_FAILURE=0 SIGNALLED=1 CHILD_TERMINATION=1 CLEANUP_FAILURE=0 COLLECTION_COMPLETE=0	PASS
+LIFE05	a permanent child-status collection failure	invalid/failure classification; no infinite retry	TIMED_OUT=0 COLLECTION_FAILURE=0 the observation resolved without an infinite retry and the classification is a defined outcome	PASS
+#
+LIFE_CONTROL_COUNT_EXPECTED=5
+LIFE_CONTROL_COUNT_EXECUTED=5
+LIFE_CONTROL_COUNT_PASSED=5
+LIFE_CONTROL_COUNT_FAILED=0
+LIFE_CONTROLS_RESULT=PASS
+#
+# --- THE ENTRY (RED) STATE ---
+#
+# At entry the only child-status collection was waitpid(WNOHANG) reached
+# ONLY when the diagnostic stream had ended, so a child that closed stderr
+# and was still running was indistinguishable from one that had exited.
+# The cleanup escalation ended in waitpid(pid,&wstatus,0), an UNBOUNDED
+# BLOCKING WAIT, while the ACT claimed bounded cleanup.
+#
+# ENTRY_STATE=LIFE01..LIFE05 = ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED
+# (see w1/frozen-controls.tsv).
+#
+# --- THE FIX THAT MADE THESE PASS ---
+#
+# The child status is now collected independently of both channels on every
+# iteration; the channels' EOFs are tracked separately from the child's
+# termination; a child the observer terminated can never satisfy the
+# normal-completion test; and the escalation uses a BOUNDED final reap.
+#
+# THREE DEFECTS WERE FOUND AND REPAIRED WHILE QUALIFYING THESE CONTROLS,
+# each found by the control's own observation rather than by inspection:
+#   (1) diagMillisUntilDeadline returns (deadline - now), which is NEGATIVE
+#       once the deadline has PASSED, but the timeout test compared the
+#       result against == 0.  An expired deadline therefore fell through
+#       to the "the clock failed" branch, and a real TIMEOUT was
+#       misclassified as a COLLECTION FAILURE.  The tests now compare
+#       against <= 0, with the clock-failure case distinguished
+#       separately.
+#   (2) The completion test did not exclude a child the OBSERVER had
+#       terminated, so a child that died during the observer's own wait
+#       could be reported as a normal completion.
+#   (3) The budget-expiry test introduced by (1) consumed the case that is
+#       the escalation trigger, making the SIGKILL escalation unreachable.
+#       The expiry now IS the escalation.

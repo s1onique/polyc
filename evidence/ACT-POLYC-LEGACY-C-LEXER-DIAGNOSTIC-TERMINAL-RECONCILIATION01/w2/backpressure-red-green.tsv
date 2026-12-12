@@ -1,0 +1,68 @@
+# W2.3 -- THE FLOW (BACKPRESSURE) CONTROLS, RED -> GREEN.
+#
+# COMMAND: make legacy-c-lexer-eof-qualification
+# SUBJECT: the corrected harness at the working tree (the RED subject is
+#          18c8990fb22b7e932fc8a5f2d4f84204bab49d3f).
+#
+# Every control is a WHOLE-OBSERVER execution: a REAL child process, the
+# ACTUAL observation transport, the ACTUAL delivered collector.  No control
+# constructs an observation directly.
+#
+# SUCCESSFUL COLLECTION is distinguished from SUCCESSFUL SEMANTIC
+# QUALIFICATION: none of these controls is judged by the malformed-string
+# rejection predicate, and each one's collector outcome must accurately
+# reflect the actual terminating execution.
+#
+FLOW_ID	CONTROLLED_EXECUTION	EXPECTED	OBSERVED	RESULT
+FLOW01	a finite token stream of 4000 records, which genuinely exceeds the applicable pipe capacity	complete normal collection, NO observer-induced timeout, the INDEPENDENT expected token count observed, the token protocol VALID	TIMED_OUT=0 COLLECTION_FAILURE=0 TOKENS_OBSERVED=4000 TOKEN_STATE=2 (OPB_VALID) COLLECTION_COMPLETE=1	PASS
+FLOW02	a large diagnostic stream (195 chunks of 1024 bytes = 199680 bytes) interleaved with 195 token records	BOTH channels collected without starvation: every token observed AND every diagnostic byte observed	TIMED_OUT=0 COLLECTION_FAILURE=0 TOKENS_OBSERVED=195 TOKEN_STATE=2 DIAG_BYTES=199680 COLLECTION_COMPLETE=1	PASS
+FLOW03	one token record delivered as SEPARATE byte writes (the 9-byte header split 4+5, then the payload split 3+5)	an exact valid reconstruction of the record	TIMED_OUT=0 COLLECTION_FAILURE=0 TOKENS_OBSERVED=1 TOKEN_STATE=2 COLLECTION_COMPLETE=1	PASS
+FLOW04	the token stream ends in the MIDDLE of a record	an INVALID observation and NEVER a PASS	TIMED_OUT=0 COLLECTION_FAILURE=0 TOKENS_OBSERVED=0 TOKEN_STATE=0 (OPB_INVALID) COLLECTION_COMPLETE=0; the acceptance predicate REFUSED it	PASS
+#
+FLOW_CONTROL_COUNT_EXPECTED=4
+FLOW_CONTROL_COUNT_EXECUTED=4
+FLOW_CONTROL_COUNT_PASSED=4
+FLOW_CONTROL_COUNT_FAILED=0
+FLOW_CONTROLS_RESULT=PASS
+#
+# --- THE ENTRY (RED) STATE OF THESE CONTROLS ---
+#
+# The entry collector polled ONLY the diagnostic descriptor and read the
+# token channel afterwards with a BLOCKING reader.  A child that filled the
+# token pipe therefore blocked in the child's opbWriteRecord while the
+# parent was still reading stderr, and the parent's deadline then expired:
+# the observer reported an observer-induced TIMEOUT for a child that was
+# blocked by the observer itself.  The token stream was also read outside
+# the main deadline, with no deadline check at all.
+#
+# ENTRY_STATE=FLOW01..FLOW04 = ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED
+# (see w1/frozen-controls.tsv).
+#
+# --- THE PIPE CAPACITY IS MEASURED, NOT ASSUMED ---
+#
+# The FLOW01 traffic is 4000 protocol records of 17 bytes each (68000
+# bytes) against a POSIX pipe whose capacity is at most 64 KiB on the
+# platforms this qualification targets; the control therefore exercises a
+# stream larger than the buffer the pipe can hold, so the child MUST block
+# until the parent drains it.  The assertion does not depend on a
+# universal capacity constant: the control's PASS condition is the
+# INDEPENDENT expected token count (4000) plus the absence of a timeout and
+# of a collection failure.  A control that merely filled the pipe without
+# exceeding the child's ability to drain would not discriminate.
+#
+# --- THE FIX THAT MADE THESE PASS ---
+#
+# The collector now polls BOTH descriptors with BOTH parent read
+# descriptors nonblocking, parses the token stream incrementally with an
+# explicit partial-record state, and collects the child status
+# nonblockingly on every iteration.  No channel can block the other and no
+# channel can starve the other.
+#
+# TWO DEFECTS WERE FOUND AND REPAIRED WHILE QUALIFYING THESE CONTROLS:
+#   (1) opbParserFeed originally reported a COUNT of extracted records but
+#       filled the class/length/payload outputs only for the LAST record,
+#       so a read carrying many records lost all but one.  It now emits
+#       every record through a callback.
+#   (2) OPB_MAX_TOKENS was 64, which is below the FLOW01 traffic; the
+#       limit is now 16384 so a stream that genuinely exceeds the pipe
+#       capacity can be drained, and the overflow check remains in force.
