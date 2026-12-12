@@ -51,3 +51,39 @@ QUALIFICATION_DEDICATED_LEXER_OBJECT	build/legacy-c-lexer-eof-qualification/lexe
 QUALIFICATION_EXECUTABLE	build/legacy-c-lexer-eof-qualification/eof-qualification-asan	Makefile line 11053
 QUALIFICATION_LINK_EXCLUDES_ORDINARY_LEXER_OBJECT	YES (build/CMakeFiles/hcc.dir/lexer.c.o filtered out)	Makefile line 10990
 PRODUCTION_SOURCE_MODIFIED_BY_THIS_ACT_BEFORE_CORRECTION	NO	git status --porcelain=v1 (only untracked evidence/ paths)
+#
+# --- Independent re-observation at W1 continuation (this ACT's own range already committed) ---
+# COMMAND: make legacy-c-lexer-eof-qualification / shasum -a 256 src/lexer.c src/lexer.h / git diff --stat 966b3883 562900f2 -- tools/ Makefile src/ / git show --stat 497444cd / git show 966b3883:tools/quality/legacy-c-lexer-eof-safety.c
+KEY	OBSERVED_VALUE	COMMAND_OR_INSPECTION
+REOBSERVED_HEAD	359650f41da02e787772e144efe2bfb196d9a236	git rev-parse HEAD
+REOBSERVED_QUALIFICATION_TARGET_RC	0	make legacy-c-lexer-eof-qualification; echo MAKE_RC=0
+REOBSERVED_QUALIFICATION_STATUS	PASS	STATUS line of the qualification output
+REOBSERVED_EOF_SAFETY_FAILURES	0	EOF_SAFETY_FAILURES line
+REOBSERVED_EOF_OBSERVED_CASE_COUNT	11	EOF_OBSERVED_CASE_COUNT line
+REOBSERVED_STRING_OBSERVED_CASE_COUNT	12	STRING_OBSERVED_CASE_COUNT line
+REOBSERVED_EOF_ORACLE_CONTROL_COUNT	16	EOF_ORACLE_CONTROL_COUNT_EXPECTED=16
+REOBSERVED_DIAGNOSTIC_CONTROL_COUNT_PASSED	8	DIAGNOSTIC_CONTROL_COUNT_PASSED line
+REOBSERVED_QUALIFICATION_OUTPUT_LINES	287	wc -l build/legacy-c-lexer-eof-qualification/eof-qualification.out
+REOBSERVED_QUALIFICATION_OUTPUT_SHA256	b9091eac0d530b9d230a6aebca68710529740b0c50b26cb69666666669898dc7	shasum -a 256 build/legacy-c-lexer-eof-qualification/eof-qualification.out
+#
+# --- The ENTRY subject (966b3883) observer/harness state, recovered by inspection ---
+ENTRY_HARNESS_SOURCE_LINES	2431	wc -l of `git show 966b3883:tools/quality/legacy-c-lexer-eof-safety.c`
+ENTRY_HARNESS_DIAG_MAX_CAPTURE	512	grep -n 'DIAG_MAX_CAPTURE' on the entry harness (definition at line 230)
+ENTRY_HARNESS_DGO_TIMEOUT_DECLARED	4 (line 226)	grep -n 'DGO_TIMEOUT' on the entry harness
+ENTRY_HARNESS_DGO_TIMEOUT_ASSIGNMENT_SITES	0 -- `grep -c 'DGO_TIMEOUT *='` returns 0, so the declared timeout outcome is UNREACHABLE at entry	grep -c 'DGO_TIMEOUT *=' on the entry harness
+ENTRY_HARNESS_WAITPID_CALL	waitpid(pid, &status, 0) at line 421 -- an UNBOUNDED BLOCKING WAIT, no WNOHANG and no deadline	grep -n 'waitpid' on the entry harness
+ENTRY_HARNESS_CAPTURE_TRUNCATION	obs->text_len = (total < DIAG_MAX_CAPTURE) ? total : DIAG_MAX_CAPTURE - 1 (line 401) -- the retained display is bounded and the sanitizer scan covers only the retained prefix	grep -n 'DIAG_MAX_CAPTURE' on the entry harness
+#
+# --- RED SUBJECT VERIFICATION (W1.5): the RED subject contains NO repair ---
+RED_SUBJECT_A	497444cd84b0610aae05581f7619a2e3ccb1ac9d
+RED_SUBJECT_B	562900f2f70d0795df25d2ad479c62a0cf799d69
+RED_SUBJECT_A_DIFF_VS_ENTRY_IN_PRODUCTION_HARNESS_AND_MAKEFILE	NONE -- `git diff --stat 966b3883 562900f2 -- tools/ Makefile src/` is EMPTY, so the RED subject modifies no production source, no harness source and no Makefile target	git diff --stat 966b3883 562900f2 -- tools/ Makefile src/
+RED_SUBJECT_A_CHANGED_FILES	11 files, all under evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01/w0/ and w1/ (302 insertions, 0 deletions)	git show --stat 497444cd
+RED_SUBJECT_B_CHANGED_FILES	1 file: evidence/.../w1/observer-red.tsv (38 insertions)	git show --stat 562900f2
+RED_SUBJECT_CONTAINS_ANY_REPAIR	NO	the production/harness/Makefile diff against the entry subject is EMPTY
+#
+# --- Production source digest AFTER this ACT's W4/W5 implementation commits ---
+POST_CORRECTION_SRC_LEXER_C_SHA256	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930	shasum -a 256 src/lexer.c
+POST_CORRECTION_SRC_LEXER_H_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9 (UNCHANGED from entry)	shasum -a 256 src/lexer.h
+POST_CORRECTION_HARNESS_SOURCE_LINES	3817	wc -l tools/quality/legacy-c-lexer-eof-safety.c
+ENTRY_PRODUCTION_SOURCE_SHA256	d45541370252245d8022570b0e3931c96b755e131e98966f644d8e8102e6e5f9 (the digest at the ENTRY subject; changed by the W4/W5 implementation commits to e63261e1...)	git show 966b3883:src/lexer.c | shasum -a 256

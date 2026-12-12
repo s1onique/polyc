@@ -1,0 +1,25 @@
+# W6.3 THE HISTORICAL EOF MEMORY-SAFETY DISCRIMINATION.
+# The historical defective lexer 1dc55c3b is reexecuted through the SAME
+# durable qualification route (the incumbent EOF_QUAL_LEXER_SRC seam), so
+# the historical subject and the current subject are compared through one
+# observer, not two.
+PROPERTY	HISTORICAL_SUBJECT	CURRENT_SUBJECT
+SELECTED_SUBJECT	1dc55c3b44257792038edc50927c7d25068bb0b0 (src/lexer.c recovered verbatim via `git show 1dc55c3b:src/lexer.c`)	src/lexer.c sha256 e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930
+INVOCATION	make EOF_QUAL_LEXER_SRC=build/w6_red01_subject.c legacy-c-lexer-eof-qualification	make legacy-c-lexer-eof-qualification
+EXIT_STATUS	2	0
+HISTORICAL_RED01	REPRODUCED -- an ACTUAL AddressSanitizer heap-buffer-overflow	PASS
+SANITIZER_FINDING	1	0
+SANITIZER_VERBATIM	==40294==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x000107d00554 at pc 0x000104f752ec bp 0x00016aebb930 sp 0x00016aebb928 / SUMMARY: AddressSanitizer: heap-buffer-overflow (.../eof-qualification-asan:arm64+0x10003d2e8) in lexNextChar+0x3c0 / ==40294==ABORTING	(no sanitizer output at all)
+HISTORICAL_QUALIFICATION_ABORT	YES -- the target printed "a sanitizer diagnostic was emitted -- the qualification is a NONSUCCESS" and make failed with Error 1	NO
+CURRENT_RED01_PASS	YES
+#
+# --- the CURRENT subject's RED01 observation, verbatim from the run ---
+CURRENT_RED01_VERBATIM	CASE=RED01_sentinel_free_input SRC=[int x;] LEN=6 TOKENS=3 EXPECT_TOKENS=3 KIND0=768 KIND1=768 KIND2=809 KIND3=-1 KIND4=-1 LEN0=3 LEN1=1 LEN2=1 LEN3=-1 LEN4=-1 TEXT0=[int] TEXT1=[x] TEXT2=[;] TEXT3=[] TEXT4=[] PAYLOAD0=0 PAYLOAD1=0 PAYLOAD2=0 PAYLOAD3=0 PAYLOAD4=0 FIRST_COL=1 EXPECT_FIRST_COL=1 TERMINAL_RC=0 EXPECT_TERMINAL_RC=0 LINENO=1 EXPECT_LINENO=1 CURSOR=6 EXPECT_CURSOR=6 PROD_LOGICAL_LEN=6 EXPECT_LOGICAL_LEN=6 ALLOC_EXTENT=6 EXPECT_ALLOC_EXTENT=0 INIT_ROUTE=1 DIAG_REQUIRED=0 DIAG_VALIDITY=2 REPEAT_INVOCATIONS=3 REPEAT_REQUIRED=1 REPEAT_RC0=0 REPEAT_CURSOR0=6 REPEAT_LINENO0=1 REPEAT_RC1=0 REPEAT_CURSOR1=6 REPEAT_LINENO1=1 REPEAT_RC2=0 REPEAT_CURSOR2=6 REPEAT_LINENO2=1 RESULT=PASS NOTE=sentinel-free input; no read outside the input-storage extent
+CURRENT_POST_EOF_INVOCATIONS	3
+CURRENT_POST_EOF_INVOCATIONS_REQUIRED	3
+CURRENT_CURSOR_STABILITY	PASS
+CURRENT_CURSOR_OFFSET_AFTER_FIRST_EOF	6
+CURRENT_CURSOR_OFFSET_AFTER_SUBSEQUENT_EOF	6
+CURRENT_TOKEN_SEQUENCE	EXACT -- TOKENS=3 with KIND0=768 KIND1=768 KIND2=809 and TEXT0=[int] TEXT1=[x] TEXT2=[;], matching EXPECT_TOKENS=3 and the frozen expected token kinds byte-for-byte
+CURRENT_UNEXPECTED_SANITIZER_FINDINGS	0
+OMISSION_CONTROL	CONSERVED -- the historical subject's OTHER cases failed in the SAME run (EOF07, STR04, STR05, STR06, STR08 all RESULT=FAIL against the historical subject), so the historical subject was not merely failing on RED01; it failed the whole contract.  This is the omission control: the discrimination is specific to the memory-safety defect and is not an artifact of a blanket historical failure.

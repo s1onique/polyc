@@ -1,0 +1,38 @@
+# W6.2 THE PAIRED ORIGINAL/CURRENT PRODUCTION DISCRIMINATION.
+# SAME input bytes, SAME input route, SAME expectation, SAME observer,
+# SAME relevant sanitizer configuration.  The ONLY difference is the
+# SELECTED PRODUCTION SUBJECT, and the subject is selected through the
+# INCUMBENT seam EOF_QUAL_LEXER_SRC, so the mechanism is identical.
+PROPERTY	ORIGINAL_SUBJECT	CURRENT_SUBJECT
+SELECTED_SUBJECT	6f2e5f4c52b4f31a3921cffcd291aeaa55458b58 (the predecessor's entry; src/lexer.c sha256 bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b)	src/lexer.c sha256 e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930
+INVOCATION	make EOF_QUAL_LEXER_SRC=build/w6_orig_subject.c legacy-c-lexer-eof-qualification	make legacy-c-lexer-eof-qualification
+QUALIFICATION_MODE	CANONICAL_QUALIFICATION	CANONICAL_QUALIFICATION
+SAME_INPUT_BYTES	YES -- the EOF07 case fixture is the same case in the same harness	the same
+SAME_INPUT_ROUTE	YES -- both run through the harness's isolated diagnostic child against the real production lexer	the same
+SAME_EXPECTATION	YES -- the frozen EOF07 contract (a diagnostic OR a rejection, and no string token)	the same
+SAME_OBSERVER	YES -- the same delivered diagRunIsolated() collector and diagOracleAccepts() predicate	the same
+SAME_RELEVANT_SANITIZER_CONFIGURATION	YES -- the dedicated compile uses the same EOF_QUAL_SAN_FLAGS in both runs	the same
+EXIT_STATUS	2 (the target reported FAIL and exited nonzero)	0
+EOF07_ACTUAL_DIAGNOSTIC_OBSERVED	NO	YES
+EOF07_ACTUAL_REJECTION_OBSERVED	NO	YES
+EOF07_ACTUAL_TOKEN_EMISSION	MALFORMED_STRING_TOKEN_EMITTED	NONE
+EOF07_INVALID_SUCCESSFUL_STRING_TOKEN	PRESENT	ABSENT
+EOF07_CONTRACT	VIOLATED	SATISFIED
+EOF07_PRODUCTION_DEFECT_REPRODUCED	YES	NO
+EOF_SAFETY_FAILURES	23	0
+STATUS	FAIL	PASS
+#
+# --- the raw observation lines, verbatim ---
+ORIGINAL_VERBATIM	DIAG_CASE=EOF07_unterminated_string OUTCOME=0 EXIT_STATUS=0 SIGNALLED=0 SIGNAL=0 TOKEN_EMITTED=1 SANITIZER_FINDING=0 DIAGNOSTIC_PRESENT=0 OBS_VALIDITY=0 RESULT=FAIL
+CURRENT_VERBATIM	DIAG_CASE=EOF07_unterminated_string OUTCOME=1 EXIT_STATUS=1 SIGNALLED=0 SIGNAL=0 TOKEN_EMITTED=0 SANITIZER_FINDING=0 DIAGNOSTIC_PRESENT=1 OBS_VALIDITY=0 RESULT=PASS
+ORIGINAL_SILENT_ACCEPTANCE_REPRODUCED	YES -- the original subject exited 0 with NO diagnostic and DID emit a malformed string token
+ORIGINAL_DEFECT_REJECTED_BY_ORACLE	YES -- the oracle reported CASE=EOF07_unterminated_string REASON=DIAGNOSTIC_CONTRACT_VIOLATED
+CURRENT_REQUIRED_DIAGNOSTIC_OBSERVED	YES
+CURRENT_REJECTION_OBSERVED	YES
+CURRENT_INVALID_TOKEN_EMISSION_ABSENT	YES
+CURRENT_QUALIFICATION_ACCEPTED	YES
+#
+# --- the defect is confirmed STRUCTURALLY as well ---
+ORIGINAL_LEXER_HAS_NO_STRING_DIAGNOSTIC	`grep -n 'Unterminated string' build/w6_orig_lexer.c` -> NO MATCH; the original lexString() had no `terminated` flag and no string diagnostic at all
+CURRENT_LEXER_HAS_THE_TERMINATED_GUARD	`grep -n 'terminated' src/lexer.c` -> `int terminated = 0;` at line 1131 and `terminated = 1;` at line 1268, with the diagnostic at line 1296
+PRODUCTION_DELTA_OF_THIS_ACT	`git diff 966b3883 HEAD -- src/lexer.c` -> ONLY the removal of the qualification-only marker block (#ifdef ECC_QUAL_LEXER_SOURCE_SHA256 / const char ecc_qual_lexer_source_binding[]); no lexer state, token, diagnostic or control flow depended on it

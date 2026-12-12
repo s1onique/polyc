@@ -44,3 +44,23 @@ MODE_IS_CONSUMED_BY_THE_ACCEPTANCE_AUTHORITY\tYES -- tools/quality/legacy-c-lexe
 THE_TARGET_GATE_CONSUMES_THE_MODE\tYES -- the recipe's final gate requires STATUS=PASS and CANONICAL_PASS_REFUSED=0 in the canonical mode, and otherwise reports STATUS=NOT_CANONICAL and exits 1\tthe recipe's mode gate
 A_PRINTED_LABEL_WITHOUT_ENFORCEMENT\tNOT THE CASE HERE -- both the witness and the recipe consume the mode\tthe two consumers above
 CONTROL_ROSTER_RESULT\t7 of 7 controls executed; 5 rejected (OBJ02..OBJ06), 2 canonical-PASS eligible (OBJ01, OBJ07)\tmake legacy-c-lexer-eof-qualification with the respective EOF_QUAL_LEXER_OBJ_OVERRIDE values
+#
+# --- INDEPENDENT RE-EXECUTION AT W5 CONTINUATION (the ACTUAL final qualification authority) ---
+# COMMAND: nm -g build/CMakeFiles/hcc.dir/lexer.c.o | grep -c ecc_qual_lexer_source_binding
+# COMMAND: nm -g hcc | grep -c ecc_qual_lexer_source_binding
+# COMMAND: make legacy-c-lexer-eof-qualification
+# COMMAND: make EOF_QUAL_LEXER_OBJ_OVERRIDE=<object> legacy-c-lexer-eof-qualification
+REOBS_CONTROL	REOBS_PRESENTED_CONDITION	REOBS_EXIT	REOBS_MODE	REOBS_CANONICAL_PASS_REFUSED	REOBS_STATUS	REOBS_RESULT
+OBJ01	Fresh canonical instrumented production object	0	CANONICAL_QUALIFICATION	0	PASS	ELIGIBLE -- QUALIFICATION_MODE=CANONICAL_QUALIFICATION, PRODUCTION_LEXER_SOURCE_SHA256=e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930, DEDICATED_OBJECT=build/legacy-c-lexer-eof-qualification/lexer.sanitized.o, SOURCE_OBJECT_BINDING=ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY
+OBJ02	Ordinary uninstrumented production object (build/CMakeFiles/hcc.dir/lexer.c.o)	2	ADVERSE_OBJECT_CONTROL	--	--	REJECTED -- "MISSING REQUIRED INSTRUMENTATION -- the dedicated lexer object carries no AddressSanitizer report call"; the target exited nonzero
+OBJ03	Instrumented unrelated object (an unrelated translation unit compiled with the same sanitizer flags)	2	ADVERSE_OBJECT_CONTROL	--	--	REJECTED -- "MISSING REQUIRED INSTRUMENTATION -- the dedicated lexer object carries no AddressSanitizer report call"; the unrelated object defines 0 lexNextChar symbols
+OBJ04	Instrumented unrelated object CONTAINING the selected source's exact 64-hex digest as an embedded string constant	2	ADVERSE_OBJECT_CONTROL	--	--	REJECTED -- the digest IS present in the object yet the canonical qualification is refused; the predecessor's digest-marker search would have reported the binding ESTABLISHED for this object
+OBJ05	Stale / wrong-subject object (an instrumented lexer object built from a DIFFERENT, older lexer subject)	2	ADVERSE_OBJECT_CONTROL	1	NOT_CANONICAL	REJECTED -- LEXER_OBJECT_LEXNEXTCHAR_CALLS=29, QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL, CANONICAL_PASS_REFUSED=1, STATUS=NOT_CANONICAL, exit nonzero
+OBJ06	A VALID canonical instrumented object supplied through the OVERRIDE mode	2	ADVERSE_OBJECT_CONTROL	1	NOT_CANONICAL	REJECTED BY THE MODE GATE ITSELF -- LEXER_OBJECT_OVERRIDE_PRESENTED=1, QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL, CANONICAL_PASS_REFUSED=1, STATUS=NOT_CANONICAL, exit nonzero.  THE DECISIVE CONTROL: the object passed the instrumentation checks and the witness ran the complete roster, and the refusal came from the MODE, not from an incidental instrumentation failure
+OBJ07	Restored fresh canonical build	0	CANONICAL_QUALIFICATION	0	PASS	ELIGIBLE -- QUALIFICATION_MODE=CANONICAL_QUALIFICATION, SOURCE_OBJECT_BINDING=ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY, EOF_SAFETY_FAILURES=0
+#
+# --- F27 measured independently in this session (the ordinary production symbol inventory) ---
+REOBS_F27_ORDINARY_PRODUCTION_LEXER_OBJECT	nm -g build/CMakeFiles/hcc.dir/lexer.c.o | grep -c ecc_qual_lexer_source_binding -> 0	the ordinary production lexer object carries NO qualification-only external data symbol
+REOBS_F27_FINAL_COMPILER_ARTIFACT	nm -g hcc | grep -c ecc_qual_lexer_source_binding -> 0	the final production artifact ./hcc carries NO qualification-only external data symbol
+REOBS_F27_SOURCE	grep -n ecc_qual_lexer_source_binding src/lexer.c src/lexer.h -> the symbol appears ONLY inside the COMMENT block at src/lexer.c lines 29-40, which documents its own removal; it is not compiled	the production translation unit
+REOBS_F27_PRODUCTION_SCOPE	git diff --stat 966b3883 HEAD -- src/ -> src/lexer.c only, 35 insertions / 24 deletions; src/lexer.h is UNCHANGED, so PUBLIC_API_DELTA=0 and TOKEN_REPRESENTATION_DELTA=0	the scope of this ACT's production change

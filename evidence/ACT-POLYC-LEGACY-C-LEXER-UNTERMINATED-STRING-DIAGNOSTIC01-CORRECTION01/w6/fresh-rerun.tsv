@@ -1,0 +1,54 @@
+# W6.6 THE FRESH INDEPENDENT RERUN.
+# Only the BOUNDED qualification-generated artifacts were removed
+# (build/legacy-c-lexer-eof-qualification).  Nothing in the source tree,
+# the build system or the subject objects was touched.  The permanent
+# qualification was then rebuilt and reexecuted from that fresh state.
+PROPERTY	OBSERVED
+FRESH_STATE_ACTION	rm -rf build/legacy-c-lexer-eof-qualification   (the bounded qualification-generated artifact directory only)
+SOURCE_TREE_UNTOUCHED	YES -- no tracked file was modified by the fresh rerun
+REBUILD_INVOCATION	make legacy-c-lexer-eof-qualification
+FRESH_RERUN_EXIT_STATUS	0
+FRESH_QUALIFICATION_MODE	CANONICAL_QUALIFICATION
+FRESH_SELECTED_SOURCE	src/lexer.c
+FRESH_SOURCE_SHA256	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930
+FRESH_SOURCE_OBJECT_BINDING	ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY
+FRESH_EOF_CASE_INVENTORY	PASS (EOF_OBSERVED_CASE_COUNT=11, EOF_REQUIRED_CASE_COUNT=11, EOF_CASE_COUNT_MATCH=YES)
+FRESH_EOF_CONTROL_INVENTORY	PASS (EOF_OBSERVED_CONTROL_COUNT=24, EOF_REQUIRED_CONTROL_COUNT=24, EOF_CONTROL_COUNT_MATCH=YES, EOF_CONTROL_IDENTITY_SET_MATCH=YES)
+FRESH_EOF_ORACLE_CONTROLS	16 (EOF_ORACLE_CONTROL_COUNT_EXPECTED=16)
+FRESH_EOF_DIAGNOSTIC_CONTROLS	8 (EOF_DIAGNOSTIC_CONTROL_COUNT_EXPECTED=8)
+FRESH_STRING_CASES	12/12 (STRING_CASE_COUNT_EXECUTED=12, STRING_CASE_COUNT_PASSED=12)
+FRESH_HEX_CASES	8/8 (HEX_CASE_COUNT_EXECUTED=8, HEX_CASE_COUNT_PASSED=8)
+FRESH_PERMISSIVE_CASES	5/5 (PERM_CASE_COUNT_EXECUTED=5, PERM_CASE_COUNT_PASSED=5)
+FRESH_EOF_SAFETY_FAILURES	0
+FRESH_CANONICAL_PASS_REFUSED	0
+FRESH_UNEXPECTED_SANITIZER_FINDINGS	0
+FRESH_STATUS	PASS
+#
+# --- equivalence of the required SEMANTIC observations ---
+SEMANTIC_OBSERVATION	ENTRY_RUN	FRESH_RUN	EQUIVALENT
+EOF07 diagnostic observed	YES	YES	YES
+EOF07 rejection observed	YES	YES	YES
+EOF07 no malformed string token	YES	YES	YES
+EOF07 exit status	1	1	YES
+STR04 diagnostic observed	YES	YES	YES
+STR05 diagnostic observed	YES	YES	YES
+STR06 diagnostic observed	YES	YES	YES
+STR08 diagnostic observed	YES	YES	YES
+STR10 diagnostic observed	YES	YES	YES
+STR11 diagnostic observed	YES	YES	YES
+HEX03 malformed rejected	YES	YES	YES
+HEX04 malformed rejected	YES	YES	YES
+HEX05 malformed rejected	YES	YES	YES
+HEX06 malformed rejected	YES	YES	YES
+HEX07 malformed rejected	YES	YES	YES
+#
+# --- the fresh run's dedicated object identity (rebuilt, therefore a NEW object) ---
+FRESH_DEDICATED_OBJECT	build/legacy-c-lexer-eof-qualification/lexer.sanitized.o
+FRESH_DEDICATED_OBJECT_SHA256	19d060c3162d5f11f639de38165d5ac4419f6f77f1ae2d385945fb9bc1ef9dbb
+FRESH_DEDICATED_OBJECT_SIZE	559192
+#
+# --- independence statement ---
+INDEPENDENCE	NO -- the fresh rerun reuses the SAME qualification mechanism (the delivered observer and the delivered acceptance predicate) that produced the entry run.  That is inherent to a rerun of a PERMANENT qualification target and is NOT claimed to be an independent re-implementation.
+INDEPENDENT_VERIFIER_NOT_CLAIMED	This ACT does NOT claim that a second, independently written implementation of the observer reproduced these results.  What the fresh rerun DOES establish is that the permanent qualification is REPRODUCIBLE FROM A FRESH BUILD STATE and that its acceptance result is not an artifact of stale build state.
+NOT_A_SELF_VERIFIER	Also note the historical discrimination in w6/historical-red01-conservation.tsv used the SAME mechanism against a DIFFERENT subject and DID discriminate (the historical subject failed with an actual ASan heap-buffer-overflow while the current subject passed).  So the mechanism is demonstrably capable of producing a FAIL for a defective subject; it is not a mechanism that returns PASS unconditionally.
+BIT_IDENTICAL_ARTIFACTS	NOT REQUIRED and NOT CLAIMED -- doctrine does not mandate bit-identical reproducibility; the semantic observations above are what is claimed

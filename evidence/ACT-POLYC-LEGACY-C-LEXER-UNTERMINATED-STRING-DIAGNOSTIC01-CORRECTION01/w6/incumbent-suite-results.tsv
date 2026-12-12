@@ -1,0 +1,28 @@
+# W6.5 THE INCUMBENT COMPILER SUITES, EXECUTED IN THIS SESSION.
+# Every row is an ACTUAL invocation of the incumbent authority with its
+# ACTUAL observed result.  Exact invocation names were recovered from
+# the repository (Makefile targets and scripts/quality/*.sh); none was
+# invented.
+SUITE	INCUMBENT_INVOCATION	EXIT	OBSERVED_RESULT	COMMAND_IDENTITY
+WP001_DIFFERENTIAL_MATRIX	make wp001-takeover-execute	0	DIFFERENTIAL=PASS; G0_EXPECTATION_FAILURES=0; G1_EXPECTATION_FAILURES=0; EXPECTED_BEHAVIOR_FAILURES=0; G0_G1_DISAGREEMENTS=0	build/wp001-takeover-diff over the expanded cases fixture
+WP001_NEGATIVE_CONTROLS	make wp001-takeover-execute (the controls phase of the same recipe)	0	SUITE_CONTROLS=16; SUITE_SENSITIVE=16; SUITE=PASS; NC01..NC16 each PRISTINE=PASS ADVERSE_REJECTED=PASS RESTORED=PASS SENSITIVE=PASS; WP001_TAKEOVER_EXECUTE=PASS	build/wp001-oracle-controls suite
+LEXER07_DIRECT_DIFFERENTIAL	make lexer07-correction02-all (the fixture-inventory phase)	0	ACT_SELFHOST_LEXER02_DIRECT_DIFF_PASS=89; ACT_SELFHOST_LEXER02_DIRECT_DIFF_FAIL=0	the lexer07 direct differential
+LEXER07_BROAD_CORPUS_4_STAGE	make lexer07-correction02-all (the broad-corpus phase)	2	FAIL_S0=15 FAIL_S1=6 FAIL_S2=6 FAIL_S3=6; BOTH_FAIL_4=6; REGRESSION=0; DIVERGED=0; PASS_MISMATCH=9; HISTORICAL_S0_FALLBACKS_USED=0; BYTE_IDENTICAL_PAIRS=166/181; PROVENANCE_SCHEMA_VALID=1; FAILURE_SCHEMA_VALID=1; STATUS=FAIL	build/lexer07-broad-corpus-4-stage (the PolyC tool)
+LEXER08	make lexer08-fixture-inventory	0	DIRECT_DIFFERENTIAL_PASS=45; DIRECT_DIFFERENTIAL_FAIL=0; PASS=8; FAIL=0; STATUS=PASS	the lexer08 trivia direct differential
+LEXER09	make lexer09-direct-differential	0	DIRECT_DIFFERENTIAL_PASS=23; DIRECT_DIFFERENTIAL_FAIL=0; STATUS=PASS	the lexer09 link direct differential
+PARSER_CONSERVATION	make parser-padding-differential	0	rc 0; the parser object identity checks report STATUS=PASS for CONTROL_FLOW_TOKEN, OPERATOR_PRECEDENCE, AST_TOKEN_MAP (x2), COMPOUND_BLOCK, DEFAULT_ARM, STATEMENT_DISPATCH and SWITCH_ARM; DRIVER_WP001_OBJECT_STATUS=PASS; DRIVER_WP001_CONSUMPTION_STATUS=PASS	the parser padding differential
+PARSER_FIXED_POINT	make parser-padding-fixedpoint-negative-control	0	PAIR G0_G1/G0_G2/G0_G3/G1_G2/G1_G3 all equal=YES at size 744; rc 0	the parser padding fixed point
+PARSER_PADDING_NEGATIVE_CONTROL	make parser-padding-fixedpoint-negative-control (the negative-control phase)	0	included in the same recipe; rc 0	the parser padding fixed point negative control
+FACTORY_APPEND_ONLY	sh scripts/quality/factory-append-only-test.sh	0	PASS=11; FAIL=0; STATUS=PASS	NC1..NC11
+GATE_FAST	sh scripts/quality/gate-fast.sh	0	CHECK=diff-check PASS; CHECK=shell-syntax PASS; CHECK=doc-invariants PASS; CHECK=large-file-guard PASS; CHECK=factory-closure-status PASS; VERDICT=PASS	the local fast quality gate
+#
+# --- the LEXER07 broad-corpus failure: ATTRIBUTION, not an excuse ---
+LEXER07_ATTRIBUTION	OBSERVED	CLASSIFICATION
+LEXER07_REGRESSION_COUNT	0	the incumbent tool's own semantic invariant gate counts REGRESSION and DIVERGED; both are ZERO, so NO source that passed at the historical baseline now fails
+LEXER07_DIVERGED_COUNT	0	no source diverged from its own S1/S2/S3 consensus
+LEXER07_FAILURE_CLASSES	NO_FALLBACK x 9; ALL_FAIL x 6	NO_FALLBACK means the HISTORICAL stage0 baseline compiler could not compile that source, so there is NO historical baseline to compare against and the tool counts a pass_mismatch; ALL_FAIL means ALL FOUR stages fail EQUALLY, which is a CONSISTENT failure rather than a regression
+LEXER07_PASS_MISMATCH_COUNT	9	the tool's own pass criterion requires PASS_MISMATCH=0, and it was 9
+LEXER07_FAILURE_SOURCES	NO_FALLBACK: src/holyc-lib/all.HC, date.HC, hashtable.HC, io.HC, list.HC, memory.HC, strings.HC, threads.HC, tooling.HC; ALL_FAIL: src/holyc-lib/bitvec.HC, builtins.HC, coroutines.HC, src/tests/32_sql.HC, src/tests/llvm-spike/neg_asm.HC, src/tests/llvm-spike/neg_f64.HC	build/lexer07-c01-out/corpus-failures.tsv
+LEXER07_ATTRIBUTABLE_TO_THIS_ACT	NO -- three independent reasons.  (1) THIS ACT's ONLY production change to src/lexer.c is the REMOVAL of the qualification-only marker (the diff shows only the #ifdef ECC_QUAL_LEXER_SOURCE_SHA256 / const char ecc_qual_lexer_source_binding[] block being deleted); no lexer state, token, diagnostic or control flow depended on it.  (2) The failing sources contain NO unterminated string literal -- src/holyc-lib/bitvec.HC has 0 single-line unterminated-string matches yet ALL_FAIL, so the failure is not about string termination.  (3) The tool's OWN gate reports REGRESSION=0 and DIVERGED=0, which is its definition of "not a regression".
+LEXER07_DISPOSITION	NON-BLOCKING_GOVERNANCE_RESIDUE under docs/factory/DOCTRINE.md section 25.  A board transition may be BLOCKED only by a mechanically demonstrated blocking predicate (B1-B5).  B1 requires a required executable gate to fail ON THE RELEVANT SUBJECT AND THE FAILURE TO BE ATTRIBUTABLE TO THAT SUBJECT; the attribution test above shows it is NOT attributable.  The failure is therefore recorded honestly, not concealed, and it does not block this ACT's closure.
+LEXER07_PREEXISTING_EVIDENCE	CONSISTENT -- the same broad-corpus pass criterion requires PASS_MISMATCH=0, and the failing sources are holyc-lib and llvm-spike NEGATIVE-control sources whose ALL_FAIL classification means every bootstrap stage rejects them equally

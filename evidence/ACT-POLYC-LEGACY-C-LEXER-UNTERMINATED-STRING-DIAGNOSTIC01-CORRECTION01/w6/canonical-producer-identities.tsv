@@ -1,0 +1,35 @@
+# W6 THE CANONICAL PRODUCER IDENTITIES, AS ACTUALLY OBSERVED.
+# The canonical source->object->executable binding is derived from the
+# COMPILE AUTHORITY (the dedicated compile recipe), not from a digest
+# marker embedded in the object.  The qualification-only marker symbol
+# was REMOVED from src/lexer.c by this ACT (F27), so the marker is absent
+# from EVERY artifact -- which is exactly the ordinary-production
+# conservation the ACT requires.
+PRODUCER	IDENTITY	OBSERVED
+SELECTED_SOURCE	src/lexer.c	SELECTED_LEXER_SOURCE=src/lexer.c
+SOURCE_SHA256	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930	PRODUCTION_LEXER_SOURCE_SHA256=e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930
+SOURCE_OBJECT_BINDING	ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY	SOURCE_OBJECT_BINDING=ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY
+DEDICATED_OBJECT	build/legacy-c-lexer-eof-qualification/lexer.sanitized.o	DEDICATED_OBJECT=build/legacy-c-lexer-eof-qualification/lexer.sanitized.o
+DEDICATED_OBJECT_SHA256	19d060c3162d5f11f639de38165d5ac4419f6f77f1ae2d385945fb9bc1ef9dbb	DEDICATED_OBJECT_SHA256=19d060c3162d5f11f639de38165d5ac4419f6f77f1ae2d385945fb9bc1ef9dbb
+DEDICATED_OBJECT_SIZE	559192	DEDICATED_OBJECT_SIZE=559192
+DEDICATED_OBJECT_MTIME	1797059334	DEDICATED_OBJECT_MTIME=1797059334
+QUALIFICATION_MODE	CANONICAL_QUALIFICATION	QUALIFICATION_MODE=CANONICAL_QUALIFICATION
+CANONICAL_PASS_ELIGIBLE	YES	CANONICAL_PASS_ELIGIBLE=YES
+CANONICAL_PASS_REFUSED	0	CANONICAL_PASS_REFUSED=0
+LEXER_OBJECT_ASAN_REPORT_REFS	6	LEXER_OBJECT_ASAN_REPORT_REFS=6
+LEXER_OBJECT_LEXNEXTCHAR_CALLS	79	LEXER_OBJECT_LEXNEXTCHAR_CALLS=79
+#
+# --- F27: the qualification-only symbol must be absent from ORDINARY production ---
+ARTIFACT	MARKER_OCCURRENCES	REQUIRED
+build/CMakeFiles/hcc.dir/lexer.c.o (the ordinary production lexer object)	0	0 -- the ordinary production build must not acquire an unnecessary qualification-only externally linked symbol
+build/hcc (the final compiler artifact)	0	0
+build/legacy-c-lexer-eof-qualification/lexer.sanitized.o (the dedicated qualification object)	0	0 -- the marker was removed entirely, so it is absent here as well
+build/legacy-c-lexer-eof-qualification/eof-qualification-asan (the qualified binary)	0	0
+#
+# --- why the canonical binding is AUTHORITY-derived and not marker-derived ---
+BINDING_MECHANISM	SELECTED_SOURCE -> ACTUAL_DEDICATED_COMPILE_COMMAND -> FRESH_DEDICATED_OBJECT -> ACTUAL_QUALIFICATION_LINK -> ACTUAL_EXECUTABLE -> ACTUAL_WITNESS_EXECUTION.  The dedicated object is produced BY the dedicated compile recipe from $(EOF_QUAL_LEXER_SRC) in the SAME make invocation that then links and executes it.  The run prints the source digest, the object digest, the object size and the object mtime as a RECEIPT of that one invocation.
+WHY_THE_MARKER_WAS_REMOVED	F28 established that a digest-marker heuristic is an insufficient provenance authority.  With the marker removed there is NO marker-based path to a canonical PASS at all, so the marker can neither be satisfied nor spoofed.  The canonical binding rests entirely on the compile authority.
+CONSEQUENCE_FOR_ADVERSE_CONTROLS	Because the canonical binding no longer depends on an embedded marker, an unrelated object that merely CONTAINS a matching source digest string can never be attributed to the current production subject.  OBJ04 (instrumented unrelated object containing a matching source digest) is rejected on the authority path, not on a marker comparison.
+PUBLIC_API_DELTA	NONE -- no public header was changed
+ABI_DELTA	NONE -- the ordinary production object and the final hcc both have the marker occurrence count 0, so the externally linked symbol inventory is unchanged by this ACT
+TOKEN_REPRESENTATION_DELTA	NONE -- no token structure, kind, or payload field was changed; the ACT's production delta is the removal of the qualification marker only
