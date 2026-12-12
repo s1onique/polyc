@@ -568,6 +568,18 @@ static int eofOracleAccepts(const eof_case_t *c, const eof_observation_t *o)
     return ok;
 }
 /*
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W4.4): the
+ * OMITTION SEAM.
+ *
+ * When this counter is non-zero, the repeat collector GENUINELY SKIPS
+ * that many public post-EOF invocations.  It is 0 for the whole
+ * qualification run and is set only by the invocation-omission control,
+ * which must prove that skipping a real invocation reduces the OBSERVED
+ * count and causes the ACTUAL acceptance to reject.
+ */
+static int eof_omit_repeat_invocations = 0;
+
+/*
  * THE COMMON CASE DRIVER (W3.1).
  *
  * EVERY case -- the ordinary roster, EOF07 and RED01 -- is executed by
@@ -754,6 +766,23 @@ static int eofRunCase(const eof_case_t *c, eof_capture_t *cap, eof_observation_t
         for (int r = 0; r < EOF_MAX_REPEATS; r++) {
             Lexeme rtok;
             memset(&rtok, 0, sizeof(rtok));
+            /*
+             * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W4.4):
+             * the OMITTION SEAM.  When eof_omit_repeat_invocations is
+             * non-zero, the public invocation is genuinely SKIPPED.
+             * The collector's count is therefore derived from the
+             * calls that were ACTUALLY executed: skipping a call
+             * reduces the observed count, which is exactly the
+             * causal property the omission control must prove.
+             *
+             * The seam is test-only.  It is 0 for the whole
+             * qualification run and is set only by the omission
+             * control below.
+             */
+            if (eof_omit_repeat_invocations > 0) {
+                eof_omit_repeat_invocations--;
+                continue;
+            }
             int rrc = lex(&l, &rtok);
             cap->repeat_invocations++;
             obs->repeat_count = cap->repeat_invocations;
@@ -844,7 +873,8 @@ static const char *const REQUIRED_CONTROLS[] = {
 };
 #define REQUIRED_CONTROL_COUNT ((int)(sizeof(REQUIRED_CONTROLS) / sizeof(REQUIRED_CONTROLS[0])))
 
-/* The observed case identities, in execution order. */
+/*
+ * The observed case identities, in execution order. */
 #define MAX_OBSERVED_CASES 32
 static char observed_cases[MAX_OBSERVED_CASES][64];
 static int observed_case_count = 0;
@@ -1349,6 +1379,78 @@ int main(void)
                 adv.repeat_cursor[0] = 99;   /* contradicts obs.cursor */
                 adv.repeat_cursor[1] = 99;
                 qredControl(&st, "QRED16", "malformed or contradictory observation summary", base, &pristine, &adv);
+            }
+        }
+
+        /*
+         * THE RED01 INVOCATION-OMISSION CONTROL (W4.4).
+         *
+         * This control proves that the collector and its OBSERVED
+         * invocation count are CAUSALLY connected: a genuinely skipped
+         * public invocation must REDUCE the observed count and must
+         * cause the ACTUAL acceptance to REJECT.
+         *
+         * It is NOT a synthetic repeat_count=0 value while the real
+         * collector keeps assigning a constant.  The omission seam
+         * makes the real collector skip a real call.
+         */
+        {
+            const eof_case_t red01_ctrl = {
+                "RED01_sentinel_free_input", RED01_INPUT, RED01_INPUT_LEN,
+                {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},
+                 {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+                RED01_EXPECT_TOKENS, 1, RED01_INPUT_LEN, 0, 1,
+                "sentinel-free input; omission control",
+                0, 1, 0, 1
+            };
+            eof_capture_t ocap;
+            eof_observation_t normal_obs;
+            eof_observation_t omitted_obs;
+            int normal_count;
+            int omitted_count;
+            int normal_ok;
+            int omitted_ok;
+
+            /* The pristine execution: every required invocation made. */
+            if (eofRunCase(&red01_ctrl, &ocap, &normal_obs) != 0) return 2;
+            normal_count = normal_obs.repeat_count;
+            normal_ok = eofOracleAccepts(&red01_ctrl, &normal_obs);
+
+            /* The adverse execution: two real invocations are SKIPPED. */
+            eof_omit_repeat_invocations = 2;
+            if (eofRunCase(&red01_ctrl, &ocap, &omitted_obs) != 0) return 2;
+            eof_omit_repeat_invocations = 0;
+            omitted_count = omitted_obs.repeat_count;
+            omitted_ok = eofOracleAccepts(&red01_ctrl, &omitted_obs);
+
+            printf("RED01_OMISSION_CONTROL_NORMAL_COUNT=%d\n", normal_count);
+            printf("RED01_OMISSION_CONTROL_OMITTED_COUNT=%d\n", omitted_count);
+            printf("RED01_OMISSION_CONTROL_COUNT_DECREASED=%s\n",
+                   (omitted_count < normal_count) ? "YES" : "NO");
+            printf("RED01_OMISSION_CONTROL_NORMAL_ACCEPTED=%s\n",
+                   normal_ok ? "YES" : "NO");
+            printf("RED01_OMISSION_CONTROL_OMITTED_ACCEPTED=%s\n",
+                   omitted_ok ? "YES" : "NO");
+
+            /*
+             * The restoration: with the seam cleared, the execution
+             * must be accepted again.
+             */
+            {
+                eof_capture_t rcap;
+                eof_observation_t restored_obs;
+                int restored_ok;
+                if (eofRunCase(&red01_ctrl, &rcap, &restored_obs) != 0) return 2;
+                restored_ok = eofOracleAccepts(&red01_ctrl, &restored_obs);
+                printf("RED01_OMISSION_CONTROL_RESTORED_ACCEPTED=%s\n",
+                       restored_ok ? "YES" : "NO");
+                if (!((omitted_count < normal_count) && normal_ok &&
+                      !omitted_ok && restored_ok)) {
+                    failures++;
+                    printf("RED01_OMISSION_CONTROL_RESULT=FAIL\n");
+                } else {
+                    printf("RED01_OMISSION_CONTROL_RESULT=PASS\n");
+                }
             }
         }
 
