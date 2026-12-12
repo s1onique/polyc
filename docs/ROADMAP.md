@@ -10202,3 +10202,53 @@ Evidence:
 `evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01/`.
 Handoff:
 `docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01.md`.
+
+## ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02
+
+**Status:** HALT_PRODUCTION_EOF07_UNTERMINATED_STRING_CONTRACT_VIOLATED
+(`HALT_CLASS=PRODUCTION`, `BLOCKS_NEXT=YES`).
+
+The durable EOF qualification is now executable, discriminating, source-bound
+and fail-closed. The permanent invocation `make legacy-c-lexer-eof-qualification`
+compiles the REAL production translation unit `src/lexer.c` into a dedicated
+sanitizer-instrumented object and enforces instrumentation FUNCTION-SCOPELY
+inside `lexNextChar`; the ordinary production lexer object is excluded from the
+link. All eight externally reported qualification deficiencies (F07-F14) were
+independently adjudicated and all eight were REPRODUCED; F07 was reproduced
+decisively by executable adverse experiment, because the predecessor's
+mechanism ACCEPTED the historical defective lexer with `STATUS=PASS` and exit
+0. The same mechanism now REJECTS that subject with the original AddressSanitizer
+heap-buffer-overflow in `lexNextChar`.
+
+The observation path is unified: one driver and one acceptance authority for
+the ordinary roster, EOF07 and RED01, with exact token content and semantic
+payload asserted from the production token's own storage, a repeated-EOF count
+derived from executed calls, the embedded-NUL fixture's declared logical length
+carried into production, and fail-closed validation of a frozen 11-case and
+16-control inventory. 10 of the 11 cases PASS; the 16 negative controls are all
+rejected and restored.
+
+The terminal disposition is a PRODUCTION-class HALT, not a PASS. The
+authoritative production contract requires an unterminated string literal to be
+diagnosed or rejected (the `done:` label of `lexString()` carries the in-source
+marker "Should raise exception if we run out of tokens as it is an unterminated
+string", and the sibling constructs in the same file do raise), but the
+production lexer silently accepts it. The predecessor's synthetic diagnostic was
+removed, the witness is preserved, and the production repair is out of this
+ACT's scope. AC19 is therefore NOT SATISFIED and a full EOF qualification PASS
+is not available.
+
+Production is unchanged: `src/lexer.c` sha256
+`bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b`, `src/lexer.h`
+sha256 `6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9`.
+Historical evidence is immutable and the older CORRECTION04 rule-6 residue R06 is
+preserved unrepaired.
+
+Recommended next ACT (not authorized here):
+`ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01`, the smallest
+production repair for the contract this qualification exposed.
+
+Evidence:
+`evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02.md`.
