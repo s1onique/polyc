@@ -1,0 +1,42 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W3.2 -- THE OBS12 PERMANENT COLLECTION FAILURE CONTROL.
+#
+# F37 ADJUDICATION: the predecessor reported OBSERVER_CONTROLS_PASSED=16/16
+# while its detailed evidence reported COLLECTOR_CONTROLS_EXECUTED=14.  The
+# OBS01..OBS16 identity set existed ONLY in the UNTRACKED build/w1probe/
+# obsprobe.c, whose scenario table had 13 entries and omitted OBS12 and
+# OBS13.  The permanent harness contained NO OBS identifiers at all.
+#
+# THE CONTROL ROUTE:
+#   A REAL child process is forked by diagRunIsolated().  The child writes
+#   a PARTIAL token protocol record (a 9-byte header plus 2 of the 8
+#   payload bytes) and then closes the token channel and stderr.  The REAL
+#   delivered observer reads that truncated byte stream over the ACTUAL
+#   transport and the ACTUAL parser derives a MALFORMED observation.
+#
+# THE SEAM DOES NOT ASSIGN THE OUTCOME:
+#   The child does not set collection_failure.  The collector reaches the
+#   failure through opbParserFinish() returning OPBP_MALFORMED on the
+#   truncated record, and the malformed flag is set by the ACTUAL
+#   collector loop.  There is no direct assignment of the final outcome.
+#
+CONTROL_ID	OBS12
+CONTROLLED_EXECUTION	child writes a partial token protocol record then closes the token channel and stderr
+ACTUAL_CHILD_EXECUTED	YES
+ACTUAL_TRANSPORT_EXERCISED	YES
+COLLECTOR_ROUTE	diagRunIsolated -> fork -> status_pipe -> opbParserFeed -> opbParserFinish
+SEAM_KIND	qualification-only transport fault injection in the controlled CHILD
+OUTCOME_DIRECTLY_ASSIGNED_BY_THE_SEAM	NO
+MALFORMED_RECORD_OBSERVED	YES
+OBSERVATION_INVALID	YES
+CANONICAL_ACCEPTANCE	REFUSED
+OBS12_EXPECTED_CLASS	REJECT
+OBS12_ACCEPTANCE_RESULT	REJECT
+OBS12_TOKEN_COUNT_OBSERVED	0
+OBS12_TOKEN_OBSERVATION_STATE	0
+OBS12_COLLECTION_FAILURE	0
+OBS12_TIMED_OUT	0
+OBS12_SIGNALLED	0
+OBS12_RESULT	PASS
+COLLECTOR_CONTROLS_EXECUTED_THROUGH_OBS12	1
+COMMAND	make legacy-c-lexer-eof-qualification

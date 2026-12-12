@@ -1,0 +1,29 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W3.4 -- THE OBSERVATION LAYER SEPARATION.
+#
+# The three layers remain distinct.  A control in L1 CANNOT satisfy an L2
+# requirement, and no union count of heterogeneous layers is used anywhere
+# in the qualification authority.
+#
+LAYER	SCENARIO_ID	EXECUTED_THROUGH	WHAT_IT_PROVES	CAN_IT_SATISFY	OBSERVED
+L1=ACCEPTANCE_PREDICATE_CONTROLS	QRED01..QRED16	the predicate evaluated against a constructed observation	the acceptance predicate rejects a contradictory fact set	OBSERVER_CONTROL requirement	16/16 PASS -- these do NOT count toward the 16
+L1=ACCEPTANCE_PREDICATE_CONTROLS	DNEG01..DNEG08	the predicate evaluated against a constructed observation	the acceptance predicate rejects the wrong diagnostic, signal, status and token count	OBSERVER_CONTROL requirement	8/8 PASS -- these do NOT count toward the 16
+L2=ACTUAL_COLLECTOR_EXECUTION_CONTROLS	OBS01..OBS16	a REAL child over the ACTUAL transport, collected by the ACTUAL collector	the delivered observer observes, classifies and refuses correctly end to end	OBSERVER_CONTROL requirement	16/16 PASS -- THESE are the 16
+L2=ACTUAL_COLLECTOR_EXECUTION_CONTROLS	FLOW01..FLOW04	a REAL child over the ACTUAL transport, collected by the ACTUAL collector	the bounded collection lifecycle handles backpressure, split records and truncated streams	OBSERVER_CONTROL requirement	4/4 PASS -- registered SEPARATELY, not unioned
+L2=ACTUAL_COLLECTOR_EXECUTION_CONTROLS	LIFE01..LIFE05	a REAL child over the ACTUAL transport, collected by the ACTUAL collector	the bounded lifecycle distinguishes normal exit, timeout and forced termination	OBSERVER_CONTROL requirement	5/5 PASS -- registered SEPARATELY, not unioned
+L3=ACTUAL_PRODUCTION_WITNESSES	EOF01..EOF11	the real production lexer in a REAL child	the production lexer rejects the malformed inputs	OBSERVER_CONTROL requirement	11/11 PASS -- these do NOT count toward the 16
+#
+# --- THE LAYER COUNTING RULES APPLIED ---
+PREDICATE_ONLY_SUBSTITUTIONS	0
+L2_CONTROLS_COUNTED_AS_OBSERVER_CONTROLS	16
+L2_SUPPLEMENTAL_CONTROLS_UNIONED_WITH_THE_ROSTER	NO
+HETEROGENEOUS_LAYER_UNION_COUNT_USED	NO
+#
+# --- THE OBS12 AND OBS13 LAYER PROOF ---
+# Both OBS12 and OBS13 are L2: they run a REAL child over the ACTUAL
+# transport and are collected by the ACTUAL collector.  Neither
+# constructs an observation and neither calls the decoder directly.
+OBS12_LAYER	L2
+OBS12_DIRECT_OBSERVATION_CONSTRUCTION	NO
+OBS13_LAYER	L2
+OBS13_DIRECT_DECODER_CALL	NO

@@ -1,0 +1,35 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W3.3 -- THE OBS13 MALFORMED TOKEN PROTOCOL DATA CONTROL.
+#
+# THE CONTROL ROUTE:
+#   A REAL child process is forked by diagRunIsolated().  The child writes
+#   a token protocol record whose header carries an UNKNOWN record class
+#   (99) and then terminates.  The ACTUAL delivered observer consumes that
+#   data over the ACTUAL transport, and the ACTUAL parser derives an
+#   INVALID observation.
+#
+# THE CONTROL DOES NOT BYPASS THE TRANSPORT:
+#   The decoder is NOT called directly.  The malformed class byte travels
+#   through the pipe, through opbParserFeed(), and is detected by the
+#   ACTUAL collector loop, which sets the malformed flag and derives the
+#   invalid outcome.
+#
+CONTROL_ID	OBS13
+CONTROLLED_EXECUTION	child emits a token record with an unknown protocol class byte
+ACTUAL_CHILD_EXECUTED	YES
+ACTUAL_TRANSPORT_EXERCISED	YES
+DECODER_CALLED_DIRECTLY	NO
+COLLECTOR_ROUTE	diagRunIsolated -> fork -> status_pipe -> opbParserFeed -> malformed detection
+MALFORMED_RECORD_OBSERVED	YES
+OBSERVATION_INVALID	YES
+CANONICAL_ACCEPTANCE	REFUSED
+OBS13_EXPECTED_CLASS	REJECT
+OBS13_ACCEPTANCE_RESULT	REJECT
+OBS13_TOKEN_COUNT_OBSERVED	0
+OBS13_TOKEN_OBSERVATION_STATE	0
+OBS13_COLLECTION_FAILURE	0
+OBS13_TIMED_OUT	0
+OBS13_SIGNALLED	0
+OBS13_RESULT	PASS
+COLLECTOR_CONTROLS_EXECUTED_THROUGH_OBS13	1
+COMMAND	make legacy-c-lexer-eof-qualification

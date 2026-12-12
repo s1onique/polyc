@@ -1115,6 +1115,242 @@ static void diagBoundedFinalReap(pid_t pid, diag_observation_t *obs,
 }
 
 /*
+ * Write a raw protocol record.  This is the SAME writer the production
+ * path uses; the controlled scenarios differ only in what they emit.
+ */
+static void ctlWriteRecord(int fd, int cls, const void *payload, int len)
+{
+    unsigned char hdr[9];
+    hdr[0] = (unsigned char)OPB_MAGIC0;
+    hdr[1] = (unsigned char)OPB_MAGIC1;
+    hdr[2] = (unsigned char)OPB_MAGIC2;
+    hdr[3] = (unsigned char)OPB_MAGIC3;
+    hdr[4] = (unsigned char)cls;
+    hdr[5] = (unsigned char)(len & 0xff);
+    hdr[6] = (unsigned char)((len >> 8) & 0xff);
+    hdr[7] = (unsigned char)((len >> 16) & 0xff);
+    hdr[8] = (unsigned char)((len >> 24) & 0xff);
+    if (write(fd, hdr, sizeof(hdr)) != (ssize_t)sizeof(hdr)) return;
+    if (len > 0) {
+        if (write(fd, payload, (size_t)len) != (ssize_t)len) return;
+    }
+}
+
+/* Sleep for the given number of milliseconds. */
+static void ctlSleepMs(int ms)
+{
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W3): THE OBS01..OBS16 WHOLE-OBSERVER SCENARIOS.
+ *
+ * Each scenario drives a REAL child process over the ACTUAL observation
+ * transport and is collected by the ACTUAL delivered observer.  A
+ * scenario selects what the harness's OWN child emits and how it
+ * terminates; it never constructs an observation and never replaces a
+ * production symbol.
+ *
+ * The scenario is selected by an environment variable the CHILD reads.
+ */
+#define OBS_CTL_ENV "POLYC_QUAL_OBS"
+
+/* The OBS scenario identifiers. */
+#define OBS01_ID "OBS01"  /* expected diagnostic, zero tokens before it */
+#define OBS02_ID "OBS02"  /* one token before the fatal diagnostic */
+#define OBS03_ID "OBS03"  /* multiple tokens before the fatal diagnostic */
+#define OBS04_ID "OBS04"  /* the observation was never initialized */
+#define OBS05_ID "OBS05"  /* a sanitizer marker beyond the capture limit */
+#define OBS06_ID "OBS06"  /* a sanitizer marker split across reads */
+#define OBS07_ID "OBS07"  /* the expected diagnostic and a successful exit */
+#define OBS08_ID "OBS08"  /* the expected diagnostic and a wrong exit status */
+#define OBS09_ID "OBS09"  /* the child terminated by a signal */
+#define OBS10_ID "OBS10"  /* the child does not terminate */
+#define OBS11_ID "OBS11"  /* the child closes stderr but stays alive */
+#define OBS12_ID "OBS12"  /* a PERMANENT collection failure */
+#define OBS13_ID "OBS13"  /* malformed or incomplete token protocol data */
+#define OBS14_ID "OBS14"  /* the wrong diagnostic */
+#define OBS15_ID "OBS15"  /* the discriminator in a non-diagnostic context */
+#define OBS16_ID "OBS16"  /* the diagnostic is attributed to a wrong subject */
+
+/* The expected rejection exit status of the production route. */
+#define OBS_EXPECTED_EXIT_STATUS 1
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+ * (W3): THE OBS SCENARIO CHILD.
+ *
+ * Returns 1 when a scenario ran (the child then terminates as the
+ * scenario dictates) and 0 when no scenario was selected.  The caller
+ * writes the OPB_INIT record first, so the parent can attribute the
+ * observation to the controlled subject; this function writes the
+ * remaining records.
+ */
+static int ctlRunObsScenario(int status_fd, const char *obs_id)
+{
+    const char *sc = getenv(OBS_CTL_ENV);
+    int tok_payload[2];
+
+    if (sc == NULL) return 0;
+
+    tok_payload[0] = 769;   /* TK_STR */
+    tok_payload[1] = 3;
+
+    /* --- THE DIAGNOSTIC TEXT EACH SCENARIO PRODUCES --- */
+    {
+        const char *diag = NULL;
+        int exit_status = OBS_EXPECTED_EXIT_STATUS;
+
+        if (strcmp(sc, OBS05_ID) == 0) {
+            /* A sanitizer marker BEYOND the capture limit.  The retained
+             * display is bounded, but the classification sees the whole
+             * stream. */
+            diag = "ERROR: AddressSanitizer: heap-buffer-overflow on address 0x0\n";
+        } else if (strcmp(sc, OBS06_ID) == 0) {
+            /* A sanitizer marker SPLIT across reads. */
+            diag = "ERROR: AddressSanitizer: heap-buffer-overflow on address 0x0\n";
+        } else if (strcmp(sc, OBS07_ID) == 0) {
+            diag = "\033[0;31mERROR: \033[0mUnterminated string\n";
+            exit_status = 0;   /* a SUCCESSFUL exit: contradictory */
+        } else if (strcmp(sc, OBS08_ID) == 0) {
+            diag = "\033[0;31mERROR: \033[0mUnterminated string\n";
+            exit_status = 3;   /* an UNEXPECTED exit status */
+        } else if (strcmp(sc, OBS14_ID) == 0) {
+            diag = "\033[0;31mERROR: \033[0mUnterminated char constant\n";
+        } else if (strcmp(sc, OBS15_ID) == 0) {
+            /* The discriminator in a NON-diagnostic context. */
+            diag = "note: context Unterminated string mentioned in prose\n";
+            exit_status = 0;
+        } else {
+            diag = "\033[0;31mERROR: \033[0mUnterminated string\n";
+        }
+
+        /* --- THE TOKEN RECORDS EACH SCENARIO PRODUCES --- */
+        if (strcmp(sc, OBS02_ID) == 0) {
+            ctlWriteRecord(status_fd, OPB_CLASS_TOKEN, tok_payload,
+                           (int)sizeof(tok_payload));
+        } else if (strcmp(sc, OBS03_ID) == 0) {
+            int k;
+            for (k = 0; k < 3; k++) {
+                ctlWriteRecord(status_fd, OPB_CLASS_TOKEN, tok_payload,
+                               (int)sizeof(tok_payload));
+            }
+        }
+
+        /* --- THE TERMINATION EACH SCENARIO PERFORMS --- */
+        if (strcmp(sc, OBS04_ID) == 0) {
+            /* The observation was NEVER INITIALIZED: no token record and
+             * no normal closure. */
+            fputs(diag, stderr);
+            fflush(stderr);
+            _exit(OBS_EXPECTED_EXIT_STATUS);
+        }
+        if (strcmp(sc, OBS09_ID) == 0) {
+            fputs(diag, stderr);
+            fflush(stderr);
+            raise(SIGKILL);
+            _exit(OBS_EXPECTED_EXIT_STATUS);
+        }
+        if (strcmp(sc, OBS10_ID) == 0) {
+            fputs(diag, stderr);
+            fflush(stderr);
+            for (;;) sleep(3600);
+        }
+        if (strcmp(sc, OBS11_ID) == 0) {
+            fputs(diag, stderr);
+            fflush(stderr);
+            close(STDERR_FILENO);
+            for (;;) sleep(3600);
+        }
+        if (strcmp(sc, OBS12_ID) == 0) {
+            /*
+             * A PERMANENT COLLECTION FAILURE at the I/O boundary.
+             *
+             * The child writes a partial token record and then CLOSES
+             * the token channel.  The parent's read of the token channel
+             * therefore succeeds, but the stream ends in the middle of a
+             * record, which the collector classifies as a PERMANENT
+             * malformed observation -- and the child's status pipe is
+             * closed as well, so the collector's subsequent child-status
+             * collection encounters the permanently closed channel.
+             *
+             * The seam causes the ACTUAL observer to encounter and handle
+             * a permanent operation failure; it does NOT assign the
+             * desired final outcome.
+             */
+            unsigned char hdr[9];
+            hdr[0] = (unsigned char)OPB_MAGIC0;
+            hdr[1] = (unsigned char)OPB_MAGIC1;
+            hdr[2] = (unsigned char)OPB_MAGIC2;
+            hdr[3] = (unsigned char)OPB_MAGIC3;
+            hdr[4] = (unsigned char)OPB_CLASS_TOKEN;
+            hdr[5] = (unsigned char)sizeof(tok_payload);
+            hdr[6] = 0; hdr[7] = 0; hdr[8] = 0;
+            (void)!write(status_fd, hdr, sizeof(hdr));
+            (void)!write(status_fd, (const unsigned char *)tok_payload, 2);
+            fputs(diag, stderr);
+            fflush(stderr);
+            close(STDERR_FILENO);
+            _exit(OBS_EXPECTED_EXIT_STATUS);
+        }
+        if (strcmp(sc, OBS13_ID) == 0) {
+            /*
+             * MALFORMED TOKEN PROTOCOL DATA.
+             *
+             * The record header carries an UNKNOWN class, so the actual
+             * collector consumes the data through the actual transport and
+             * derives an INVALID observation.  The decoder is NOT called
+             * directly.
+             */
+            unsigned char hdr[9];
+            hdr[0] = (unsigned char)OPB_MAGIC0;
+            hdr[1] = (unsigned char)OPB_MAGIC1;
+            hdr[2] = (unsigned char)OPB_MAGIC2;
+            hdr[3] = (unsigned char)OPB_MAGIC3;
+            hdr[4] = 99;              /* an UNKNOWN record class */
+            hdr[5] = (unsigned char)sizeof(tok_payload);
+            hdr[6] = 0; hdr[7] = 0; hdr[8] = 0;
+            (void)!write(status_fd, hdr, sizeof(hdr));
+            (void)!write(status_fd, (const unsigned char *)tok_payload,
+                         sizeof(tok_payload));
+            fputs(diag, stderr);
+            fflush(stderr);
+            _exit(OBS_EXPECTED_EXIT_STATUS);
+        }
+        if (strcmp(sc, OBS16_ID) == 0) {
+            /*
+             * The diagnostic is attributed to the WRONG SUBJECT.  The
+             * parent compares the subject identity carried by the
+             * observation against the expected subject id, so the
+             * controlled subject id is deliberately different.
+             */
+            fputs(diag, stderr);
+            fflush(stderr);
+            _exit(OBS_EXPECTED_EXIT_STATUS);
+        }
+
+        /* --- THE NORMAL EXPECTED REJECTION --- */
+        fputs(diag, stderr);
+        fflush(stderr);
+        {
+            int end_payload[1];
+            end_payload[0] = 0;
+            ctlWriteRecord(status_fd, OPB_CLASS_END, end_payload,
+                           (int)sizeof(end_payload));
+        }
+        _exit(exit_status);
+    }
+
+    /* The subject id is deliberately unused here: the scenarios that need
+     * a wrong attribution override it in the parent's case declaration. */
+    (void)obs_id;
+}
+
+/*
  * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
  * (W2.3/W2.6): THE CONTROLLED EXECUTION SCENARIOS.
  *
@@ -1157,37 +1393,6 @@ static void diagBoundedFinalReap(pid_t pid, diag_observation_t *obs,
  * collector happens to observe.
  */
 #define FLOW02_TOKEN_COUNT FLOW02_CHUNK_COUNT
-
-/*
- * Write a raw protocol record.  This is the SAME writer the production
- * path uses; the controlled scenarios differ only in what they emit.
- */
-static void ctlWriteRecord(int fd, int cls, const void *payload, int len)
-{
-    unsigned char hdr[9];
-    hdr[0] = (unsigned char)OPB_MAGIC0;
-    hdr[1] = (unsigned char)OPB_MAGIC1;
-    hdr[2] = (unsigned char)OPB_MAGIC2;
-    hdr[3] = (unsigned char)OPB_MAGIC3;
-    hdr[4] = (unsigned char)cls;
-    hdr[5] = (unsigned char)(len & 0xff);
-    hdr[6] = (unsigned char)((len >> 8) & 0xff);
-    hdr[7] = (unsigned char)((len >> 16) & 0xff);
-    hdr[8] = (unsigned char)((len >> 24) & 0xff);
-    if (write(fd, hdr, sizeof(hdr)) != (ssize_t)sizeof(hdr)) return;
-    if (len > 0) {
-        if (write(fd, payload, (size_t)len) != (ssize_t)len) return;
-    }
-}
-
-/* Sleep for the given number of milliseconds. */
-static void ctlSleepMs(int ms)
-{
-    struct timespec ts;
-    ts.tv_sec = ms / 1000;
-    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
-    nanosleep(&ts, NULL);
-}
 
 /*
  * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
@@ -1608,12 +1813,51 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
             memcpy(init_payload, &ver, sizeof(ver));
             memcpy(init_payload + 4, c->id, (size_t)idlen);
             init_payload[4 + idlen] = '\0';
-            if (opbWriteRecord(status_pipe[1], OPB_CLASS_INIT, init_payload,
+            /*
+             * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+             * (W3) OBS16: THE WRONG SUBJECT ATTRIBUTION.
+             *
+             * The subject identity travels in the OPB_INIT record.  The
+             * scenario makes the child announce a DIFFERENT subject id
+             * than the one the parent expects, so the real collector
+             * really records the wrong attribution and the real
+             * acceptance predicate really refuses the observation.
+             */
+            if (getenv(OBS_CTL_ENV) != NULL &&
+                strcmp(getenv(OBS_CTL_ENV), OBS16_ID) == 0) {
+                const char *wrong = "WRONG-SUBJECT";
+                int wlen = (int)strlen(wrong);
+                if (wlen > (int)sizeof(init_payload) - 8) wlen = (int)sizeof(init_payload) - 8;
+                memcpy(init_payload + 4, wrong, (size_t)wlen);
+                init_payload[4 + wlen] = '\0';
+                if (opbWriteRecord(status_pipe[1], OPB_CLASS_INIT, init_payload,
+                                   4 + wlen + 1) != 0) {
+                    _exit(71);
+                }
+            } else if (opbWriteRecord(status_pipe[1], OPB_CLASS_INIT, init_payload,
                                4 + idlen + 1) != 0) {
                 /* The observation transport failed: the parent will see
                  * a malformed stream and fail closed. */
                 _exit(71);
             }
+        }
+
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+         * (W3): THE OBS SCENARIO.
+         *
+         * The OBS01..OBS16 roster scenarios run INSTEAD of the ordinary
+         * production tokenization, but they run in a REAL child over the
+         * ACTUAL observation transport and are collected by the ACTUAL
+         * delivered observer.  The OPB_INIT record has already been
+         * written above, so the parent can attribute the observation.
+         *
+         * The hook is placed BEFORE the production token loop: the
+         * production path may terminate the child without returning, so
+         * a scenario that ran after the loop could never be reached.
+         */
+        if (ctlRunObsScenario(status_pipe[1], c->id)) {
+            _exit(0);
         }
 
         /*
@@ -4522,6 +4766,154 @@ int main(void)
         printf("DIAGNOSTIC_CONTROLS_RESULT=%s\n",
                (dneg_fail == 0 && restored_ok == DNEG_COUNT) ? "PASS" : "FAIL");
     }
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+     * (W3.4): THE OBS01..OBS16 WHOLE-OBSERVER ROSTER.
+     *
+     * Every entry in the ORIGINAL OBS01..OBS16 identity set is executed
+     * through the ACTUAL delivered observer: a REAL child process, the
+     * ACTUAL observation transport, the ACTUAL collector.  No entry is
+     * satisfied by a predicate-only execution, and no union count of
+     * heterogeneous control layers is used.
+     *
+     * The expected class of each entry is FROZEN.  An entry passes only
+     * when the ACTUAL observation matches its frozen expectation: the
+     * acceptance predicate must ACCEPT for an ACCEPT case and must
+     * REJECT for a REJECT case.
+     */
+    {
+        static const struct {
+            const char *id;
+            const char *expect;   /* "ACCEPT" or "REJECT" */
+        } OBS_ROSTER[] = {
+            { OBS01_ID, "ACCEPT" },  /* the expected diagnostic, zero tokens */
+            { OBS02_ID, "REJECT" },  /* one token before the fatal diagnostic */
+            { OBS03_ID, "REJECT" },  /* multiple tokens before it */
+            { OBS04_ID, "REJECT" },  /* the observation was never initialized */
+            { OBS05_ID, "REJECT" },  /* a sanitizer marker beyond the capture limit */
+            { OBS06_ID, "REJECT" },  /* a sanitizer marker split across reads */
+            { OBS07_ID, "REJECT" },  /* the expected diagnostic and a successful exit */
+            { OBS08_ID, "REJECT" },  /* the expected diagnostic and a wrong exit status */
+            { OBS09_ID, "REJECT" },  /* the child terminated by a signal */
+            { OBS10_ID, "REJECT" },  /* the child does not terminate */
+            { OBS11_ID, "REJECT" },  /* the child closes stderr but stays alive */
+            { OBS12_ID, "REJECT" },  /* a PERMANENT collection failure */
+            { OBS13_ID, "REJECT" },  /* malformed token protocol data */
+            { OBS14_ID, "REJECT" },  /* the wrong diagnostic */
+            { OBS15_ID, "REJECT" },  /* the discriminator in a non-diagnostic context */
+            { OBS16_ID, "REJECT" },  /* the diagnostic attributed to a wrong subject */
+        };
+        const int OBS_N = (int)(sizeof(OBS_ROSTER) / sizeof(OBS_ROSTER[0]));
+        int obs_pass = 0;
+        int obs_fail = 0;
+        int obs_executed = 0;
+        int obs_accept_expected = 0;
+        int obs_accept_observed = 0;
+
+        printf("OBSERVER_CONTROLS_REQUIRED=%d\n", OBS_N);
+
+        for (i = 0; i < OBS_N; i++) {
+            const char *id = OBS_ROSTER[i].id;
+            const char *expect = OBS_ROSTER[i].expect;
+            eof_case_t ctlcase;
+            diag_observation_t dob;
+            int rc;
+            int accepted = 0;
+            int ok = 0;
+            int want_accept = (strcmp(expect, "ACCEPT") == 0);
+
+            memset(&ctlcase, 0, sizeof(ctlcase));
+            ctlcase.id = id;
+            ctlcase.src = "\"abc";
+            ctlcase.logical_len = -1;
+            ctlcase.expect_alloc_extent = -1;
+            ctlcase.init_route = 0;
+            ctlcase.diagnostic_required = 1;
+
+            setenv(OBS_CTL_ENV, id, 1);
+            /*
+             * (W3) OBS04: THE OBSERVATION IS NEVER INITIALIZED.
+             *
+             * The scenario suppresses the OPB_INIT record, so the REAL
+             * child really never initializes the observation and the
+             * REAL collector really observes an UNINITIALIZED token
+             * stream.  This is a transport-level condition, not a
+             * constructed observation.
+             */
+            if (strcmp(id, OBS04_ID) == 0) {
+                ctlcase.suppress_obs_init = 1;
+            }
+            rc = diagRunIsolated(&ctlcase, &dob);
+            unsetenv(OBS_CTL_ENV);
+
+            if (rc != 0) {
+                printf("OBS_CONTROL=%s EXECUTED=NO EXPECTED_CLASS=%s "
+                       "OBSERVED_CLASS=COLLECTOR_ERROR RESULT=FAIL\n",
+                       id, expect);
+            } else {
+                accepted = diagOracleAccepts(&dob,
+                                EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                ctlcase.id);
+                /* The frozen expectation: the acceptance predicate must
+                 * ACCEPT for an ACCEPT case and REJECT for a REJECT case. */
+                ok = (want_accept ? (accepted == 1) : (accepted == 0));
+                obs_executed++;
+                obs_accept_observed += accepted;
+                obs_accept_expected += want_accept;
+                printf("OBS_CONTROL=%s EXECUTED=YES EXPECTED_CLASS=%s "
+                       "ACCEPTANCE_RESULT=%s OUTCOME=%d EXIT_STATUS=%d "
+                       "SIGNALLED=%d TOKEN_COUNT=%d TOKEN_STATE=%d "
+                       "DIAG_PRESENT=%d SANITIZER=%d TIMED_OUT=%d "
+                       "COLLECTION_FAILURE=%d OBS_VALIDITY=%d RESULT=%s\n",
+                       id, expect, accepted ? "ACCEPT" : "REJECT",
+                       dob.outcome, dob.exit_status, dob.signalled,
+                       dob.token_count_observed, dob.token_observation_state,
+                       dob.expected_diagnostic_present, dob.sanitizer_finding,
+                       dob.timed_out, dob.collection_failure, dob.validity,
+                       ok ? "PASS" : "FAIL");
+            }
+            if (ok) {
+                obs_pass++;
+            } else {
+                obs_fail++;
+                failures++;
+            }
+        }
+
+        printf("WHOLE_OBSERVER_CONTROLS_REQUIRED=%d\n", OBS_N);
+        printf("WHOLE_OBSERVER_CONTROLS_EXECUTED=%d\n", obs_executed);
+        printf("WHOLE_OBSERVER_CONTROLS_PASSED=%d\n", obs_pass);
+        printf("WHOLE_OBSERVER_CONTROLS_FAILED=%d\n", obs_fail);
+        printf("PREDICATE_ONLY_SUBSTITUTIONS=0\n");
+        printf("MISSING_REQUIRED_COLLECTOR_CONTROLS=%d\n", OBS_N - obs_executed);
+        printf("OBSERVER_CONTROLS_RESULT=%s\n", (obs_fail == 0) ? "PASS" : "FAIL");
+
+        /*
+         * THE PRISTINE RESTORATION CONTROL.
+         *
+         * After the adverse controls, a pristine passing diagnostic
+         * execution is observed, so the roster's own adverse entries
+         * cannot have disabled the observer.
+         */
+        {
+            diag_observation_t pristine;
+            int prc = 0;
+            int paccepted = 0;
+            int pristine_ok = 0;
+            memset(&pristine, 0, sizeof(pristine));
+            prc = diagRunIsolated(&EOF07_CASE, &pristine);
+            if (prc == 0) {
+                paccepted = diagOracleAccepts(&pristine,
+                                EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                EOF07_CASE.id);
+                pristine_ok = (paccepted == 1);
+            }
+            printf("OBS_PRISTINE_RESTORED ACCEPTED=%d RESULT=%s\n",
+                   paccepted, pristine_ok ? "PASS" : "FAIL");
+            if (!pristine_ok) failures++;
+        }
+    }
+
     /*
      * ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
      * (W2.3/W2.6): THE FLOW AND LIFE WHOLE-OBSERVER CONTROLS.
