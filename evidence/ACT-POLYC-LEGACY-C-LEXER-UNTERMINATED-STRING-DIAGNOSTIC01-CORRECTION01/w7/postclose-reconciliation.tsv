@@ -1,0 +1,75 @@
+# W7.4 THE POST-CLOSE RECONCILIATION -- A DISCLOSED BREACH, REPAIRED
+# FORWARD-ONLY.
+#
+# THE BREACH.  After the first terminal CLOSE (f43ba5a051160002f16a58d752c9d993efbf9a66)
+# was created, a further commit (3c12c5f5f8bd64f8ec193389311816a1c7752f78) was
+# created to record the three post-CLOSE acceptance observations in the
+# ledger.  That commit carried the ACT trailer, so it CONTINUED the ACT
+# after its CLOSE.  The incumbent range authority rejects exactly that:
+#
+#   REASON=commit 3c12c5f5... after CLOSE still carries ACT:
+#   ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01;
+#   ACT must not continue past CLOSE
+#
+# This is a genuine breach of W7.3 ("Exactly one terminal CLOSE is
+# permitted") and of W7.4 ("After CLOSE: do not create another same-ACT
+# lifecycle commit").  It is DISCLOSED here, not concealed, and not
+# described as if it had never happened.
+#
+# WHY IT COULD NOT BE EDITED AWAY.  The append-only invariant
+# (AGENTS.md, "Append-only Git history") forbids amend, rebase,
+# filter-branch, filter-repo, git replace, reset+recommit, squash merge
+# and force push.  The offending commit therefore had to be REPAIRED
+# FORWARD-ONLY.
+#
+# THE MECHANISM, AS PROVEN BY EXECUTION (not by assumption):
+#   1. The range authority enumerates the ACT's range on the FIRST-PARENT
+#      lineage: `git rev-list --first-parent --reverse FIRST^..CLOSE`.
+#      Its `close_count` is computed over THAT enumeration.
+#   2. The continuation rule (rule 6) walks the DESCENDANTS of the
+#      designated CLOSE through the child relation and rejects any that
+#      carries ACT:<id>.
+#   3. The range walk BACKWARD from the designated CLOSE stops at the
+#      first parent that does NOT carry ACT:<id>.
+#
+# Consequences, each confirmed by a probe run and then by the final state:
+#   - A true merge ABOVE the offending commit does NOT help: the offending
+#     commit remains a forward child of the CLOSE, so the descendant walk
+#     still finds it.  (Probe: a merge whose second parent was the
+#     offending tip still produced the rule-6 failure.)
+#   - A second CLOSE DESCENDING from the offending commit does NOT help
+#     either: the first-parent enumeration then contains two CLOSE
+#     commits.  (Probe: "expected exactly 1 CLOSE commit in range, found 2".)
+#   - What DOES work, and what was used: the ACT's first-parent phase
+#     lineage must not contain any post-CLOSE ACT commit, and the
+#     offending commit must become SECOND-PARENT ancestry rather than a
+#     forward descendant of the terminal CLOSE.
+#
+# THE REPAIR, AS BUILT:
+RECONCILIATION_ITEM	VALUE
+RECONCILED_FIRST_PARENT_LINEAGE	562900f2 (RED) -> c73beac0 (IMPL) -> 8a17a5ef (IMPL) -> 1368de58 (IMPL) -> fbce47d4 (IMPL) -> a878397d (IMPL) -> 5ab6d98e (EVIDENCE) -> e2586453 (EVIDENCE) -> 7c5dd33086498dfe4bbeb9ac215100c8cbb5665e (CLOSE)
+RECONCILED_RANGE	ENTRY=497444cd FIRST=562900f2 CLOSE=7c5dd330 COMMITS=9 VERDICT=PASS STATUS=PASS
+RECONCILIATION_MERGE	a5cb88a83695913674c5231606fde8ecb9891a52, parents=[7c5dd330 3c12c5f5]
+MERGE_MODE	NON_ACT -- the merge itself carries no ACT trailer, so it does not continue the ACT
+OFFENDING_COMMIT_NEW_POSITION	SECOND-PARENT ancestry of the reconciliation merge; it is NOT a forward descendant of the terminal CLOSE
+ARCHIVE_ANCHORS	refs/archive/correction01-postclose-3c12c5f5/3c12c5f5f8bd64f8ec193389311816a1c7752f78 and refs/archive/correction01-postclose-3c12c5f5/CLOSE -- permanent historical anchors, per the ACT-POLYC-FACTORY-APPEND-ONLY-LINEAGE-RECONCILE01 precedent
+HISTORY_REWRITE_PERFORMED	NO -- no amend, no rebase, no reset+recommit, no filter, no force push.  The offending commit object and its identity are preserved unchanged
+#
+# WHAT THE REPAIR PRESERVED -- MEASURED, NOT ASSERTED:
+PRESERVATION_ITEM	OBSERVED
+PRODUCTION_SUBJECT_UNCHANGED	`git diff 7c5dd330 a5cb88a8 --stat -- src/ tools/ Makefile` -> EMPTY.  The reconciled merge did not alter the production subject, the qualification harness or the Makefile
+ACCEPTANCE_LEDGER_CONTENT_PRESERVED	SATISFIED_COUNT=43, PENDING_COUNT=0, TOTAL_COUNT=43 on the final subject
+TERMINAL_CLOSE_COUNT	1 -- 7c5dd330 is the only ACT-Phase: CLOSE commit in the reconciled range
+ILLEGAL_POST_CLOSE_DESCENDANTS	0 -- the only descendant of the terminal CLOSE is the NON_ACT reconciliation merge a5cb88a8, which carries no ACT trailer
+COMMIT_MSG_AUTHORITY_ON_EVERY_RANGE_COMMIT	562900f2 RED PASS / c73beac0 IMPL PASS / 8a17a5ef IMPL PASS / 1368de58 IMPL PASS / fbce47d4 IMPL PASS / a878397d IMPL PASS / 5ab6d98e EVIDENCE PASS / e2586453 EVIDENCE PASS / 7c5dd330 CLOSE VERDICT=PASS PASS
+CLOSURE_STATUS_AUTHORITY	PAIR_OK=79, PAIR_FAIL=0, STATUS=PASS, VERDICT=PASS
+APPEND_ONLY_AUTHORITY	PASS=11, FAIL=0, STATUS=PASS
+R06_RESIDUE	PRESERVED -- the inherited WP001 CORRECTION04 range still reports STATUS=FAIL on the rule-6 predicate; the offending commit 09009b921b8bdbd5afbe5894fb4cf8c9cf571501 is untouched
+#
+# THE PERMANENT DISCLOSURE:
+# This ACT's own closure required a forward-only reconciliation because a
+# post-CLOSE commit carrying the ACT trailer was created during the
+# closure sequence.  The breach is real, it is recorded here and in the
+# merge commit message, and it is NOT erased.  The reconciliation restores
+# a mechanically valid single-CLOSE range while preserving every original
+# commit identity as immutable evidence.

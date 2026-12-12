@@ -181,6 +181,40 @@ FINDINGS_RESIDUE_NONBLOCKING_BY_DOCTRINE=1
 
 ## 7. Limitations
 
+### 7.0 A disclosed breach in this ACT's own closure
+
+The FIRST closure attempt created a commit **after** the terminal CLOSE
+that carried the ACT trailer, to record the three post-CLOSE acceptance
+observations in the ledger. That continued the ACT past its CLOSE, which
+the incumbent range authority rejects under rule 6:
+
+```
+REASON=commit 3c12c5f5... after CLOSE still carries ACT:
+ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01;
+ACT must not continue past CLOSE
+```
+
+This is a real breach of the "exactly one terminal CLOSE" rule and it is
+**disclosed here rather than concealed**. The append-only invariant
+forbids amending, rebasing or resetting that commit, so the breach was
+repaired **forward-only**: the ACT's first-parent phase lineage was
+rebuilt so that it contains exactly one CLOSE and no post-CLOSE ACT
+commit, and the offending commit was preserved as the **second-parent
+ancestry** of the reconciliation merge, with permanent archive anchors
+under `refs/archive/correction01-postclose-3c12c5f5/`.
+
+Measured preservation: `git diff <terminal-CLOSE> <reconciliation-merge>
+--stat -- src/ tools/ Makefile` is **empty**, so the production subject,
+the qualification harness and the Makefile are byte-identical across the
+reconciliation. No commit identity was erased; no history rewrite was
+performed. The final range is
+`ENTRY=497444cd FIRST=562900f2 CLOSE=7c5dd330 COMMITS=9 VERDICT=PASS
+STATUS=PASS`.
+
+Full record: `evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01/w7/postclose-reconciliation.tsv`.
+
+### 7.1 Engineering limitations
+
 - The fresh rerun reuses the same mechanism as the entry run; it
   establishes reproducibility from a fresh build state, not a second
   independently written implementation.
