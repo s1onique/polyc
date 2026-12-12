@@ -1,0 +1,36 @@
+KEY	VALUE	EVIDENCE
+# --- W4.1 PAIRED PRODUCTION RED/GREEN: SAME DURABLE MECHANISM, TWO SUBJECTS ---
+WITNESS_IMPLEMENTATION	tools/quality/legacy-c-lexer-eof-safety.c (the same witness for both subjects)	both runs use the identical harness source
+OBSERVATION_MECHANISM	the ISOLATED DIAGNOSTIC EXECUTION BOUNDARY (forked child running the real production lexer) plus the outcome-aware oracle	diagRunIsolated() + diagOracleAccepts()
+INPUT_BYTES	"abc	EOF07_CASE.src (4 bytes, logical length 4)
+INPUT_ROUTE	lexInit (INIT_ROUTE=0), sentinel-terminated source buffer, allocation extent 5	EOF07_CASE
+EXPECTED_DIAGNOSTIC_CONTRACT	the production lexer MUST diagnose or reject the unterminated string and MUST NOT emit a string token	EOF07_CASE now declares expect_token_count=0
+RELEVANT_SANITIZER_CONFIGURATION	-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all; ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1	EOF_QUAL_SAN_FLAGS in the Makefile
+ENTRY_PRODUCTION_SUBJECT	6f2e5f4c52b4f31a3921cffcd291aeaa55458b58 (external receipt) / 607a62f61c3c7a033404e12c239ff1697fa4b183 (the RED commit carrying the same src/lexer.c)	git log
+ENTRY_PRODUCTION_SOURCE_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c at the entry subject
+CORRECTED_PRODUCTION_SUBJECT	fc65f599aaf2e94401fdaf86ed499486657fddb3	git log
+CORRECTED_PRODUCTION_SOURCE_SHA256	see PRODUCTION_LEXER_SOURCE_SHA256 below	shasum -a 256 src/lexer.c
+# --- ENTRY SUBJECT RESULT ---
+ENTRY_INPUT_IDENTITY	"abc (4 bytes)	same bytes as the corrected run
+ENTRY_PRODUCTION_SOURCE_IDENTITY	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	entry src/lexer.c
+ENTRY_TOKEN_EMISSION	STRING_TOKEN_KIND_769_LEN_3 (content abc)	CASE=EOF07_unterminated_string KIND0=769 LEN0=3 TEXT0=[abc]
+ENTRY_ACTUAL_DIAGNOSTIC	NONE	EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=NO
+ENTRY_ACTUAL_REJECTION	NONE	EOF07_ACTUAL_REJECTION_OBSERVED=NO
+ENTRY_PROCESS_OUTCOME	OUTCOME=0 EXIT_STATUS=0 SIGNALLED=0 TOKEN_EMITTED=1 SANITIZER_FINDING=0 DIAGNOSTIC_PRESENT=0	DIAG_CASE=EOF07_unterminated_string
+ENTRY_SANITIZER_RESULT	no sanitizer finding on this input	build/legacy-c-lexer-eof-qualification/eof-qualification.err has no ASan/UBSan report
+ENTRY_QUALIFICATION_VERDICT	REJECT	CASE=EOF07_unterminated_string RESULT=FAIL; EOF07_CONTRACT=VIOLATED; EOF07_PRODUCTION_DEFECT_REPRODUCED=YES; EOF_SAFETY_FAILURES=1; STATUS=FAIL
+ENTRY_RESULT_SUMMARY	SILENT_MALFORMED_STRING_ACCEPTANCE_REPRODUCED; the qualification REJECTS it
+# --- CORRECTED SUBJECT RESULT ---
+CORRECTED_INPUT_IDENTITY	"abc (4 bytes)	same bytes as the entry run
+CORRECTED_PRODUCTION_SOURCE_IDENTITY	see PRODUCTION_LEXER_SOURCE_SHA256 below	corrected src/lexer.c
+CORRECTED_TOKEN_EMISSION	NONE	DIAG_CASE=EOF07_unterminated_string TOKEN_EMITTED=0; EOF07_ACTUAL_TOKEN_EMISSION=NONE; EOF07_INVALID_SUCCESSFUL_STRING_TOKEN=ABSENT
+CORRECTED_ACTUAL_DIAGNOSTIC	"Unterminated string" (the incumbent lexRaise authority)	EOF07_PRODUCTION_DIAGNOSTIC_EXECUTED=YES; EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=YES
+CORRECTED_ACTUAL_REJECTION	YES	EOF07_ACTUAL_REJECTION_OBSERVED=YES
+CORRECTED_PROCESS_OUTCOME	OUTCOME=1 EXIT_STATUS=1 SIGNALLED=0 TOKEN_EMITTED=0 SANITIZER_FINDING=0 DIAGNOSTIC_PRESENT=1 OBS_VALIDITY=0	DIAG_CASE=EOF07_unterminated_string
+CORRECTED_SANITIZER_RESULT	no sanitizer finding	grep -cE 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' over eof-qualification.err returned 0
+CORRECTED_QUALIFICATION_VERDICT	PASS	DIAG_CASE=EOF07_unterminated_string RESULT=PASS; EOF07_CONTRACT=SATISFIED; EOF07_PRODUCTION_DEFECT_REPRODUCED=NO
+CORRECTED_RESULT_SUMMARY	THE REAL PRODUCTION DIAGNOSTIC IS OBSERVED AND THE QUALIFICATION ACCEPTS IT
+SAME_DURABLE_OBSERVATION_MECHANISM	YES	the identical harness source, the identical input bytes, the identical route, the identical expectation and the identical sanitizer configuration were used for both subjects
+EOF07_ORIGINAL_RED_REPRODUCED	YES	the entry subject was executed through the same mechanism and the silent acceptance was reproduced and rejected
+EOF07_CORRECTED_GREEN	YES	the corrected subject produced the required actual production diagnostic and was accepted
+A_CHANGED_SOURCE_HASH_ALONE_IS_NOT_A_GREEN	CONFIRMED	the discrimination is the OBSERVED DIAGNOSTIC and the QUALIFICATION VERDICT, not the source digest

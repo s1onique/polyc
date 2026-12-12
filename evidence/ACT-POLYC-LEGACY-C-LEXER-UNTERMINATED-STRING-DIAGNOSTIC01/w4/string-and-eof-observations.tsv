@@ -1,0 +1,70 @@
+KEY	VALUE	EVIDENCE
+# --- THE FROZEN STR ROSTER: EXECUTED AGAINST THE CORRECTED SUBJECT ---
+# CASE_ID | INPUT_ROUTE | DECLARED_LOGICAL_LENGTH | ALLOCATION_EXTENT | EXPECTED_OUTCOME_CLASS | ACTUAL_OUTCOME_CLASS | TOKEN_OR_DIAGNOSTIC_ASSERTION | SANITIZER_RESULT | VERDICT
+STR01_empty_valid_string	lexInit	2	3	VALID_TERMINATED_STRING	VALID_TERMINATED_STRING	one TK_STR kind 769 length 0 content empty, FIRST_COL=1, CURSOR=2, TERMINAL_RC=0	none	PASS
+STR02_ordinary_valid_string	lexInit	5	6	VALID_TERMINATED_STRING	VALID_TERMINATED_STRING	one TK_STR kind 769 length 3 content abc, FIRST_COL=1, CURSOR=5, TERMINAL_RC=0	none	PASS
+STR03_terminator_at_eof	lexInit	5	6	VALID_TERMINATED_STRING	VALID_TERMINATED_STRING	one TK_STR kind 769 length 3 content abc; the closing delimiter is the last byte; no read past the logical extent	none	PASS
+STR04_opening_quote_at_eof	lexInit	1	2	MALFORMED_UNTERMINATED_STRING	MALFORMED_UNTERMINATED_STRING	DIAGNOSTIC_REJECTION: OUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 "Unterminated string"	none	PASS
+STR05_unterminated_nonempty	lexInit	4	5	MALFORMED_UNTERMINATED_STRING	MALFORMED_UNTERMINATED_STRING	DIAGNOSTIC_REJECTION: OUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 "Unterminated string" (the original EOF07 bytes)	none	PASS
+STR06_incomplete_escape_at_eof	lexInit	2	3	MALFORMED_UNTERMINATED_STRING	MALFORMED_UNTERMINATED_STRING	DIAGNOSTIC_REJECTION: OUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 "Unterminated string" (the incomplete escape is now classified as an unterminated string rather than an invalid escape)	none	PASS
+STR07_escaped_delimiter_valid	lexInit	6	6	VALID_TERMINATED_STRING	VALID_TERMINATED_STRING	one TK_STR kind 769 length 4 content a\"b; the escaped quote did NOT terminate the string early; CURSOR=6	none	PASS
+STR08_escaped_delimiter_then_eof	lexInit	4	4	MALFORMED_UNTERMINATED_STRING	MALFORMED_UNTERMINATED_STRING	DIAGNOSTIC_REJECTION: OUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 "Unterminated string"	none	PASS
+STR09_sentinel_free_valid_string	lexPushString (length-aware)	4	4 (tight, no trailing sentinel)	VALID_TERMINATED_STRING	VALID_TERMINATED_STRING	one TK_STR kind 769 length 2 content ab; PROD_LOGICAL_LEN=4 equals the declared logical length; ALLOC_EXTENT=4 equals the logical length	none	PASS
+STR10_sentinel_free_unterminated	lexPushString (length-aware)	3	3 (tight, no trailing sentinel)	MALFORMED_UNTERMINATED_STRING	MALFORMED_UNTERMINATED_STRING	DIAGNOSTIC_REJECTION: OUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 "Unterminated string"	none	PASS
+STR11_embedded_nul_unterminated	lexPushString (length-aware)	3	4 (embedded NUL at offset 1)	MALFORMED_UNTERMINATED_STRING	MALFORMED_UNTERMINATED_STRING	DIAGNOSTIC_REJECTION: OUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 "Unterminated string"; the declared logical length 3 reached production so the full declared extent was seen	none	PASS
+STR12_valid_string_then_token	lexInit	6	6	VALID_TERMINATED_STRING	VALID_TERMINATED_STRING	two tokens: TK_STR kind 769 length 2 content ab, then TK_IDENT kind 768 length 1 content x; CURSOR=5 (the incumbent cursor stops at the terminating NUL)	none	PASS
+# --- ROSTER TOTALS ---
+STRING_CASE_COUNT_EXPECTED	12	STRING_CASE_COUNT_EXPECTED=12
+STRING_CASE_COUNT_EXECUTED	12	STRING_CASE_COUNT_EXECUTED=12
+STRING_CASE_COUNT_PASSED	12	STRING_CASE_COUNT_PASSED=12
+VALID_STRING_CASES	PASS	6 of 6 valid cases pass
+MALFORMED_STRING_CASES	PASS	6 of 6 malformed cases pass
+TARGETED_SANITIZER_FINDINGS	0	grep -cE 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' over eof-qualification.err returned 0
+UNEXPECTED_PROCESS_TERMINATIONS	0	SIGNALLED=0 on every diagnostic case
+MISSING_REQUIRED_OBSERVATIONS	0	every case produced a DIAG_CASE= or CASE= record
+# --- W4.3 VALID-STRING CONSERVATION (ENTRY vs CORRECTED) ---
+CONSERVATION_SUBJECT_A	ENTRY subject 6f2e5f4c52b4f31a3921cffcd291aeaa55458b58 (src/lexer.c sha256 bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b)	the entry run of the same harness
+CONSERVATION_SUBJECT_B	CORRECTED subject fc65f599aaf2e94401fdaf86ed499486657fddb3	the current run
+TOKEN_KIND_CONSERVED	YES	STR01/02/03/07/09/12 all observed TK_STR (769) before and after; STR12's second token is TK_IDENT (768) before and after
+TOKEN_LENGTH_CONSERVED	YES	STR01=0, STR02=3, STR03=3, STR07=4, STR09=2, STR12 first=2 before and after
+TOKEN_CONTENT_CONSERVED	YES	STR01="", STR02="abc", STR03="abc", STR07="a\"b", STR09="ab", STR12 first="ab" before and after
+SEMANTIC_PAYLOAD_CONSERVED	NOT_APPLICABLE	no string token in the roster carries a semantic payload; the integer payload is exercised by EOF08
+REQUIRED_SOURCE_POSITION_CONSERVED	YES	FIRST_COL=1 on every valid string case before and after
+FINAL_CURSOR_CONSERVED	YES	STR01=2, STR02=5, STR03=5, STR07=6, STR09=4, STR12=5 before and after
+TERMINAL_CLASS_CONSERVED	YES	TERMINAL_RC=0 on every valid string case before and after
+FOLLOWING_TOKEN_SEQUENCE_CONSERVED	YES	STR12 is a string followed by an identifier; the sequence is identical before and after
+VALID_STRING_BEHAVIORAL_CONSERVATION	PASS	the production correction did not change any valid string behavior
+ENTRY_VALID_STRING_DEFECT	NOT_OBSERVED	no valid string witness exhibited an unrelated defect at the entry subject, so no failing expectation was redefined as an accepted baseline
+# --- W4.4 SENTINEL-FREE QUALIFICATION ---
+STR09_SENTINEL_FREE_VALID_STRING	PASS	ALLOC_EXTENT=4 equals the logical length and there is no trailing sentinel byte
+STR10_SENTINEL_FREE_UNTERMINATED_STRING	PASS	ALLOC_EXTENT=3 equals the logical length and there is no trailing sentinel byte
+EXPLICIT_LENGTH_REACHED_PRODUCTION	YES	PROD_LOGICAL_LEN equals the declared logical length on the lexPushString route for STR09, STR10 and STR11
+ALLOCATION_EXTENT_EQUALS_LOGICAL_LENGTH	YES	STR09 extent 4 == length 4; STR10 extent 3 == length 3
+VALID_STRING_ACCEPTED	YES	STR09 produced its exact TK_STR
+UNTERMINATED_STRING_REJECTED	YES	STR10 produced the production diagnostic and no token
+ASAN_FINDINGS	0	the production lexer translation unit is compiled with -fsanitize=address,undefined and the run produced no ASan report
+UBSAN_FINDINGS	0	the run produced no UndefinedBehaviorSanitizer report
+# --- W4.7 ORIGINAL RED01 CONSERVATION ---
+RED01_INPUT_BYTES	int x;	RED01_INPUT (6 bytes)
+RED01_LOGICAL_LENGTH	6	RED01_INPUT_LEN
+RED01_ALLOCATION_EXTENT	6	CASE=RED01_sentinel_free_input ALLOC_EXTENT=6 (the tight shape, no sentinel)
+RED01_EXPECTED_TOKEN_SEQUENCE	PASS	three tokens: TK_IDENT "int", TK_IDENT "x", TK_PUNCT ";"
+RED01_ACTUAL_POST_EOF_INVOCATIONS	3	RED01_ACTUAL_POST_EOF_INVOCATIONS=3 (derived from executed calls, not assigned)
+RED01_CURSOR_AFTER_FIRST_EOF	6	RED01_CURSOR_OFFSET_AFTER_FIRST_EOF=6
+RED01_CURSOR_AFTER_SUBSEQUENT_EOF	6	RED01_CURSOR_OFFSET_AFTER_SUBSEQUENT_EOF=6
+RED01_STATE_CONSERVATION	PASS	RED01_CURSOR_STABILITY=PASS
+RED01_SANITIZER_FINDINGS	0	no ASan/UBSan report on the RED01 case
+RED01_OMISSION_CONTROL_RESULT	PASS	RED01_OMISSION_CONTROL_NORMAL_COUNT=3, OMITTED_COUNT=1, COUNT_DECREASED=YES, OMITTED_ACCEPTED=NO, RESTORED_ACCEPTED=YES
+# --- W4.8 EMBEDDED-NUL CONSERVATION ---
+EOF10_EXPECTED_LOGICAL_LENGTH	3	CASE=EOF10_embedded_nul_conservation EXPECT_LOGICAL_LEN=3
+EOF10_ACTUAL_PRODUCTION_LOGICAL_LENGTH	3	CASE=EOF10_embedded_nul_conservation PROD_LOGICAL_LEN=3
+EOF10_EMBEDDED_NUL_OFFSET	1	the NUL is at offset 1 of the declared 3-byte input
+EOF10_ACTUAL_LOGICAL_EOF_POSITION	1	CASE=EOF10_embedded_nul_conservation CURSOR=1 (the incumbent cursor stops AT the embedded NUL)
+EOF10_EXPECTED_TOKEN_CONTENT	a	CASE=EOF10_embedded_nul_conservation TEXT0=[a]
+EOF10_VERDICT	PASS	CASE=EOF10_embedded_nul_conservation RESULT=PASS
+STR11_AND_EOF10_ARE_DISTINCT	CONFIRMED	EOF10 is a VALID embedded-NUL identifier case that must still PASS; STR11 is a MALFORMED embedded-NUL string case that must be REJECTED.  They are separate cases with separate contracts and are not conflated.
+# --- W4.11 FRESH INDEPENDENT RERUN ---
+FRESH_RERUN_COMMAND	rm -rf build/legacy-c-lexer-eof-qualification && make legacy-c-lexer-eof-qualification	the output directory was removed and rebuilt from scratch
+FRESH_RERUN_RESULT	PASS	EOF_SAFETY_FAILURES=0, STATUS=PASS, legacy-c-lexer-eof-qualification: STATUS=PASS
+EQUIVALENT_VALID_OBSERVATIONS	YES	the rerun reproduced the same valid-case observations and the same successful contract results
+BIT_IDENTICAL_EXECUTABLE_HASH_REQUIRED	NO	there is no reproducible-build contract, so the executable digest is reported as an observation rather than a requirement

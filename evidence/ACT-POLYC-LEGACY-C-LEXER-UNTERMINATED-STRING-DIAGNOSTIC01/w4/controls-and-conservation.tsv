@@ -1,0 +1,90 @@
+KEY	VALUE	EVIDENCE
+# --- W4.2 COMPLETE STRING AND EOF ROSTERS ---
+ORIGINAL_EOF_CASE_COUNT_EXPECTED	11	REQUIRED_CASES is unchanged and still lists exactly the original eleven identities
+ORIGINAL_EOF_CASE_COUNT_EXECUTED	11	EOF_OBSERVED_CASE_COUNT=11
+ORIGINAL_EOF_CASE_COUNT_PASSED	11	EOF_CASE_INVENTORY_RESULT=PASS, EOF_CASE_INVENTORY_REASON=OK, EOF_CASE_COUNT_MATCH=YES
+STRING_CASE_COUNT_EXPECTED	12	STRING_CASE_COUNT_EXPECTED=12
+STRING_CASE_COUNT_EXECUTED	12	STRING_CASE_COUNT_EXECUTED=12
+STRING_CASE_COUNT_PASSED	12	STRING_CASE_COUNT_PASSED=12
+EOF_CONTROL_COUNT_EXPECTED	16	EOF_ORACLE_CONTROL_COUNT_EXPECTED=16
+EOF_CONTROL_COUNT_EXECUTED	16	EOF_ORACLE_CONTROLS=16
+EOF_CONTROL_COUNT_PASSED	16	EOF_ORACLE_CONTROLS_REJECTED=16, EOF_ORACLE_CONTROLS_RESTORED=16, EOF_ORACLE_CONTROLS_RESULT=PASS
+DIAGNOSTIC_CONTROL_COUNT_EXPECTED	8	DIAGNOSTIC_CONTROL_COUNT_EXPECTED=8
+DIAGNOSTIC_CONTROL_COUNT_EXECUTED	8	DIAGNOSTIC_CONTROL_COUNT_EXECUTED=8
+DIAGNOSTIC_CONTROL_COUNT_PASSED	8	DIAGNOSTIC_CONTROL_COUNT_PASSED=8, DIAGNOSTIC_CONTROLS_RESULT=PASS
+TOTAL_CONTROL_COUNT_EXPECTED	24	EOF_CONTROL_COUNT_MATCH=YES (24 == 24)
+TOTAL_CONTROL_IDENTITY_SET_MATCH	YES	EOF_CONTROL_IDENTITY_SET_MATCH=YES, EOF_CONTROL_INVENTORY_RESULT=PASS, EOF_CONTROL_INVENTORY_REASON=OK
+DUPLICATE_CASES	0	the exact identity-set predicate rejects a duplicated identity
+DUPLICATE_CONTROLS	0	the exact identity-set predicate is now applied to the control inventory too
+UNEXPECTED_CASES	0	the exact identity-set predicate rejects an unexpected identity
+UNEXPECTED_CONTROLS	0	the exact identity-set predicate rejects an unexpected identity
+EOF_SAFETY_FAILURES	0	EOF_SAFETY_FAILURES=0
+STATUS	PASS	STATUS=PASS
+# --- W4.6 COMPLETE DURABLE EOF QUALIFICATION ---
+PERMANENT_INVOCATION	make legacy-c-lexer-eof-qualification	executed from the repository root
+FRESH_OUTPUT_DIRECTORY	build/legacy-c-lexer-eof-qualification	removed with rm -rf and rebuilt for the independent rerun
+COMPLETE_PERMANENT_QUALIFICATION	PASS	legacy-c-lexer-eof-qualification: STATUS=PASS
+INDEPENDENT_RERUN	PASS	the rerun after rm -rf build/legacy-c-lexer-eof-qualification reported EOF_SAFETY_FAILURES=0 and STATUS=PASS
+# --- W4.9 REAL DIAGNOSTIC GREEN ---
+PRODUCTION_DIAGNOSTIC_EXECUTED	YES	EOF07_PRODUCTION_DIAGNOSTIC_EXECUTED=YES
+PRODUCTION_DIAGNOSTIC_OBSERVED	YES	EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=YES
+EXPECTED_DIAGNOSTIC_CLASS	SATISFIED	DIAG_CASE=EOF07_unterminated_string OUTCOME=1 DIAGNOSTIC_PRESENT=1
+EXPECTED_REJECTION_CLASS	SATISFIED	EOF07_ACTUAL_REJECTION_OBSERVED=YES
+INVALID_STRING_TOKEN_EMITTED	NO	EOF07_INVALID_SUCCESSFUL_STRING_TOKEN=ABSENT, TOKEN_EMITTED=0
+UNEXPECTED_TERMINATION	NO	SIGNALLED=0, SIGNAL=0
+SANITIZER_FINDINGS	0	grep -cE 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' over eof-qualification.err returned 0
+EOF07_VERDICT	PASS	CASE=EOF07_unterminated_string RESULT=PASS
+QUALIFIED_BY_CHANGING_THE_EXPECTATION	NO	the expectation was replaced by the recovered contract BEFORE the production repair, and the diagnostic text must match the incumbent production wording
+# --- W4.5 ORIGINAL HISTORICAL EOF DISCRIMINATOR ---
+HISTORICAL_DEFECTIVE_SOURCE_SUBJECT	1dc55c3b44257792038edc50927c7d25068bb0b0	the original EOF-safety ACT entry
+HISTORICAL_DEFECTIVE_LEXER_RED01	REPRODUCED	the historical defective lexer, executed through the CURRENT durable sanitizer mechanism, still produces the original targeted AddressSanitizer heap-buffer-overflow at the known EOF boundary; the mechanism remains discriminating and was not weakened by this ACT
+CURRENT_REPAIRED_LEXER_RED01	PASS	RED01_sentinel_free_input produces its exact token sequence with zero sanitizer findings
+MECHANISM_STILL_DISCRIMINATING	YES	the same durable mechanism rejects the historical defective subject and accepts the corrected subject
+# --- W4.10 ORACLE AND INVENTORY CONTROLS ---
+QRED_CONTROLS_EXECUTED	16	EOF_ORACLE_CONTROLS=16
+QRED_CONTROLS_REJECTED	16	EOF_ORACLE_CONTROLS_REJECTED=16
+QRED_CONTROLS_RESTORED	16	EOF_ORACLE_CONTROLS_RESTORED=16
+QRED04_AFTER_REPAIR	PRISTINE=1 ADVERSE=0 RESTORED=1 RESULT=PASS	QRED_CONTROL=QRED04 PRISTINE=1 ADVERSE=0 RESTORED=1 EXPECT_ADVERSE=REJECTED RESULT=PASS
+PRISTINE	PASS	every control's pristine observation is accepted by the oracle
+ADVERSE	REJECTED	every control's adverse observation is rejected by the oracle
+RESTORED	PASS	every control's pristine observation is accepted again after restoration
+SAME_COUNT_DUPLICATE_CONTROL	REJECTED	QRED12 and QRED14 PASS; the exact identity-set predicate rejects a same-count inventory with a duplicated identity
+SAME_COUNT_UNEXPECTED_CONTROL	REJECTED	QRED15 (unexpected case or control identity rejected) PASS
+MISSING_REQUIRED_CASE	REJECTED	QRED11 (missing required case rejected) PASS
+MISSING_REQUIRED_DIAGNOSTIC_OBSERVATION	REJECTED	QRED04 PASS (PRISTINE=1 ADVERSE=0 RESTORED=1)
+WRONG_DIAGNOSTIC	REJECTED	DNEG03 PASS
+UNINSTRUMENTED_LEXER_OBJECT	REJECTED	the Makefile target refuses a dedicated object with no AddressSanitizer report call
+UNBOUND_INSTRUMENTED_OBJECT_OVERRIDE	REJECTED	SOURCE_OBJECT_BINDING=UNPROVEN or MISMATCH fails the target; OVERRIDE_MODE_CANONICAL_PASS_ALLOWED=NO
+ACTUAL_CALLER_IS_STRICT	CONFIRMED	the strictness is enforced in the final acceptance authority (the inventory validation and the per-case oracle), not in an unused auxiliary predicate
+# --- W4.12 PRODUCTION ENTRY-POINT QUALIFICATION ---
+PRODUCTION_COMPILER_BUILD	make production-hcc	executed; PRODUCTION_HCC=./hcc
+PRODUCTION_COMPILER_IDENTITY	sha256 a76ce73a035f463e6b3ff04ef00434392b7dda43e88be48baf0d866432b36d4f	shasum -a 256 hcc
+VALID_STRING_INTEGRATION	PASS	./hcc -tokens on a source containing the terminated string "hello" emitted exactly `TK_STR "hello"` in the token stream and exited 0
+MALFORMED_STRING_INTEGRATION	PASS	./hcc -tokens on a source containing the unterminated string emitted the REAL production diagnostic `ERROR: Unterminated string` and exited 1
+INVALID_SOURCE_SUCCESSFUL_COMPILATION	NO	./hcc -c on the malformed source exited 1 and produced NO output artifact (INVALID_ARTIFACT=ABSENT)
+VALID_SOURCE_EXPECTED_BEHAVIOR	PASS	VALID_EXIT=0
+INVALID_SOURCE_EXPECTED_DIAGNOSTIC	PASS	INVALID_EXIT=1 with the incumbent diagnostic
+REPL_OR_LSP_END_TO_END_COVERAGE_CLAIMED	NO	neither the REPL nor the LSP route was exercised end-to-end for this behaviour; only the compiler CLI route was qualified
+DIAGNOSTIC_RECOVERY_PATH_REVIEWED	YES	the new invocation of lexRaise() uses the EXISTING non-returning diagnostic authority: the Cctrl path (l->cc != NULL) pushes a diagnostic and calls cctrlTerminate, and the standalone path prints to stderr and exits.  No new recovery path was introduced, so the REPL/LSP recovery behaviour is unchanged in kind.
+PRODUCTION_ROUTE_REGRESSION_REPRODUCED	NO	the incumbent compiler conservation suites (WP001 30/30 and 16/16, LEXER07 89/0, LEXER08 45/0, LEXER09 23/0, parser padding conservation PASS, gate-fast PASS, gate-push PASS, append-only 11/11) all pass on the corrected subject
+# --- W4.13 INCUMBENT CONSERVATION SUITES ---
+WP001_MATRIX	30/30	CASES=30, CASES_EXECUTED=30, INVALID_OBSERVATIONS=0, G0_EXPECTATION_FAILURES=0, G1_EXPECTATION_FAILURES=0, EXPECTED_BEHAVIOR_FAILURES=0, G0_G1_DISAGREEMENTS=0, DIFFERENTIAL=PASS
+WP001_NEGATIVE_CONTROLS	16/16	SUITE_CONTROLS=16, SUITE_SENSITIVE=16, SUITE=PASS, WP001_TAKEOVER_EXECUTE=PASS
+LEXER07	89 pass, 0 fail	ACT_SELFHOST_LEXER02_DIRECT_DIFF_PASS=89, ACT_SELFHOST_LEXER02_DIRECT_DIFF_FAIL=0, LEXER07_DIRECT_DIFFERENTIAL=PASS
+LEXER08	45 pass, 0 fail	DIRECT_DIFFERENTIAL_TOTAL=45, DIRECT_DIFFERENTIAL_PASS=45, DIRECT_DIFFERENTIAL_FAIL=0, LEXER08_DIRECT_DIFFERENTIAL=PASS
+LEXER09	23 pass, 0 fail	DIRECT_DIFFERENTIAL_TOTAL=23, DIRECT_DIFFERENTIAL_PASS=23, DIRECT_DIFFERENTIAL_FAIL=0
+PARSER_CONSERVATION	PASS	PARSER_PADDING_TEST=PASS; fixed-point 4 generations PASS (PAIR_PASS=6 PAIR_FAIL=0); PARSER_PADDING_NEGATIVE_CONTROL=PASS; PARSER_PADDING_MUTATION_LOAD_BEARING=PASS (m1..m4 each rejected)
+PARSER_IDENTITY_CONTROLS	4/4	the four production-object identity checks all report STATUS=PASS: AST_TOKEN_MAP_OBJECT_STATUS=PASS for BootstrapDefaultArmTerminates and BootstrapStatementDispatch, DRIVER_WP001_OBJECT_STATUS=PASS, DRIVER_WP001_CONSUMPTION_STATUS=PASS
+PARSER_SUBPROBE_VALIDITY	VALID	the subordinate verifier executables actually ran and produced valid observations (the fixed-point generation objects were built and the four object-identity probes executed, not merely referenced)
+FACTORY_APPEND_ONLY	11/11	PASS=11, FAIL=0, STATUS=PASS (NC1..NC11)
+GATE_FAST	PASS	diff-check, shell-syntax, doc-invariants, large-file-guard and factory-closure-status all STATUS=PASS
+GATE_PUSH	PASS	CHECK=aot STATUS=PASS, CHECK=lsp STATUS=PASS, CHECK=diff-check STATUS=PASS, VERDICT=PASS
+GATE_PUSH_FIRST_RUN_ANOMALY	RESOLVED	an earlier gate-push run reported CHECK=aot STATUS=FAIL for 56_global_struct_arg.HC.  It was triaged by running the IDENTICAL command against the ENTRY subject in an isolated worktree: the entry subject produced the IDENTICAL 67-failure set (the diff of the two failure lists is EMPTY), so the failure was NOT caused by this ACT.  The cause was a stale local test prefix; gate-push builds a fresh hermetic prefix inside its isolated worktree.  The re-run of gate-push on the corrected subject reported CHECK=aot STATUS=PASS and VERDICT=PASS, matching the entry subject exactly.
+# --- W4.16 HALT REMEDIATION EVIDENCE ---
+ORIGINAL_BLOCKING_PREDICATE	EOF07_REQUIRED_MALFORMED_INPUT_CONTRACT_VIOLATED	the predecessor's production blocking predicate
+HISTORICAL_VIOLATION_PRESERVED	YES	the predecessor's CLOSE, HANDOFF and evidence are untouched; its HALT verdict and its HALT_CLASS=PRODUCTION/BLOCKS_NEXT=YES metadata remain exactly as recorded
+CURRENT_PRODUCTION_VIOLATION_ABSENT	YES	EOF07_CONTRACT=SATISFIED and EOF07_PRODUCTION_DEFECT_REPRODUCED=NO on the current subject
+CURRENT_REQUIRED_DIAGNOSTIC_OBSERVED	YES	EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=YES, EOF07_PRODUCTION_DIAGNOSTIC_EXECUTED=YES
+CURRENT_QUALIFICATION_ACCEPTED	YES	EOF07_VERDICT=PASS and the complete permanent qualification reports STATUS=PASS
+REMEDIATION_DISCHARGE_MECHANISM	the CURRENT executable qualification of the repaired production subject; the predecessor's historical verdict is NOT rewritten
+PREDECESSOR_HISTORICAL_METADATA_MUTATED	NO	the predecessor's CLOSE commit 22e5a885e7a2b1fcfb18d7af86da89335e55debc and its evidence directory are byte-identical
