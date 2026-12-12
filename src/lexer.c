@@ -1102,6 +1102,22 @@ char *lexString(Lexer *l, char terminator, s64 *_real_len, int *_buffer_len) {
     char *buffer = lexerAllocateBuffer(64);
     char ch = '\0';
     int is_bytes = 0;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W3.1):
+     * the TERMINATION STATE of the scan.
+     *
+     * `terminated` is set when the closing delimiter was actually
+     * CONSUMED by lexNextChar, i.e. when the loop condition became
+     * false because the required terminator was read.  It stays 0 when
+     * the scan stopped at the LOGICAL END OF INPUT instead.
+     *
+     * This distinction is REQUIRED because the `done:` label is reached
+     * by BOTH outcomes: the normal loop exit (a real terminator) and
+     * the `if (!ch || ch == terminator) goto done;` guard (the EOF
+     * case, where lexNextChar returned '\0').  Reaching `done:` is
+     * therefore NOT evidence of a successful termination.
+     */
+    int terminated = 0;
 
     while ((ch = lexNextChar(l)) != terminator) {
         real_len++;
@@ -1116,9 +1132,36 @@ char *lexString(Lexer *l, char terminator, s64 *_real_len, int *_buffer_len) {
         }
 
         if (!ch || ch == terminator) {
+            /*
+             * W3.1: the logical end of the input was reached BEFORE the
+             * required closing delimiter.  `ch` is '\0' here (the
+             * terminator case cannot reach this guard: the loop
+             * condition already excludes it).  This is the unterminated
+             * string the in-source marker at `done:` describes.
+             */
             goto done;
         } else if (ch == '\\') {
             ch = lexNextChar(l);
+
+            /*
+             * W3.2: an INCOMPLETE ESCAPE at the logical end of input.
+             *
+             * lexNextChar returned '\0', so the escape has no second
+             * byte.  The incumbent switch would fall into `default:` and
+             * raise "Invalid escape character" for a NUL byte, which is
+             * a misleading classification: the construct is an
+             * unterminated string, not an invalid escape.  It would
+             * also fabricate a character into the buffer.
+             *
+             * The string is unterminated either way, so it is diagnosed
+             * with the SAME unterminated-string diagnostic as the
+             * general EOF case below.  No character is fabricated, no
+             * unbounded scan happens, and no continuation into another
+             * source frame occurs.
+             */
+            if (!ch) {
+                goto done;
+            }
 
             buffer[len++] = '\\';
             switch (ch) {
@@ -1141,9 +1184,29 @@ char *lexString(Lexer *l, char terminator, s64 *_real_len, int *_buffer_len) {
                 case 'x':
                 case 'X':
                     is_bytes = 1;
-                    buffer[len++] = 'x';
-                    buffer[len++] = toupper(lexNextChar(l));
-                    buffer[len++] = toupper(lexNextChar(l));
+                    /*
+                     * W3.2: a \x escape needs two hexadecimal digits.  If
+                     * the logical end of the input arrives before them,
+                     * the escape is incomplete and the string is
+                     * unterminated.  lexNextChar returns '\0' at the
+                     * logical end, and a NUL digit is not a hex digit,
+                     * so the digit loop below would otherwise consume
+                     * fabricated characters.
+                     */
+                    {
+                        char h1 = lexNextChar(l);
+                        char h2;
+                        if (!h1 || !isHex(h1)) {
+                            goto done;
+                        }
+                        h2 = lexNextChar(l);
+                        if (!h2 || !isHex(h2)) {
+                            goto done;
+                        }
+                        buffer[len++] = 'x';
+                        buffer[len++] = toupper(h1);
+                        buffer[len++] = toupper(h2);
+                    }
                     break;
             default:
                 if (l->flags & CCF_PERMISSIVE) {
@@ -1187,9 +1250,41 @@ char *lexString(Lexer *l, char terminator, s64 *_real_len, int *_buffer_len) {
         }
     }
 
+    /*
+     * W3.1: the loop exited because the required closing delimiter WAS
+     * CONSUMED by lexNextChar.  This is the successful termination.
+     */
+    terminated = 1;
+
 done:
-    /* XXX: Should raise exception if we run out of tokens as it is 
-     * an unterminated string. */
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W3.1):
+     * THE PRODUCTION DIAGNOSTIC FOR AN UNTERMINATED STRING.
+     *
+     * The `done:` label is reached by BOTH a successful termination and
+     * by the logical end of the input, so an unconditional diagnostic
+     * here would reject VALID strings.  The `terminated` flag records
+     * which one happened.
+     *
+     * When the terminator was NOT consumed, the logical end of the
+     * input arrived before the required closing delimiter: the string
+     * is unterminated and must be diagnosed.  The incumbent diagnostic
+     * authority is reused: lexRaise() is `__noreturn`, it routes
+     * through the Cctrl diagnostic accumulator when the lexer has one
+     * and otherwise prints to stderr and exits.  This follows the same
+     * convention as the sibling malformed constructs in this file
+     * ("Unterminated char const", "Unterminated #link <...>",
+     * "Unterminated #if").
+     *
+     * The diagnostic is raised only in the strict (non-permissive) mode.
+     * The permissive mode is the diagnostic renderer's per-line
+     * re-lexer, which only wants a syntax-coloured echo and must not
+     * be aborted by a truncated line.
+     */
+    if (!terminated && !(l->flags & CCF_PERMISSIVE)) {
+        lexRaise(l, "Unterminated string");
+    }
+
     if (!is_bytes) {
         real_len++;
     }
