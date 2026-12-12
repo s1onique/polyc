@@ -1,0 +1,25 @@
+# W0.3 Reconciliation of finding F31 (final-subject identity and post-CLOSE authority).
+# All rows are independent observations. No historical document was modified.
+KEY	OBSERVED_VALUE	COMMAND_OR_INSPECTION
+F31_ADJUDICATION	CONFIRMED_STRUCTURALLY	see rows below
+OBSERVED_SUBJECT	966b38834fdde117f4be2a62d81da6c19a766f2e	git rev-parse HEAD
+OBSERVED_TREE	d95d2d90287a8db8ec48f1c3606cde258e4960bf	git rev-parse HEAD^{tree}
+OBSERVATION_CARRIER	966b38834fdde117f4be2a62d81da6c19a766f2e	git log -1 --format=%B 966b3883... | grep -E '^(ACT|ACT-Phase|ACT-Verdict|ACT-Supersedes|ACT-Corrected-Verdict|HALT_CLASS|BLOCKS_NEXT)(:|$)'
+OBSERVATION_CARRIER_CARRIES_ACT_LIKE_TRAILER_KEYS	NO (grep produced no match)	git log -1 --format=%B 966b3883... | grep -nE '^(ACT|ACT-Phase|...)(:|$)'
+PREDECESSOR_CLOSE	76da21749a481959ed0a5f85698cdf4f3ba88301	git rev-parse
+ACTUAL_ENTRY_HEAD	966b38834fdde117f4be2a62d81da6c19a766f2e	git rev-parse HEAD
+EXTERNAL_RECEIPT_1	e0ffb591ed9066d493256a6e38ac2403f0425549	git rev-parse
+EXTERNAL_RECEIPT_1_CARRIES_ACT_LIKE_TRAILER_KEYS	NO	git log -1 --format=%B e0ffb591... | grep -nE '^(ACT|ACT-Phase|...)(:|$)'
+EXTERNAL_RECEIPT_1_TREE	194b611ed2c7cbd70d8fb5eda0f64f05a591b18d	git log -1 --format=%T e0ffb591...
+PREDECESSOR_CLOSE_TREE	194b611ed2c7cbd70d8fb5eda0f64f05a591b18d	git log -1 --format=%T 76da2174...
+RECEIPT_1_ADDED_TREE_CONTENT	NO (identical tree to PREDECESSOR_CLOSE)	comparison of the two %T values above
+ENTRY_HEAD_MODIFIED_ONLY	evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01/acceptance-ledger.tsv (4 insertions, 4 deletions)	git show --stat 966b3883...
+ENTRY_HEAD_MODIFIES_PRODUCTION_SOURCE	NO	git show --stat 966b3883... file list
+IS_SECOND_EXTERNAL_RECEIPT	NO -- it is an evidence commit, not a terminality receipt: its message explicitly states "This commit carries NO Factory lifecycle trailer"	git log -1 --format=%B 966b3883...
+IS_PERMITTED_BOOKKEEPING	YES -- it modifies only the predecessor ACT's acceptance ledger, an evidence bookkeeping artifact, not production source, not governance source, not historical evidence of another ACT	git show --stat 966b3883...
+INVALIDATES_PREDECESSOR_LIFECYCLE_RANGE	NO -- the predecessor range validator reports STATUS=PASS at the predecessor CLOSE	sh scripts/quality/factory-v2-range-check.sh ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 76da21749a481959ed0a5f85698cdf4f3ba88301
+POST_CLOSE_SAME_ACT_LIFECYCLE_DESCENDANTS	0 -- no commit after 76da2174 carries ACT: ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01	range validator rule 6 (it reported STATUS=PASS at the CLOSE)
+LEDGER_OBSERVED_FINAL_HEAD	e0ffb591ed9066d493256a6e38ac2403f0425549	evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01/acceptance-ledger.tsv (historical, unmutated)
+TERMINAL_REPORT_OBSERVED_FINAL_HEAD	966b38834fdde117f4be2a62d81da6c19a766f2e	git rev-parse HEAD
+DISCREPANCY_EXPLANATION	NOT A CONTRADICTION OF FACT -- the acceptance ledger was generated at the OBSERVED_SUBJECT e0ffb591 and records FINAL_HEAD=e0ffb591 (the commit that existed when the ledger rows were executed); the terminal report observes the LATER actual entry HEAD 966b3883.  Both are true at their respective observation times.  The ledger does NOT claim to contain the hash of the commit that contains it: its own FINAL_HEAD=e0ffb591 is the PRECEDESSOR of its container, so the SHA-of-self prohibition of docs/factory/GIT-METADATA.md section 4 is NOT violated.	git log -1 --format=%T e0ffb591... vs git log -1 --format=%T 966b3883...
+HISTORICAL_DOCUMENT_MUTATED	NO	this ACT modified no file under evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01/ or docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01.md

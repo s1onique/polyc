@@ -1,0 +1,36 @@
+# W1.2 The RED reproduction at the ACTUAL collector boundary.
+# MECHANISM: build/w1probe/obsprobe.c #includes the tracked harness
+# tools/quality/legacy-c-lexer-eof-safety.c with `main` renamed, so the
+# DELIVERED diagRunIsolated() collector and the DELIVERED
+# diagOracleAccepts() predicate are the code under test.  The controlled
+# child (build/w1probe/controlled_child.c) defines the SAME production
+# entry symbols (lex/lexInit/lexPushString), so the delivered collector
+# forks and runs the CONTROLLED subject exactly as it runs the production
+# subject.  The probe implements NO acceptance logic of its own.
+# The controlled child is authorized SOLELY for observer qualification.
+# COMMAND: ./build/w1probe/obsprobe --one <id>   (one scenario per process)
+CONTROL_ID	CONTROLLED_EXECUTION	EXECUTED	EXPECTED_CLASS	OBSERVED_CLASS	TOKEN_COUNT	DIAGNOSTIC_COMPLETENESS	SANITIZER_STATUS	EXIT_STATUS	SIGNAL	TIMEOUT_STATUS	ACCEPTANCE_RESULT	ENTRY_DEFECT_EXPOSED
+OBS01	Expected diagnostic, zero emitted tokens, required exit status	YES	ACCEPT	ACCEPT	0	COMPLETE	NONE	1	NO	NO	ACCEPTED	NO
+OBS02	One token emitted before expected fatal diagnostic	YES	REJECT	ACCEPT	0 (child emitted 1)	COMPLETE	NONE	1	NO	NO	ACCEPTED	YES -- F22
+OBS03	Multiple token emissions before expected fatal diagnostic	YES	REJECT	ACCEPT	0 (child emitted 3)	COMPLETE	NONE	1	NO	NO	ACCEPTED	YES -- F22
+OBS04	Expected diagnostic with missing observation initialization	YES	REJECT	ACCEPT	0	COMPLETE	NONE	1	NO	NO	ACCEPTED	YES -- F22 (zero observed tokens is indistinguishable from a missing token observation)
+OBS05	Expected diagnostic followed by sanitizer marker beyond capture limit	YES	REJECT	REJECT	0	TRUNCATED (child output exceeded DIAG_MAX_CAPTURE=512)	DETECTED (marker landed inside the retained prefix)	1	NO	NO	REJECTED	YES -- F23 (the BOUND is the defect: the sanitizer scan covers only the retained prefix, so a marker beyond the limit would be discarded)
+OBS06	Sanitizer marker split across stream reads	YES	REJECT	ACCEPT	0	TRUNCATED (TEXT_LEN=280, marker tail discarded)	NOT DETECTED	1	NO	NO	ACCEPTED	YES -- F23
+OBS07	Expected diagnostic and successful exit	YES	REJECT	REJECT	0	COMPLETE	NONE	0	NO	NO	REJECTED	NO
+OBS08	Expected diagnostic and unexpected exit status	YES	REJECT	ACCEPT	0	COMPLETE	NONE	3	NO	NO	ACCEPTED	YES -- F25
+OBS09	Child terminated by signal	YES	REJECT	REJECT	0	COMPLETE	NONE	-1	YES	SIGNAL	REJECTED	NO
+OBS10	Child does not terminate before deadline	YES	REJECT	EXTERNAL_GUARD_TRIPPED (the delivered collector never returned)	NOT_OBSERVED	NOT_COMPLETE	NOT_OBSERVED	NOT_OBSERVED	NO	DELIVERED_COLLECTOR_DID_NOT_TERMINATE	NOT_APPLICABLE	YES -- F24
+OBS11	Child closes output but remains alive	YES	REJECT	EXTERNAL_GUARD_TRIPPED (the delivered collector never returned)	NOT_OBSERVED	NOT_COMPLETE	NOT_OBSERVED	NOT_OBSERVED	NO	DELIVERED_COLLECTOR_DID_NOT_TERMINATE	NOT_APPLICABLE	YES -- F24 (and orphaned running children were observed afterwards: pids 52479, 52513)
+OBS12	Collector encounters permanent I/O or wait failure	NOT_EXECUTED	REJECT	NOT_OBSERVED	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_YET -- requires the W3 collector instrumentation to create the failure condition
+OBS13	Malformed or incomplete token observation record	NOT_EXECUTED	REJECT	NOT_OBSERVED	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_YET -- requires the W2 token-observation protocol, which the entry subject does not have
+OBS14	Wrong diagnostic with expected rejection exit status	YES	REJECT	REJECT	0	COMPLETE	NONE	1	NO	NO	REJECTED	NO
+OBS15	Correct diagnostic discriminator in a non-diagnostic context	YES	REJECT	ACCEPT	0	COMPLETE	NONE	1	NO	NO	ACCEPTED	YES -- F25
+OBS16	Fresh pristine expected rejection after adverse executions	NOT_EXECUTED	ACCEPT	NOT_OBSERVED	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_YET -- requires the corrected observer to be executed after the adverse controls
+#
+# --- summary of the entry RED ---
+ENTRY_DEFECTS_ACTUALLY_REPRODUCED	F22 (OBS02, OBS03, OBS04), F23 (OBS05 bound, OBS06 truncation), F24 (OBS10, OBS11), F25 (OBS08, OBS15)
+ENTRY_DEFECTS_ALREADY_PASSING	OBS01, OBS07, OBS09, OBS14
+SCENARIOS_REPRODUCING_AN_ENTRY_DEFECT	7
+SCENARIOS_ALREADY_PASSING	4
+SCENARIOS_NOT_YET_EXECUTABLE	5 (OBS12, OBS13, OBS16 and the timeout-dependent pair OBS10/OBS11 require the corrected collector)
+FROZEN_OBSERVER_ROSTER	16 scenarios, none deleted or weakened; see w1/frozen-observer-roster.tsv

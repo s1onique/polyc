@@ -1,0 +1,22 @@
+# W0.5 Frozen authorized changeset for ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01.
+# Every changed line must trace to a row below (AGENTS.md F7).
+SURFACE	PERMITTED_CHANGE	OBSERVED_ENTRY_STATE
+tools/quality/legacy-c-lexer-eof-safety.c	Observer, oracle, faithful fixtures and bounded controls	2431 lines; observer core diagRunIsolated at lines 306-462; acceptance predicate diagOracleAccepts at lines 486-507; DIAG_MAX_CAPTURE=512 at line 230
+Makefile	Existing EOF qualification target (legacy-c-lexer-eof-qualification at line 11027) and narrowly necessary controls	EOF_QUAL_* variables at lines 10951-11010; the override seam EOF_QUAL_LEXER_OBJ_OVERRIDE at line 11080; digest-marker binding at lines 11091 and 11103-11115
+src/lexer.c	Remove unnecessary qualification marker (ecc_qual_lexer_source_binding at lines 48 and 50) and make proven string-specific corrections	2853 lines; lexString at line 1097; lexRaise at line 285; CCF_PERMISSIVE branches at lines 1212, 1284, 1347, 1421
+EOF-specific fixtures	New or corrected witnesses required by this ACT (STR01-STR12 roster, HEX01-HEX08, PERM01-PERM05, OBS01-OBS16, OBJ01-OBJ07)	fixtures are embedded in the tracked harness source; no separate fixture directory existed at entry
+docs/acts/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01.md	Required new ACT document	absent at entry
+docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01.md	Required new HANDOFF (descriptive only; no verdict field per GIT-METADATA.md section 6)	absent at entry
+evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01/	Required new evidence directory (w0..w7, acceptance-ledger.tsv, finding-disposition.tsv)	absent at entry
+docs/factory/act-handoff-map.tsv	Additive registration (one row: ACT path + HANDOFF path)	78 data rows at entry; MANIFEST_ROWS=78, MANIFEST_DATA_ROWS=78
+docs/ROADMAP.md	Additive correction and successor record	present at entry
+#
+# --- Explicitly OUTSIDE the authorized changeset ---
+OUT_OF_SCOPE_GOVERNANCE_IMPLEMENTATION	scripts/quality/factory-*.sh, tools/factory/*.HC, .githooks/*, AGENTS.md, docs/factory/DOCTRINE.md, docs/factory/GIT-METADATA.md
+OUT_OF_SCOPE_PRODUCTION_FILES	src/* other than src/lexer.c (notably src/lexer.h, which the predecessor left unchanged: EMPTY diff)
+OUT_OF_SCOPE_GENERIC_UTILITIES	any new generic utility library or new architectural layer
+OUT_OF_SCOPE_NEXT_ACT	ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01 implementation
+OUT_OF_SCOPE_PROCESS_FRAMEWORK	any general process-supervision framework
+OUT_OF_SCOPE_LEXER_REFACTORING	any general lexer refactoring beyond proven string-specific corrections
+OUT_OF_SCOPE_PYTHON	any new Python source, invocation or execution edge
+OUT_OF_SCOPE_HISTORICAL_EVIDENCE	any mutation under evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01{,-CORRECTION01,-CORRECTION02}/ or evidence/ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04/ or the predecessor ACT's own evidence and HANDOFF

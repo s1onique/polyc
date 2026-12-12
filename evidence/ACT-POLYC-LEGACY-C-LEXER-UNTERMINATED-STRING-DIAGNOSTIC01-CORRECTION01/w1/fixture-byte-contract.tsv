@@ -1,0 +1,33 @@
+# W1.3 Fixture fidelity for STR01-STR12, recovered by MEASUREMENT.
+# The byte columns were measured by an INDEPENDENT probe (/tmp/fixprobe.c)
+# that printed the actual bytes of each declared literal; they are NOT
+# derived from the declared logical length constant.
+# The PRODUCTION_LOGICAL_LENGTH column is the length the production lexer
+# actually observed, taken from the PROD_LOGICAL_LEN field of the entry
+# qualification output (build/legacy-c-lexer-eof-qualification/eof-qualification.out).
+# The ALLOC_EXTENT column is the allocation extent the harness actually used,
+# taken from the ALLOC_EXTENT field of the same output.
+FIXTURE_ID	FIXTURE_LITERAL_STORAGE_EXTENT	DECLARED_LOGICAL_LENGTH	ACTUAL_ALLOCATED_EXTENT	ACTUAL_COPIED_BYTE_COUNT	PRODUCTION_LOGICAL_LENGTH	EMBEDDED_NUL_OFFSET	POST_NUL_SUFFIX_LENGTH	EXPECTED_TOKEN_OR_DIAGNOSTIC	MEASURED_BYTES
+STR01_empty_valid_string	2	2	3	2	NOT_APPLICABLE (init_route 0)	NONE	0	ONE TK_STR kind 769 length 0 content ""	22 22
+STR02_ordinary_valid_string	5	5	6	5	NOT_APPLICABLE (init_route 0)	NONE	0	ONE TK_STR kind 769 length 3 content "abc"	22 61 62 63 22
+STR03_terminator_at_eof	5	5	6	5	NOT_APPLICABLE (init_route 0)	NONE	0	ONE TK_STR kind 769 length 3 content "abc"	22 61 62 63 22
+STR04_opening_quote_at_eof	1	1	2	1	NOT_APPLICABLE (init_route 0)	NONE	0	DIAGNOSTIC "Unterminated string"	22
+STR05_unterminated_nonempty	4	4	5	4	NOT_APPLICABLE (init_route 0)	NONE	0	DIAGNOSTIC "Unterminated string"	22 61 62 63
+STR06_incomplete_escape_at_eof	2	2	3	2	NOT_APPLICABLE (init_route 0)	NONE	0	DIAGNOSTIC "Unterminated string"	22 5c
+STR07_escaped_delimiter_valid	6	6	7	6	NOT_APPLICABLE (init_route 0)	NONE	0	ONE TK_STR kind 769 length 4 content a\"b	22 61 5c 22 62 22
+STR08_escaped_delimiter_then_eof	4	4	5	4	NOT_APPLICABLE (init_route 0)	NONE	0	DIAGNOSTIC "Unterminated string"	22 61 5c 22
+STR09_sentinel_free_valid_string	4	4	4	4	4	NONE	0	ONE TK_STR kind 769 length 2 content "ab"	22 61 62 22
+STR10_sentinel_free_unterminated	3	3	3	3	3	NONE	0	DIAGNOSTIC "Unterminated string"	22 61 62
+STR11_embedded_nul_unterminated	2 (NOT 3)	3	4	2	3	NONE_IN_STORAGE (the NUL is the terminator of the C literal, at offset 2)	0 -- NO SUFFIX EXISTS	DIAGNOSTIC "Unterminated string"	22 61 00
+STR12_valid_string_then_token	5 (NOT 6)	6	7	6	NOT_APPLICABLE (init_route 0)	NONE	0	ONE TK_STR kind 769 length 2 content "ab", then ONE TK_IDENT kind 768 length 1 content "x"	22 61 62 22 78
+#
+# --- the specifically adjudicated discrepancies ---
+STR03_DECLARED_LENGTH_ADJUDICATION	CORRECT -- the declared length 5 equals the measured storage extent 5; the literal is "\"abc\"" (5 bytes).  No discrepancy.
+STR07_ESCAPED_DELIMITER_LENGTH_ADJUDICATION	CORRECT -- the declared length 6 equals the measured storage extent 6; the literal is "\"a\\\"b\"" = 22 61 5c 22 62 22 (6 bytes).  The expected token content "a\\\"b" is 4 bytes, which is the escape-DECODED body length, not the source length.  No discrepancy.
+STR08_INCOMPLETE_STRING_LENGTH_ADJUDICATION	CORRECT -- the declared length 4 equals the measured storage extent 4; the literal is "\"a\\\"" = 22 61 5c 22 (4 bytes).  No discrepancy.
+STR11_EMBEDDED_NUL_LOCATION_AND_SUFFIX_ADJUDICATION	DEFECTIVE (F26) -- the declared logical length is 3, but the fixture literal is a C string literal whose storage ENDS at the embedded NUL.  The measured storage extent is 2 bytes (22 61) and the third declared byte (the 'b' suffix) DOES NOT EXIST in the storage.  The probe measured STORAGE_EXTENT_STRLEN=2 and POST_NUL_SUFFIX_LEN=0, and the byte dump shows only 22 61 00.  The harness therefore copies only 2 bytes and the declared length 3 is unreachable by the input bytes themselves.  The production lexer reported PROD_LOGICAL_LEN=3 because the harness passed the DECLARED length to the production API, so the production logical length was 3 while the bytes actually delivered were only "\"a" plus a NUL.  This is precisely the F26 finding.
+STR12_FOLLOWING_TOKEN_CURSOR_EXPECTATION	CORRECT -- the measured storage extent is 5 bytes (22 61 62 22 78) and the declared length is 6, so the fixture DOES carry a trailing byte beyond the stored string; the harness appends the production NUL sentinel at offset 5, making the extent 7.  The expected cursor is 5, i.e. the cursor rests at the byte AFTER the identifier "x", because the incumbent cursor stops AT the terminating NUL and does not advance past it.  The entry qualification confirmed this: STR12 CURSOR=5 with TWO tokens (KIND0=769 LEN0=2 TEXT0=[ab], KIND1=768 LEN1=1 TEXT1=[x]).
+#
+# --- the OTHER embedded-NUL witness, conserved ---
+EOF10_embedded_nul_conservation	1 (NOT 3)	3	4	3	3	1	1	ONE TK_IDENT kind 768 length 1 content "a"	61 00 62
+EOF10_NOTE	EOF10 uses the length-aware production route (init_route 1) and its declared length 3 DOES carry a real post-NUL suffix byte 'b' at offset 2, because the harness allocates extent 4 and copies the 3 declared bytes from a byte-array-style literal that is not a NUL-terminated C string in the copy path.  Measured bytes 61 00 62 confirm the suffix exists.  EOF10 is therefore a CONSERVED distinct embedded-NUL identifier witness and is NOT the same defect as STR11.

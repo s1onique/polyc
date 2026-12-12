@@ -1,0 +1,34 @@
+# W1.2/W1.5 THE FROZEN OBSERVER EXECUTION ROSTER (OBS01-OBS16).
+# NONE of these scenarios may be deleted, weakened or skipped.  The
+# roster is executed against the ACTUAL DELIVERED OBSERVER, never
+# against a separately reimplemented observer.
+# LAYERS: L1 = ACCEPTANCE_PREDICATE_CONTROLS, L2 = ACTUAL_COLLECTOR
+# EXECUTION_CONTROLS, L3 = ACTUAL_PRODUCTION_WITNESSES.  Passing L1
+# cannot satisfy L2 or L3; passing L2 cannot satisfy L3.
+OBS_ID	LAYER	CONTROLLED_EXECUTION	REQUIRED_CLASSIFICATION	APPLICABILITY_OF_FIELDS	ENTRY_RESULT
+OBS01	L2	Expected diagnostic, zero emitted tokens, required exit status	Accept	ALL	EXECUTED ACCEPT (correct at entry)
+OBS02	L2	One token emitted before expected fatal diagnostic	Reject	ALL	EXECUTED ACCEPT (DEFECT -- F22)
+OBS03	L2	Multiple token emissions before expected fatal diagnostic	Reject	ALL	EXECUTED ACCEPT (DEFECT -- F22)
+OBS04	L2	Expected diagnostic with missing observation initialization	Reject	ALL	EXECUTED ACCEPT (DEFECT -- F22)
+OBS05	L2	Expected diagnostic followed by sanitizer marker beyond capture limit	Reject	ALL (the marker must land BEYOND the retained capture bound)	EXECUTED REJECT, but only because the marker landed inside the retained prefix -- the BOUND is the defect (F23)
+OBS06	L2	Sanitizer marker split across stream reads	Reject	ALL	EXECUTED ACCEPT (DEFECT -- F23)
+OBS07	L2	Expected diagnostic and successful exit	Reject	ALL	EXECUTED REJECT (correct at entry)
+OBS08	L2	Expected diagnostic and unexpected exit status	Reject under the frozen exact-status contract	ALL	EXECUTED ACCEPT (DEFECT -- F25)
+OBS09	L2	Child terminated by signal	Reject	ALL	EXECUTED REJECT (correct at entry)
+OBS10	L2	Child does not terminate before deadline	Timeout/reject	ALL	EXECUTED: the delivered collector never returned (DEFECT -- F24)
+OBS11	L2	Child closes output but remains alive	Timeout/reject	ALL	EXECUTED: the delivered collector never returned and left orphaned running children (DEFECT -- F24)
+OBS12	L2	Collector encounters permanent I/O or wait failure	Invalid/reject	ALL	NOT YET EXECUTABLE at entry (requires the W3 collector failure instrumentation)
+OBS13	L2	Malformed or incomplete token observation record	Invalid/reject	ALL	NOT YET EXECUTABLE at entry (requires the W2 token-observation protocol)
+OBS14	L2	Wrong diagnostic with expected rejection exit status	Reject	ALL	EXECUTED REJECT (correct at entry)
+OBS15	L2	Correct diagnostic discriminator in a non-diagnostic context	Reject	ALL	EXECUTED ACCEPT (DEFECT -- F25)
+OBS16	L2	Fresh pristine expected rejection after adverse executions	Accept	ALL	NOT YET EXECUTABLE at entry (requires the corrected observer to run after the adverse controls)
+#
+# --- the frozen contracts the roster depends on ---
+FROZEN_EXPECTED_REJECTION_EXIT_STATUS	1 (the incumbent lexRaise() print-and-exit path on the qualification route)	the entry qualification DIAG_CASE=EOF07_unterminated_string EXIT_STATUS=1
+FROZEN_EXPECTED_DIAGNOSTIC_DISCRIMINATOR	"Unterminated string" (the incumbent sibling wording; no machine-specific address or temporary path)	tools/quality/legacy-c-lexer-eof-safety.c line 266
+FROZEN_NORMAL_TIMEOUT_BUDGET	TO BE FROZEN IN W3.3 BEFORE GREEN EXECUTION	(not yet frozen)
+FROZEN_ADVERSE_CONTROL_TIMEOUT_BUDGET	TO BE FROZEN IN W3.3 BEFORE GREEN EXECUTION	(not yet frozen)
+FROZEN_CLEANUP_BUDGET	TO BE FROZEN IN W3.3 BEFORE GREEN EXECUTION	(not yet frozen)
+FROZEN_ROSTER_SIZE	16	(none deleted or weakened)
+FROZEN_STRING_CONTRACT	see w1/string-semantics-contract.tsv	(frozen at entry, before any production correction)
+FROZEN_FIXTURE_BYTE_CONTRACT	see w1/fixture-byte-contract.tsv	(frozen at entry, before any production correction)
