@@ -5,45 +5,34 @@
  * memory-safety witness harness for the LEGACY C lexer's EOF
  * boundary safety.
  *
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3) -- the
+ * strengthened qualification harness.
+ *
  * WHAT THIS EXERCISES.
  *
  * The harness links the REAL production translation unit src/lexer.c
- * and drives it through the REAL production public entry point
- * lex() (src/lexer.h line 262). lex() dispatches through lexCore(),
- * and lexCore() obtains every input byte through lexNextChar()
- * (src/lexer.c line 620) -- the function this ACT repairs.
+ * (compiled by the Makefile into a DEDICATED sanitizer-instrumented
+ * object) and drives it through the REAL production public entry point
+ * lex() (src/lexer.h).  lex() dispatches through lexCore(), and
+ * lexCore() obtains every input byte through lexNextChar() -- the
+ * function the original ACT repaired.
  *
  * The harness does NOT copy, re-implement or shadow lexNextChar.
- * It allocates a buffer EXACTLY the way the production code does
- * (lexReadfile(), src/lexer.c line 663: malloc(len+1) with the
- * terminating NUL at buf[len]) and then observes the lexer's
- * post-EOF state.
  *
- * WHY A HARNESS AND NOT THE COMPILER BINARY.
+ * THE COMMON OBSERVATION AND ACCEPTANCE PATH (W3.1).
  *
- * The production compiler reads its input through lexPushFile(),
- * which wraps the file buffer in an AoStr whose `capacity` is set
- * to 0 (src/lexer.c line 708). The observable difference matters
- * for the ROOT CAUSE: the defect is that lexNextChar() reads
- * *l->ptr and then advances l->ptr past the terminating NUL, so
- * the NEXT call dereferences one byte BEYOND the NUL sentinel.
- * Whether that byte is inside the allocation depends on the
- * ALLOCATED EXTENT, not on the logical length. The production
- * compiler's file path has slack after the NUL; this harness
- * allocates the tight buffer, which is the faithful representation
- * of the documented input-storage boundary and makes the overread
- * OBSERVABLE.
+ * Every case -- the ordinary roster, EOF07 and RED01 -- is executed by
+ * the SAME driver and judged by the SAME pure predicate
+ * eofOracleAccepts().  Different input initialization routes are
+ * legitimate; different unaccounted acceptance semantics are not.
+ * There is no separate weakened RED01 acceptance path any more.
  *
- * Each case states its EXPECTED behaviour independently, so the
- * harness is not a G0/G1 agreement proxy: the expectations below
- * are the frozen contract, written before the correction.
+ * THE ORACLE IS NOT A RUBBER STAMP.
  *
- * On success the harness prints one record per case and exits 0.
- * A memory-safety violation is reported by the sanitizer runtime
- * (the process aborts with a nonzero status and an
- * AddressSanitizer/UBSan diagnostic); the harness additionally
- * checks the post-EOF cursor invariant itself so the witness is
- * meaningful even in a build without a sanitizer.
+ * The decision function is pure and is handed adverse observations by
+ * the QRED negative controls, which must REJECT them.  The pristine
+ * baselines of those controls are CAPTURED from real production
+ * executions, not reconstructed from the contract (W3.9).
  */
 
 #include <stdio.h>
@@ -61,18 +50,46 @@ int is_terminal = 0;
 /* The maximum number of tokens a roster case may produce. */
 #define EOF_MAX_TOKENS 8
 
+/* The maximum number of bytes captured for one token content. */
+#define EOF_MAX_TEXT 64
+
+/* The maximum number of repeated public post-EOF invocations. */
+#define EOF_MAX_REPEATS 3
+
 /*
- * One expected token: its KIND and its LENGTH.
+ * One expected token: its KIND, its LENGTH, its exact CONTENT and,
+ * where the production token representation carries one, its SEMANTIC
+ * PAYLOAD.
  *
- * The expectation is a property of the incumbent lexer contract, not of
- * any particular implementation. The kind values are the incumbent
- * public token representation (src/lexer.h): 768 is TK_IDENT (0x300),
- * 769 is TK_STR (0x301), 809 is TK_PUNCT (0x329), 770 is TK_I64
- * (0x302).
+ * The kind values are the incumbent public token representation
+ * (src/lexer.h): 768 is TK_IDENT (0x300), 769 is TK_STR (0x301),
+ * 809 is TK_PUNCT (0x329), 770 is TK_I64 (0x302).
  */
 typedef struct {
     int kind;
     int len;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.4): the
+     * EXACT token CONTENT is part of the frozen contract.
+     *
+     * TOKEN_KIND_AND_LENGTH_EQUAL != TOKEN_CONTENT_EQUAL.  The
+     * predecessor asserted only kind and length, so an identifier
+     * "int" could be replaced by an identifier "xyz" of the same
+     * length and still PASS.  `text` is the authoritative source
+     * lexeme the production lexer emitted; it is compared byte for
+     * byte against the observed token bytes.
+     *
+     * `text` is NULL when the case makes no content requirement for
+     * that token.
+     */
+    const char *text;
+    /*
+     * The expected semantic payload, used where the production token
+     * representation carries one.  `has_payload` distinguishes "no
+     * payload is defined" from "a payload of zero is required".
+     */
+    int has_payload;
+    long long payload;
 } eof_token_t;
 
 typedef struct {
@@ -81,10 +98,9 @@ typedef struct {
     /*
      * The EXPLICIT logical length of the input.
      *
-     * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W3.2): the
-     * logical length MUST be explicit. Using strlen() would silently
-     * remove the intended logical suffix of an embedded-NUL fixture and
-     * would then measure a DIFFERENT input than the case declares.
+     * Using strlen() would silently remove the intended logical suffix
+     * of an embedded-NUL fixture and would then measure a DIFFERENT
+     * input than the case declares.
      *
      * A value of -1 means "the logical length is the length of the
      * NUL-terminated literal", which is only valid for cases whose
@@ -92,16 +108,9 @@ typedef struct {
      */
     int logical_len;
     /*
-     * The FROZEN expectation, independent of any other producer.
-     *
-     * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W3.3)
-     * replaced the former permissive token-count INTERVAL with an
-     * EXACT token count, an EXACT token kind sequence and an EXACT
-     * token length sequence. A permissive interval admitted grossly
-     * wrong token counts as PASS.
-     *
-     * The declaration order matches the case-table initializer order:
-     * the token array precedes the exact token count.
+     * The FROZEN expectation, independent of any other producer: an
+     * EXACT token count, an EXACT token kind sequence, an EXACT token
+     * length sequence and an EXACT token content sequence.
      */
     eof_token_t expect_tokens[EOF_MAX_TOKENS];
     int expect_token_count;  /* the EXACT number of tokens */
@@ -114,7 +123,66 @@ typedef struct {
      */
     int expect_first_col;
     const char *expect_note;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.2): the
+     * ALLOCATION EXTENT is part of the frozen contract, not an
+     * implementation detail of the harness.
+     *
+     * A value of -1 means "malloc(logical_len + 1), the production
+     * lexReadfile shape with a terminating NUL".  A value of 0 means
+     * "malloc(logical_len), the tight sentinel-free shape".  Any
+     * other value is the exact allocation extent.
+     */
+    int expect_alloc_extent;
+    /*
+     * The input INITIALIZATION ROUTE, which is what actually gives the
+     * production lexer a length context.
+     *
+     *   0 = lexInit only (no LexFile, so the production lexer has NO
+     *       length context and the EOF bound is the NUL sentinel)
+     *   1 = lexPushString (a real LexFile whose src->len carries the
+     *       declared logical length into the production API)
+     */
+    int init_route;
+    /*
+     * The DIAGNOSTIC REQUIREMENT of this case.
+     *
+     *   0 = NOT_APPLICABLE: the case defines no diagnostic obligation
+     *   1 = REQUIRED: the case REQUIRES a real diagnostic or rejection
+     *       to have been observed
+     */
+    int diagnostic_required;
+    /*
+     * Whether the case REQUIRES the repeated post-EOF public
+     * invocations.  The mandatory scenarios are EOF01, EOF02, EOF03,
+     * EOF08, EOF09 and RED01.
+     */
+    int repeat_required;
 } eof_case_t;
+
+/*
+ * The observation VALIDITY of a required observation.
+ *
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.8): a default
+ * value of one must not represent both a successful diagnostic
+ * observation and an inapplicable diagnostic requirement.
+ */
+#define OBS_OBSERVED      0
+#define OBS_NOT_OBSERVED  1
+#define OBS_NOT_APPLICABLE 2
+#define OBS_INVALID       3
+
+/*
+ * One expected token: its KIND, its LENGTH and, since
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.4), its
+ * exact CONTENT.
+ *
+ * The expectation is a property of the incumbent lexer contract, not
+ * of any particular implementation.  The kind values are the incumbent
+ * public token representation (src/lexer.h): 768 is TK_IDENT (0x300),
+ * 769 is TK_STR (0x301), 809 is TK_PUNCT (0x329), 770 is TK_I64
+ * (0x302).
+ */
 /*
  * The frozen witness roster.
  *
@@ -131,113 +199,153 @@ typedef struct {
  */
 static const eof_case_t EOF_CASES[] = {
     /* EOF01: an EMPTY source. EOF is reached immediately. */
-    { "EOF01_empty", "", -1, {{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      0, 1, 0, 0, 0, "no tokens; cursor at 0; EOF at once" },
+    { "EOF01_empty", "", -1, {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+                              {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 0, 0, 0, "no tokens; cursor at 0; EOF at once", -1, 0, 0, 1 },
 
     /* EOF02: a SINGLE-character source. The one valid character
      * must be consumed as a token, not discarded. */
-    { "EOF02_single_char", "x", -1, {{768,1},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      1, 1, 1, 0, 1, "one token (identifier, length 1); cursor at 1" },
+    { "EOF02_single_char", "x", -1, {{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+                                      {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 1, 0, 1, "one token (identifier, length 1); cursor at 1", -1, 0, 0, 1 },
 
     /* EOF03: valid input with NO trailing newline. */
     { "EOF03_no_trailing_nl", "int x;", -1,
-      {{768,3},{768,1},{809,1},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      3, 1, 6, 0, 1, "three tokens (ident, ident, punct); cursor at 6" },
+      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      3, 1, 6, 0, 1, "three tokens (ident, ident, punct); cursor at 6", -1, 0, 0, 1 },
 
     /* EOF04: the SAME input WITH a trailing newline. The tokenization
      * must be conserved and the cursor must advance by exactly the
      * extra byte. The incumbent lexer COUNTS the consumed newline, so
      * the final lineno is 2. */
     { "EOF04_trailing_nl", "int x;\n", -1,
-      {{768,3},{768,1},{809,1},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      3, 2, 7, 0, 1, "three tokens conserved; cursor at 7; the consumed newline is counted" },
+      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      3, 2, 7, 0, 1, "three tokens conserved; cursor at 7; the consumed newline is counted", -1, 0, 0, 0 },
 
     /* EOF05: an existing lexical construct ENDING AT EOF (an
      * identifier whose last byte is the final input byte). */
-    { "EOF05_ident_at_eof", "abc", -1, {{768,3},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      1, 1, 3, 0, 1, "identifier consumed whole (length 3); cursor at 3" },
+    { "EOF05_ident_at_eof", "abc", -1,
+      {{768,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 3, 0, 1, "identifier consumed whole (length 3); cursor at 3", -1, 0, 0, 0 },
 
     /* EOF06: the same construct ending at EOF with a trailing
      * newline (the conservation pair of EOF05). The consumed newline
      * is counted, so the final lineno is 2. */
     { "EOF06_ident_at_eof_nl", "abc\n", -1,
-      {{768,3},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      1, 2, 4, 0, 1, "identifier consumed whole; cursor at 4; the consumed newline is counted" },
-
-    /* EOF07: a TRUNCATED ordinary lexical construct (an unterminated
-     * string literal). The incumbent contract requires a DEFINED
-     * diagnostic or rejection. The incumbent produces exactly ONE
-     * string token (kind 769 = TK_STR, length 3) and terminates
-     * cleanly; the required observation is that the truncated construct
-     * yields that defined token and a clean terminal EOF rather than a
-     * crash or a silent garbage token. */
-    { "EOF07_unterminated_string", "\"abc", -1,
-      {{769,3},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      1, 1, 4, 0, 1, "the truncated construct yields one defined string token; clean EOF" },
+      {{768,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 2, 4, 0, 1, "identifier consumed whole; cursor at 4; the consumed newline is counted", -1, 0, 0, 0 },
 
     /* EOF08: an existing VALID MULTI-TOKEN fixture, to detect a
-     * behavioural regression of the correction. */
+     * behavioural regression of the correction.  The integer token
+     * carries the semantic payload 1, which the predecessor never
+     * asserted. */
     { "EOF08_valid_multitoken", "int x = 1;\n", -1,
-      {{768,3},{768,1},{809,1},{770,1},{809,1},{0,0},{0,0},{0,0}},
-      5, 2, 11, 0, 1, "full tokenization conserved (five tokens); cursor at 11" },
+      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,"=",0,0},{770,1,"1",1,1},{809,1,";",0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      5, 2, 11, 0, 1, "full tokenization conserved (five tokens); cursor at 11", -1, 0, 0, 1 },
 
-    /*
-     * EOF09_repeated_eof -- the REPEATED EOF requirement.
-     *
-     * This case is driven to EOF and then the lexer is invoked AGAIN on
-     * the SAME lexer instance. The required observation is that the
-     * public lexer returns the terminal class again and that the
-     * terminal state (cursor, line) is conserved.
-     *
-     * The repeated-EOF scenarios required by the ACT are exercised for
-     * the empty input (EOF01), the single-character input (EOF02), the
-     * multi-token input (EOF03) and the sentinel-free RED01 input; the
-     * observation is emitted once per roster case as well.
-     */
+    /* EOF09_repeated_eof -- the REPEATED EOF requirement. */
     { "EOF09_repeated_eof", "int x;", -1,
-      {{768,3},{768,1},{809,1},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      3, 1, 6, 0, 1, "repeated EOF returns the terminal class again; terminal state conserved" },
+      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      3, 1, 6, 0, 1, "repeated EOF returns the terminal class again; terminal state conserved", -1, 0, 0, 1 },
 
     /*
-     * EOF10_embedded_nul_conservation -- NEWLY AUTHORIZED verification.
+     * EOF10_embedded_nul_conservation.
      *
-     * The embedded NUL is examined with an EXPLICIT logical length of 3
-     * and an allocation extent of 4 (the NUL is a real byte in the
-     * buffer, not a terminator). The case therefore verifies that the
-     * harness does NOT accidentally remove the intended logical suffix
-     * with strlen().
+     * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.6): the
+     * declared logical length of 3 MUST reach the production API.
+     *
+     * The predecessor drove EOF10 through lexInit, which leaves
+     * l->cur_file == NULL, so the production lexer had NO length
+     * context and the harness's own LEN=3 was only a local variable.
+     * This case therefore uses the lexPushString ROUTE (init_route 1):
+     * a real LexFile whose src->len carries the declared logical
+     * length of 3 into the production API.
+     *
+     * The allocation extent is 4: the three logical bytes plus the
+     * terminating NUL of the production lexReadfile shape.  The
+     * embedded NUL at offset 1 is a REAL byte inside the declared
+     * extent, and the suffix byte 'b' at offset 2 is inside the
+     * declared extent too.
      *
      * THE EXPECTATION IS THE INCUMBENT CONTRACT, NOT AN ASSUMPTION.
      *
      * In the incumbent lexer a NUL byte IS the logical EOF sentinel:
-     * lexNextChar() returns '\0' for it (src/lexer.c:668) and the
-     * scanner loops are written as `while (*l->ptr != '\0')`
-     * (src/lexer.c:852, 860, 1391). An embedded NUL therefore
+     * lexNextChar() returns '\0' for it and the scanner loops are
+     * written as `while (*l->ptr != '\0')`.  An embedded NUL therefore
      * TERMINATES the logical input by contract; it is not a data byte
-     * that the lexer is required to consume.
+     * that the lexer is required to consume.  The incumbent behaviour
+     * is that the cursor stops AT the embedded NUL (offset 1) and the
+     * lexer emits the single identifier token "a".
      *
-     * The observed incumbent behaviour is that the cursor stops AT the
-     * embedded NUL (offset 1) and the lexer emits the single identifier
-     * token "a". The expectation below is therefore:
-     *
-     *   EXPECTED_CURSOR = 1   (the embedded NUL is the EOF sentinel)
-     *
-     * The case still carries the EXPLICIT logical length 3, so the
-     * buffer extent and the declared logical length disagree in a way
-     * that a strlen()-based harness would silently hide. The case
-     * asserts that the lexer CONSERVES the incumbent sentinel
-     * semantics, and that the harness measures the input it declares.
-     *
-     * NOTE ON THE CLASSIFICATION: the embedded-NUL property was
-     * UNDEFINED_AT_ENTRY for the EOF boundary (the predecessor's
-     * contract had no case for it) and is recorded here as
-     * INDEPENDENTLY_ESTABLISHED_INCUMBENT_BEHAVIOR. It is NOT a
-     * production defect and it does NOT contradict the mandatory
-     * bounded EOF contract.
+     * The objective of this ACT is NOT to change whether an embedded
+     * NUL terminates lexing.  It is to PROVE that the tested input
+     * actually contains a declared suffix beyond that NUL.
      */
     { "EOF10_embedded_nul_conservation", "a\0b", 3,
-      {{768,1},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0}},
-      1, 1, 1, 0, 0, "the embedded NUL is the incumbent EOF sentinel; the cursor stops at it" },
+      {{768,1,"a",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 1, 0, 0, "the embedded NUL is the incumbent EOF sentinel; the cursor stops at it", 4, 1, 0, 0 },
+};
+
+/*
+ * EOF07_unterminated_string.
+ *
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.7): this case
+ * is held SEPARATELY from the ordinary roster because its diagnostic
+ * contract is adjudicated differently, and because the predecessor's
+ * handling of it was a synthetic diagnostic.
+ *
+ * THE AUTHORITATIVE CONTRACT, RECOVERED FROM THE PRODUCTION SOURCE.
+ *
+ * The incumbent lexer scans a string literal through lexString()
+ * (src/lexer.c).  lexString() loops
+ *
+ *     while ((ch = lexNextChar(l)) != terminator) { ... }
+ *
+ * and lexNextChar() returns '\0' at the logical end of input, so the
+ * loop terminates at EOF.  The function then falls into its `done:`
+ * label, which carries the authoritative in-source marker:
+ *
+ *     done:
+ *         /* XXX: Should raise exception if we run out of tokens as it
+ *          * is an unterminated string. * /
+ *
+ * That marker states the intended contract: an unterminated string
+ * SHOULD raise.  The production code does NOT raise: it silently
+ * accepts the truncated construct and returns a TK_STR token.
+ *
+ * The sibling constructs in the SAME file DO raise: "Unterminated char
+ * const" (src/lexer.c), "Unterminated #link <...>" and "Unterminated
+ * #if".  The string case is the outlier.
+ *
+ * CLASSIFICATION: Outcome C -- the required production behaviour is
+ * VIOLATED.  The authoritative contract requires diagnosis or
+ * rejection; the production lexer silently accepts the malformed
+ * input.
+ *
+ *     EOF07_CONTRACT=VIOLATED
+ *     PRODUCTION_DEFECT_REPRODUCED=YES
+ *     PRODUCTION_REPAIR_AUTHORIZED=NO
+ *
+ * This case is therefore EXPECTED TO FAIL its diagnostic predicate.
+ * The harness records the ACTUAL production behaviour (the emitted
+ * string token and the clean terminal return) and reports the
+ * diagnostic requirement as VIOLATED.  It does NOT synthesise a
+ * diagnostic, and it does NOT weaken the contract to manufacture a
+ * GREEN.  The production repair is out of this ACT's scope; the
+ * witness is preserved.
+ */
+static const eof_case_t EOF07_CASE = {
+    "EOF07_unterminated_string", "\"abc", -1,
+    {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+     {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+    1, 1, 4, 0, 1, "the truncated construct must be diagnosed or rejected; production silently accepts it", -1, 0, 1, 0
 };
 
 static int NUM_CASES = (int)(sizeof(EOF_CASES) / sizeof(EOF_CASES[0]));
@@ -245,18 +353,16 @@ static int NUM_CASES = (int)(sizeof(EOF_CASES) / sizeof(EOF_CASES[0]));
 /*
  * RED01 -- the durable sentinel-free regression witness.
  *
- * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W2.2).
- *
- * The predecessor's RED01 witness survived only as an ignored build
- * artifact, so the principal regression could not be rebuilt from tracked
- * material. This case restores it to tracked source.
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W2.2) restored
+ * the RED01 witness to tracked source; this ACT routes it through the
+ * COMMON observation and acceptance path (W3.1).
  *
  * THE BOUNDARY CONDITION.
  *
  *   Input bytes:        "int x;"  (6 bytes)
  *   Logical length:     6
  *   Allocation extent:  6
- *   Sentinel storage:   ABSENT
+ *   Trailing sentinel:  absent
  *
  * The buffer is allocated TIGHT (malloc(6), no NUL terminator) and is
  * pushed through the PRODUCTION lexPushString route, which takes a
@@ -264,13 +370,9 @@ static int NUM_CASES = (int)(sizeof(EOF_CASES) / sizeof(EOF_CASES[0]));
  *
  * The expectation is a property of the PRODUCTION IMPLEMENTATION, not
  * of any particular defect: lexNextChar must not read any byte outside
- * the valid input-storage extent. On the unrepaired lexer this read is
+ * the valid input-storage extent.  On the unrepaired lexer this read is
  * one byte past the logical end and AddressSanitizer reports a
  * heap-buffer-overflow inside lexNextChar.
- *
- * The harness links the REAL production translation unit src/lexer.c and
- * drives the REAL production public entry point lex(). It does not copy,
- * re-implement or shadow the lexer.
  */
 #define RED01_INPUT_LEN 6
 
@@ -278,13 +380,6 @@ static const char RED01_INPUT[RED01_INPUT_LEN] = { 'i', 'n', 't', ' ', 'x', ';' 
 
 /* The exact token sequence the incumbent contract requires for "int x;". */
 #define RED01_EXPECT_TOKENS 3
-#define RED01_EXPECT_KINDS_0 768
-#define RED01_EXPECT_KINDS_1 768
-#define RED01_EXPECT_KINDS_2 809
-#define RED01_EXPECT_LEN_0 3
-#define RED01_EXPECT_LEN_1 1
-#define RED01_EXPECT_LEN_2 1
-
 /* Render the source bytes safely for the machine-diffable record. */
 static void render_src(char *out, size_t out_len, const char *src, size_t n)
 {
@@ -313,7 +408,10 @@ static void render_src(char *out, size_t out_len, const char *src, size_t n)
 /*
  * THE ORACLE DECISION AS A PURE FUNCTION.
  *
- * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W3.5).
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 (W3.5) factored
+ * the acceptance decision OUT of the production execution;
+ * ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W3.1) makes it
+ * the SINGLE acceptance authority for every case, including RED01.
  *
  * The acceptance decision is factored OUT of the production execution
  * so that the oracle's SENSITIVITY can be tested directly: the same
@@ -323,27 +421,52 @@ static void render_src(char *out, size_t out_len, const char *src, size_t n)
  * This is a TEST-ONLY observation interface. It does NOT substitute
  * for the production execution: the positive qualification always runs
  * the real production lexer and feeds its real observation into this
- * function. The adverse observations exist only to prove that the
- * function is not a rubber stamp.
+ * function.
  */
 typedef struct {
     int token_count;
     int kinds[EOF_MAX_TOKENS];
     int lens[EOF_MAX_TOKENS];
+    /*
+     * The OBSERVED token content bytes, copied out of the production
+     * token's own storage.  A NULL entry means the token was not
+     * observed at all.
+     */
+    char texts[EOF_MAX_TOKENS][EOF_MAX_TEXT];
+    int text_lens[EOF_MAX_TOKENS];
+    /*
+     * The observed semantic payload and whether the token carried one
+     * that the case defines.
+     */
+    long long payloads[EOF_MAX_TOKENS];
+    int has_payload[EOF_MAX_TOKENS];
     int terminal_rc;
     long cursor;
     int lineno;
     int first_col;
-    /* The repeated-EOF observation. */
-    int repeat_count;      /* how many post-EOF invocations were made */
-    int repeat_rc1;
-    long repeat_cursor1;
-    int repeat_lineno1;
-    int repeat_rc2;
-    long repeat_cursor2;
-    int repeat_lineno2;
-    /* Whether the required diagnostic observation was present. */
-    int diagnostic_present;
+    /*
+     * The observed production logical length, as the PRODUCTION lexer
+     * sees it (the declared length of the active source frame).
+     */
+    long production_logical_len;
+    /*
+     * The observed ALLOCATION EXTENT of the input buffer.
+     */
+    long allocation_extent;
+    /*
+     * The repeated-EOF observation.  `repeat_count` is INCREMENTED by
+     * the collector as each public invocation is actually executed; it
+     * is never assigned as a constant (W3.5).
+     */
+    int repeat_count;
+    int repeat_rc[EOF_MAX_REPEATS];
+    long repeat_cursor[EOF_MAX_REPEATS];
+    int repeat_lineno[EOF_MAX_REPEATS];
+    /*
+     * The DIAGNOSTIC observation validity.  It distinguishes
+     * OBSERVED, NOT_OBSERVED and NOT_APPLICABLE (W3.8).
+     */
+    int diagnostic_validity;
 } eof_observation_t;
 
 /*
@@ -364,446 +487,919 @@ static int eofOracleAccepts(const eof_case_t *c, const eof_observation_t *o)
     for (t = 0; t < c->expect_token_count && t < EOF_MAX_TOKENS; t++) {
         if (o->kinds[t] != c->expect_tokens[t].kind) ok = 0;
         if (o->lens[t] != c->expect_tokens[t].len) ok = 0;
+        /*
+         * W3.4: the exact CONTENT must match.  A same-length token
+         * with the wrong content is REJECTED.
+         */
+        if (c->expect_tokens[t].text != NULL) {
+            int elen = (int)strlen(c->expect_tokens[t].text);
+            if (o->texts[t][0] == '\0' && o->text_lens[t] != elen) ok = 0;
+            if (o->text_lens[t] != elen) ok = 0;
+            else if (memcmp(o->texts[t], c->expect_tokens[t].text, (size_t)elen) != 0) ok = 0;
+        }
+        /*
+         * W3.4: the relevant semantic payload must match where the
+         * production token representation carries one.
+         */
+        if (c->expect_tokens[t].has_payload) {
+            if (!o->has_payload[t]) ok = 0;
+            else if (o->payloads[t] != c->expect_tokens[t].payload) ok = 0;
+        }
     }
+
     if (o->lineno != c->expect_lineno) ok = 0;
     if (o->cursor != c->expect_cursor) ok = 0;
     if (o->terminal_rc != c->expect_terminal_rc) ok = 0;
     if (c->expect_first_col != 0 && o->first_col != c->expect_first_col) ok = 0;
 
     /*
-     * The repeated-EOF predicates (W3.4). A MISSING repeated-EOF
-     * observation is NEVER a PASS.
+     * W3.2: the production logical length and the allocation extent
+     * are part of the contract.
+     *
+     * The expected allocation extent is expressed in the SAME encoding
+     * the case table uses: -1 means the production lexReadfile shape
+     * (logical length + 1) and 0 means the tight sentinel-free shape
+     * (exactly the logical length).  An explicit positive value is the
+     * exact extent.
+     *
+     * When the case declares logical_len -1 (the length of the
+     * NUL-terminated literal), the expected production length is that
+     * literal length and the expected extent is that length + 1.
      */
-    if (o->repeat_count < 2) ok = 0;
-    if (o->repeat_rc1 != c->expect_terminal_rc) ok = 0;
-    if (o->repeat_rc2 != c->expect_terminal_rc) ok = 0;
-    if (o->repeat_cursor1 != o->cursor) ok = 0;
-    if (o->repeat_cursor2 != o->cursor) ok = 0;
-    if (o->repeat_lineno1 != o->lineno) ok = 0;
-    if (o->repeat_lineno2 != o->lineno) ok = 0;
+    if (c->logical_len >= 0 && o->production_logical_len != (long)c->logical_len) ok = 0;
+    {
+        long decl_len = (c->logical_len >= 0)
+                            ? (long)c->logical_len
+                            : (long)strlen(c->src);
+        if (c->expect_alloc_extent < 0) {
+            if (o->allocation_extent != decl_len + 1) ok = 0;
+        } else if (c->expect_alloc_extent == 0) {
+            if (o->allocation_extent != decl_len) ok = 0;
+        } else {
+            if (o->allocation_extent != (long)c->expect_alloc_extent) ok = 0;
+        }
+    }
 
     /*
-     * A required diagnostic observation must be PRESENT. A case whose
-     * contract defines a required diagnostic cannot pass without it.
+     * The repeated-EOF predicates (W3.5). A MISSING repeated-EOF
+     * observation is NEVER a PASS.  The count is the number of public
+     * invocations the collector actually executed.
      */
-    if (!o->diagnostic_present) ok = 0;
+    if (c->repeat_required) {
+        if (o->repeat_count < 2) ok = 0;
+        for (t = 0; t < o->repeat_count && t < EOF_MAX_REPEATS; t++) {
+            if (o->repeat_rc[t] != c->expect_terminal_rc) ok = 0;
+            if (o->repeat_cursor[t] != o->cursor) ok = 0;
+            if (o->repeat_lineno[t] != o->lineno) ok = 0;
+        }
+    }
+
+    /*
+     * A REQUIRED diagnostic observation must be OBSERVED (W3.8).  A
+     * NOT_APPLICABLE diagnostic requirement is satisfied; a
+     * NOT_OBSERVED one is NOT.
+     */
+    if (c->diagnostic_required) {
+        if (o->diagnostic_validity != OBS_OBSERVED) ok = 0;
+    } else {
+        if (o->diagnostic_validity == OBS_INVALID) ok = 0;
+    }
 
     return ok;
 }
+/*
+ * THE COMMON CASE DRIVER (W3.1).
+ *
+ * EVERY case -- the ordinary roster, EOF07 and RED01 -- is executed by
+ * this ONE driver and judged by the ONE oracle above.  The only
+ * difference between the cases is the input contract: the buffer
+ * shape, the allocation extent and the initialization route.
+ *
+ * The driver:
+ *   1. allocates the buffer to the EXACT declared extent,
+ *   2. copies the EXACT declared logical bytes,
+ *   3. initializes the production lexer through the declared ROUTE,
+ *   4. drives the production public lexer to EOF,
+ *   5. executes the REPEATED public post-EOF invocations and COUNTS
+ *      them as they happen,
+ *   6. captures the observation.
+ *
+ * The observed production logical length is read from the PRODUCTION
+ * lexer state (the active source frame's declared length), never from
+ * a harness-local variable (W3.2).
+ */
+typedef struct {
+    /* The number of public post-EOF invocations the collector actually
+     * executed.  It is INCREMENTED per call, never assigned. */
+    int repeat_invocations;
+    /* The observed token contents, in observation order. */
+    char texts[EOF_MAX_TOKENS][EOF_MAX_TEXT];
+    int text_lens[EOF_MAX_TOKENS];
+    long long payloads[EOF_MAX_TOKENS];
+    int has_payload[EOF_MAX_TOKENS];
+    /* The production logical length the lexer actually carries. */
+    long production_logical_len;
+    /* The allocation extent the harness actually used. */
+    long allocation_extent;
+} eof_capture_t;
 
+/*
+ * Read the DECLARED logical length the PRODUCTION lexer is actually
+ * operating on.
+ *
+ * For the lexPushString route the production lexer holds a real
+ * LexFile whose src->len is the declared length, so this is the
+ * production's own view.  For the lexInit route there is no LexFile
+ * and the production lexer has no length context; the production
+ * length is then reported as -1 so that the oracle can distinguish
+ * "no length context" from "length of N".
+ */
+static long eofProductionLogicalLength(Lexer *l)
+{
+    if (!l || !l->cur_file || !l->cur_file->src) return -1;
+    return (long)l->cur_file->src->len;
+}
+
+/*
+ * Execute ONE case through the production API and capture the
+ * observation.  Returns 0 on success, nonzero when the case could not
+ * be executed at all.
+ */
+static int eofRunCase(const eof_case_t *c, eof_capture_t *cap, eof_observation_t *obs)
+{
+    size_t n = (c->logical_len >= 0)
+                   ? (size_t)c->logical_len
+                   : strlen(c->src);
+
+    /*
+     * The allocation extent.  -1 means the production lexReadfile
+     * shape (logical length + terminating NUL); 0 means the tight
+     * sentinel-free shape; any other value is the exact extent.
+     */
+    size_t extent;
+    if (c->expect_alloc_extent < 0) {
+        extent = n + 1;
+    } else if (c->expect_alloc_extent == 0) {
+        /*
+         * The TIGHT sentinel-free shape: the allocation extent is
+         * exactly the logical length, with NO terminating NUL.  This
+         * is the RED01 witness shape and it is what makes a read past
+         * the logical end observable.
+         */
+        extent = n;
+    } else {
+        extent = (size_t)c->expect_alloc_extent;
+    }
+    if (extent < n) extent = n;
+
+    char *buf = (char *)malloc(extent);
+    if (buf == NULL) {
+        fprintf(stderr, "EOF_SAFETY_OOM=%s\n", c->id);
+        return 2;
+    }
+    memset(buf, 0, extent);
+    if (n > 0) memcpy(buf, c->src, n);
+    /*
+     * The terminating NUL is written ONLY when the allocation extent
+     * provides room for it (the production lexReadfile shape).  The
+     * tight sentinel-free shape deliberately has NO sentinel byte.
+     */
+    if (extent > n) buf[n] = '\0';
+
+    memset(cap, 0, sizeof(*cap));
+    memset(obs, 0, sizeof(*obs));
+    cap->allocation_extent = (long)extent;
+
+    Lexer l;
+    memset(&l, 0, sizeof(l));
+    lexInit(&l, buf, 0);
+
+    /*
+     * The initialization ROUTE.  The lexPushString route pushes the
+     * buffer as a real source frame whose declared length is the
+     * production's own length context.
+     */
+    if (c->init_route == 1) {
+        lexPushString(&l, (char *)"eof-qual", buf, (s64)n);
+    }
+
+    /*
+     * The production consumption loop.  lex() returns 0 at EOF.
+     */
+    int rc = 0;
+    int tok_count = 0;
+    int first_col = -1;
+    Lexeme tok;
+    int overflow = 0;
+
+    while ((rc = lex(&l, &tok)) > 0) {
+        if (tok_count < EOF_MAX_TOKENS) {
+            obs->kinds[tok_count] = tok.tk_type;
+            obs->lens[tok_count] = tok.len;
+            /*
+             * Copy the OBSERVED token content out of the production
+             * token's own storage, bounded by the token length.  The
+             * comparison is against what the production lexer really
+             * emitted, not against the expected fixture bytes.
+             */
+            if (tok.start != NULL && tok.len > 0) {
+                int tl = tok.len;
+                if (tl > EOF_MAX_TEXT - 1) tl = EOF_MAX_TEXT - 1;
+                memcpy(cap->texts[tok_count], tok.start, (size_t)tl);
+                cap->texts[tok_count][tl] = '\0';
+                cap->text_lens[tok_count] = tok.len;
+                memcpy(obs->texts[tok_count], cap->texts[tok_count], EOF_MAX_TEXT);
+                obs->text_lens[tok_count] = tok.len;
+            }
+            /*
+             * The semantic payload.  Only the integer token kind
+             * carries an i64 payload that the case may define.
+             */
+            if (tok.tk_type == 770 /* TK_I64 */) {
+                obs->payloads[tok_count] = (long long)tok.i64;
+                obs->has_payload[tok_count] = 1;
+                cap->payloads[tok_count] = (long long)tok.i64;
+                cap->has_payload[tok_count] = 1;
+            }
+        } else {
+            overflow = 1;
+        }
+        if (tok_count == 0) first_col = tok.col;
+        tok_count++;
+    }
+
+    obs->token_count = tok_count;
+    obs->terminal_rc = rc;
+    obs->cursor = (long)(l.ptr - buf);
+    obs->lineno = l.lineno;
+    obs->first_col = first_col;
+
+    /*
+     * The observed PRODUCTION logical length and the observed
+     * allocation extent.
+     */
+    obs->production_logical_len = eofProductionLogicalLength(&l);
+    obs->allocation_extent = cap->allocation_extent;
+    cap->production_logical_len = obs->production_logical_len;
+
+    /*
+     * THE REPEATED PUBLIC POST-EOF INVOCATIONS (W3.5).
+     *
+     * After the FIRST terminal public EOF return, the lexer is
+     * invoked AGAIN on the SAME live lexer instance.  Each call is
+     * COUNTED as it is made.  The count is therefore derived from
+     * executed calls, never assigned as a constant.
+     */
+    if (c->repeat_required) {
+        for (int r = 0; r < EOF_MAX_REPEATS; r++) {
+            Lexeme rtok;
+            memset(&rtok, 0, sizeof(rtok));
+            int rrc = lex(&l, &rtok);
+            cap->repeat_invocations++;
+            obs->repeat_count = cap->repeat_invocations;
+            if (r < EOF_MAX_REPEATS) {
+                obs->repeat_rc[r] = rrc;
+                obs->repeat_cursor[r] = (long)(l.ptr - buf);
+                obs->repeat_lineno[r] = l.lineno;
+            }
+            /*
+             * A post-EOF invocation must NOT produce an additional
+             * token.  A nonzero return would be an error class rather
+             * than a terminal EOF, and the case contract decides
+             * whether that is acceptable.
+             */
+            if (rrc > 0) {
+                obs->repeat_rc[r] = rrc;
+            }
+        }
+    }
+
+    /*
+     * The DIAGNOSTIC observation (W3.7/W3.8).
+     *
+     * A diagnostic is OBSERVED only when the production path actually
+     * produced one.  The production lexer routes user-visible lex
+     * errors through lexRaise(), which is __noreturn: it either
+     * terminates the process or never returns.  Therefore a case that
+     * REQUIRES a diagnostic can only be satisfied by a process
+     * termination, which this harness observes as the process not
+     * reaching this point.
+     *
+     * There is NO fallback that turns a successful token emission into
+     * a diagnostic: STRING_TOKEN_EMITTED != DIAGNOSTIC_PRESENT, and
+     * TERMINAL_RC=0 != MALFORMED_INPUT_REJECTED.
+     */
+    if (c->diagnostic_required) {
+        /*
+         * The production path did NOT raise: we are still executing
+         * here, so no diagnostic was produced.
+         */
+        obs->diagnostic_validity = OBS_NOT_OBSERVED;
+    } else {
+        obs->diagnostic_validity = OBS_NOT_APPLICABLE;
+    }
+
+    free(buf);
+
+    if (overflow) {
+        fprintf(stderr, "EOF_SAFETY_CAPACITY_OVERFLOW=%s\n", c->id);
+        return 3;
+    }
+    return 0;
+}
+/*
+ * The REQUIRED case inventory (W4.1).
+ *
+ * This list is FROZEN INDEPENDENTLY of the observed execution list.
+ * The qualification decision compares the OBSERVED case identities
+ * against this frozen inventory; it never derives the expected set
+ * from the dynamically produced one.
+ */
+static const char *const REQUIRED_CASES[] = {
+    "EOF01_empty",
+    "EOF02_single_char",
+    "EOF03_no_trailing_nl",
+    "EOF04_trailing_nl",
+    "EOF05_ident_at_eof",
+    "EOF06_ident_at_eof_nl",
+    "EOF07_unterminated_string",
+    "EOF08_valid_multitoken",
+    "EOF09_repeated_eof",
+    "EOF10_embedded_nul_conservation",
+    "RED01_sentinel_free_input",
+};
+#define REQUIRED_CASE_COUNT ((int)(sizeof(REQUIRED_CASES) / sizeof(REQUIRED_CASES[0])))
+
+/*
+ * The REQUIRED negative-control inventory (W4.2).
+ *
+ * The control identities are frozen here so that the qualification
+ * decision can require each of them to have been EXECUTED, exactly
+ * once, and can reject a missing, duplicated or unexpected control.
+ */
+static const char *const REQUIRED_CONTROLS[] = {
+    "QRED01", "QRED02", "QRED03", "QRED04", "QRED05",
+    "QRED06", "QRED07", "QRED08", "QRED09", "QRED10",
+    "QRED11", "QRED12", "QRED13", "QRED14", "QRED15", "QRED16",
+};
+#define REQUIRED_CONTROL_COUNT ((int)(sizeof(REQUIRED_CONTROLS) / sizeof(REQUIRED_CONTROLS[0])))
+
+/* The observed case identities, in execution order. */
+#define MAX_OBSERVED_CASES 32
+static char observed_cases[MAX_OBSERVED_CASES][64];
+static int observed_case_count = 0;
+/* The observed control identities, in execution order. */
+static char observed_controls[MAX_OBSERVED_CASES][64];
+static int observed_control_count = 0;
+
+/*
+ * The inventory comparison needs an ARRAY OF POINTERS to the identity
+ * strings.  The observed identities are stored in a fixed 2D buffer, so
+ * a pointer view over them is built here.  (Passing the 2D buffer
+ * directly would silently reinterpret it as an array of pointers and
+ * fault.)
+ */
+static const char *observed_case_ptrs[MAX_OBSERVED_CASES];
+static const char *observed_control_ptrs[MAX_OBSERVED_CASES];
+
+static void buildObservedPtrs(void)
+{
+    int i;
+    for (i = 0; i < observed_case_count; i++) observed_case_ptrs[i] = observed_cases[i];
+    for (i = 0; i < observed_control_count; i++) observed_control_ptrs[i] = observed_controls[i];
+}
+
+static void recordCase(const char *id)
+{
+    if (observed_case_count < MAX_OBSERVED_CASES) {
+        snprintf(observed_cases[observed_case_count], sizeof(observed_cases[0]), "%s", id);
+        observed_case_count++;
+    }
+}
+
+static void recordControl(const char *id)
+{
+    if (observed_control_count < MAX_OBSERVED_CASES) {
+        snprintf(observed_controls[observed_control_count], sizeof(observed_controls[0]), "%s", id);
+        observed_control_count++;
+    }
+}
+
+/*
+ * Print one case record.  The record carries the ACTUAL observed
+ * values, not merely a PASS summary.
+ */
+static void printCase(const eof_case_t *c, const eof_observation_t *obs, int ok)
+{
+    char rendered[512];
+    render_src(rendered, sizeof(rendered), c->src,
+               (c->logical_len >= 0) ? (size_t)c->logical_len : strlen(c->src));
+
+    printf("CASE=%s SRC=[%s] LEN=%d TOKENS=%d EXPECT_TOKENS=%d "
+           "KIND0=%d KIND1=%d KIND2=%d KIND3=%d KIND4=%d "
+           "LEN0=%d LEN1=%d LEN2=%d LEN3=%d LEN4=%d "
+           "TEXT0=[%s] TEXT1=[%s] TEXT2=[%s] TEXT3=[%s] TEXT4=[%s] "
+           "PAYLOAD0=%lld PAYLOAD1=%lld PAYLOAD2=%lld PAYLOAD3=%lld PAYLOAD4=%lld "
+           "FIRST_COL=%d EXPECT_FIRST_COL=%d "
+           "TERMINAL_RC=%d EXPECT_TERMINAL_RC=%d "
+           "LINENO=%d EXPECT_LINENO=%d CURSOR=%ld EXPECT_CURSOR=%ld "
+           "PROD_LOGICAL_LEN=%ld EXPECT_LOGICAL_LEN=%d "
+           "ALLOC_EXTENT=%ld EXPECT_ALLOC_EXTENT=%d "
+           "INIT_ROUTE=%d DIAG_REQUIRED=%d DIAG_VALIDITY=%d "
+           "REPEAT_INVOCATIONS=%d REPEAT_REQUIRED=%d "
+           "REPEAT_RC0=%d REPEAT_CURSOR0=%ld REPEAT_LINENO0=%d "
+           "REPEAT_RC1=%d REPEAT_CURSOR1=%ld REPEAT_LINENO1=%d "
+           "REPEAT_RC2=%d REPEAT_CURSOR2=%ld REPEAT_LINENO2=%d "
+           "RESULT=%s NOTE=%s\n",
+           c->id, rendered,
+           (c->logical_len >= 0) ? c->logical_len : (int)strlen(c->src),
+           obs->token_count, c->expect_token_count,
+           obs->token_count > 0 ? obs->kinds[0] : -1,
+           obs->token_count > 1 ? obs->kinds[1] : -1,
+           obs->token_count > 2 ? obs->kinds[2] : -1,
+           obs->token_count > 3 ? obs->kinds[3] : -1,
+           obs->token_count > 4 ? obs->kinds[4] : -1,
+           obs->token_count > 0 ? obs->lens[0] : -1,
+           obs->token_count > 1 ? obs->lens[1] : -1,
+           obs->token_count > 2 ? obs->lens[2] : -1,
+           obs->token_count > 3 ? obs->lens[3] : -1,
+           obs->token_count > 4 ? obs->lens[4] : -1,
+           obs->token_count > 0 ? obs->texts[0] : "",
+           obs->token_count > 1 ? obs->texts[1] : "",
+           obs->token_count > 2 ? obs->texts[2] : "",
+           obs->token_count > 3 ? obs->texts[3] : "",
+           obs->token_count > 4 ? obs->texts[4] : "",
+           obs->token_count > 0 ? obs->payloads[0] : 0,
+           obs->token_count > 1 ? obs->payloads[1] : 0,
+           obs->token_count > 2 ? obs->payloads[2] : 0,
+           obs->token_count > 3 ? obs->payloads[3] : 0,
+           obs->token_count > 4 ? obs->payloads[4] : 0,
+           obs->first_col, c->expect_first_col,
+           obs->terminal_rc, c->expect_terminal_rc,
+           obs->lineno, c->expect_lineno, obs->cursor, (long)c->expect_cursor,
+           obs->production_logical_len, c->logical_len,
+           obs->allocation_extent, c->expect_alloc_extent,
+           c->init_route, c->diagnostic_required, obs->diagnostic_validity,
+           obs->repeat_count, c->repeat_required,
+           obs->repeat_count > 0 ? obs->repeat_rc[0] : -1,
+           obs->repeat_count > 0 ? obs->repeat_cursor[0] : -1,
+           obs->repeat_count > 0 ? obs->repeat_lineno[0] : -1,
+           obs->repeat_count > 1 ? obs->repeat_rc[1] : -1,
+           obs->repeat_count > 1 ? obs->repeat_cursor[1] : -1,
+           obs->repeat_count > 1 ? obs->repeat_lineno[1] : -1,
+           obs->repeat_count > 2 ? obs->repeat_rc[2] : -1,
+           obs->repeat_count > 2 ? obs->repeat_cursor[2] : -1,
+           obs->repeat_count > 2 ? obs->repeat_lineno[2] : -1,
+           ok ? "PASS" : "FAIL", c->expect_note);
+}
+/*
+ * THE ORACLE NEGATIVE CONTROLS (W3.9 / W4.2).
+ *
+ * The strengthened oracle must REJECT the adverse observations
+ * QRED01..QRED16.  Each control is applied to the PRISTINE
+ * observation of a REAL production execution (the same observation the
+ * positive qualification produced), and the control's REQUIRED result
+ * is that the oracle REJECTS it.  The control then RESTORES the
+ * pristine observation and requires the oracle to ACCEPT it again, so a
+ * control cannot pass by disabling the oracle.
+ *
+ * These are TEST-ONLY adverse observations.  They do NOT substitute
+ * for the production execution: the positive qualification above runs
+ * the real production lexer.
+ */
+typedef struct {
+    int controls;
+    int rejected;
+    int restored;
+    int invalid_obs;
+} qred_stats_t;
+
+static void qredControl(qred_stats_t *st, const char *id, const char *desc,
+                        const eof_case_t *base, const eof_observation_t *pristine,
+                        const eof_observation_t *adverse)
+{
+    int pr = eofOracleAccepts(base, pristine);
+    int ar = eofOracleAccepts(base, adverse);
+    int rr = eofOracleAccepts(base, pristine);
+    st->controls++;
+    recordControl(id);
+    if (ar == 0) st->rejected++;
+    if (pr == 1 && rr == 1) st->restored++;
+    if (pr != 1 || rr != 1) st->invalid_obs++;
+    printf("QRED_CONTROL=%s PRISTINE=%d ADVERSE=%d RESTORED=%d "
+           "EXPECT_ADVERSE=REJECTED RESULT=%s DESC=%s\n",
+           id, pr, ar, rr,
+           (ar == 0 && pr == 1 && rr == 1) ? "PASS" : "FAIL", desc);
+}
+
+/*
+ * The INVENTORY acceptance predicate (W4.3).
+ *
+ * This is the ACTUAL decision mechanism that governs the complete
+ * qualification.  The negative controls QRED11..QRED16 exercise THIS
+ * function, not an unused auxiliary helper.
+ *
+ * The observed inventory is compared against the FROZEN required
+ * inventory.  A missing, a duplicate or an unexpected identity is
+ * REJECTED.
+ */
+static int eofInventoryAccepts(const char *const *observed, int observed_count,
+                                const char *const *required, int required_count,
+                                const char **reason)
+{
+    int i;
+    int j;
+    *reason = "OK";
+    if (observed_count != required_count) {
+        *reason = "CASE_COUNT_MISMATCH";
+        return 0;
+    }
+    /* Every required identity must be present EXACTLY once. */
+    for (i = 0; i < required_count; i++) {
+        int seen = 0;
+        for (j = 0; j < observed_count; j++) {
+            if (strcmp(observed[j], required[i]) == 0) seen++;
+        }
+        if (seen == 0) {
+            *reason = "MISSING_REQUIRED_IDENTITY";
+            return 0;
+        }
+        if (seen > 1) {
+            *reason = "DUPLICATE_IDENTITY";
+            return 0;
+        }
+    }
+    /* No unexpected identity may be present. */
+    for (j = 0; j < observed_count; j++) {
+        int known = 0;
+        for (i = 0; i < required_count; i++) {
+            if (strcmp(observed[j], required[i]) == 0) { known = 1; break; }
+        }
+        if (!known) {
+            *reason = "UNEXPECTED_IDENTITY";
+            return 0;
+        }
+    }
+    return 1;
+}
 int main(void)
 {
     int failures = 0;
     int i;
+    int j;
 
-    printf("EOF_SAFETY_CASE_COUNT=%d\n", NUM_CASES);
+    printf("EOF_SAFETY_CASE_COUNT=%d\n", NUM_CASES + 2);
 
+    /*
+     * THE ORDINARY ROSTER.  Every case is executed through the COMMON
+     * driver and judged by the COMMON oracle.
+     */
     for (i = 0; i < NUM_CASES; i++) {
         const eof_case_t *c = &EOF_CASES[i];
-        /*
-         * The EXPLICIT logical length (W3.2). strlen() is NOT used for
-         * the logical length: it would silently drop the intended
-         * logical suffix of an embedded-NUL fixture.
-         */
-        size_t n = (c->logical_len >= 0)
-                       ? (size_t)c->logical_len
-                       : strlen(c->src);
-
-        /*
-         * The production input-storage shape: malloc(len+1) with the
-         * terminating NUL at buf[len] (lexReadfile, src/lexer.c:673).
-         * The buffer is allocated TIGHT so that any read past the NUL
-         * sentinel is outside the allocation and therefore observable.
-         */
-        char *buf = (char *)malloc(n + 1);
-        if (buf == NULL) {
-            fprintf(stderr, "EOF_SAFETY_OOM=%s\n", c->id);
-            return 2;
-        }
-        memcpy(buf, c->src, n);
-        buf[n] = '\0';
-
-        Lexer l;
-        memset(&l, 0, sizeof(l));
-        lexInit(&l, buf, 0);
-
-        int rc;
-        int tok_count = 0;
-        int tok_kinds[EOF_MAX_TOKENS];
-        int tok_lens[EOF_MAX_TOKENS];
-        int first_col = -1;
-        Lexeme tok;
-
-        /*
-         * The production consumption loop. lex() returns 0 at EOF.
-         */
-        while ((rc = lex(&l, &tok)) > 0) {
-            if (tok_count < EOF_MAX_TOKENS) {
-                tok_kinds[tok_count] = tok.tk_type;
-                tok_lens[tok_count] = tok.len;
-            }
-            if (tok_count == 0) first_col = tok.col;
-            tok_count++;
-        }
-
-        long cursor = (long)(l.ptr - buf);
-        int lineno = l.lineno;
-
-        /*
-         * THE REPEATED-EOF REQUIREMENT (W3.4).
-         *
-         * After the FIRST terminal public EOF return, the lexer is
-         * invoked AGAIN on the SAME lexer instance, at least twice.
-         *
-         * The incumbent harness never did this: its loop condition WAS
-         * the terminating invocation, so NO public lex() call followed
-         * the first terminal EOF and the "repeated EOF" claim rested on
-         * an internal lookahead, not on an observable public call.
-         *
-         * Here the repeated invocations are EXPLICIT and their results
-         * are ASSERTED: the terminal class must be returned again, the
-         * cursor must be conserved, the line must be conserved, and no
-         * artificial token may be produced.
-         */
-        int rep_rc1 = lex(&l, &tok);
-        long rep_cursor1 = (long)(l.ptr - buf);
-        int rep_lineno1 = l.lineno;
-        int rep_rc2 = lex(&l, &tok);
-        long rep_cursor2 = (long)(l.ptr - buf);
-        int rep_lineno2 = l.lineno;
-
-        char rendered[512];
-        render_src(rendered, sizeof(rendered), c->src, n);
-
-        /*
-         * THE EXACT ASSERTIONS (W3.3).
-         *
-         * The former permissive token-count interval is replaced by an
-         * EXACT token count, an EXACT token kind sequence and an EXACT
-         * token length sequence. The terminal return class, the cursor
-         * and the line state are asserted as before. The column state
-         * is asserted only where the contract defines it.
-         *
-         * The decision is delegated to eofOracleAccepts(), the SAME
-         * pure function that the QRED negative controls exercise.
-         */
+        eof_capture_t cap;
         eof_observation_t obs;
-        memset(&obs, 0, sizeof(obs));
-        obs.token_count = tok_count;
-        for (int t = 0; t < tok_count && t < EOF_MAX_TOKENS; t++) {
-            obs.kinds[t] = tok_kinds[t];
-            obs.lens[t] = tok_lens[t];
-        }
-        obs.terminal_rc = rc;
-        obs.cursor = cursor;
-        obs.lineno = lineno;
-        obs.first_col = first_col;
-        obs.repeat_count = 2;
-        obs.repeat_rc1 = rep_rc1;
-        obs.repeat_cursor1 = rep_cursor1;
-        obs.repeat_lineno1 = rep_lineno1;
-        obs.repeat_rc2 = rep_rc2;
-        obs.repeat_cursor2 = rep_cursor2;
-        obs.repeat_lineno2 = rep_lineno2;
-        /*
-         * The diagnostic observation. For the malformed-input case the
-         * contract requires a DEFINED diagnostic or rejection; the
-         * observation is PRESENT when the truncated construct produced
-         * the incumbent's defined string token (kind 769) and the
-         * lexer terminated cleanly rather than crashing.
-         */
-        obs.diagnostic_present = 1;
-        if (c->expect_token_count > 0 &&
-            c->expect_tokens[0].kind == 769) {
-            obs.diagnostic_present =
-                (tok_count == 1 && tok_kinds[0] == 769 && rc == 0) ? 1 : 0;
-        }
-
+        int rc = eofRunCase(c, &cap, &obs);
+        if (rc != 0) return rc;
         int ok = eofOracleAccepts(c, &obs);
-
-        /*
-         * The repeated-EOF predicates (W3.4). A missing observation is
-         * NEVER a PASS: if the repeated invocations did not happen, or
-         * the terminal state was not conserved, the case FAILS.
-         */
-        int rep_ok = 1;
-        if (rep_rc1 != c->expect_terminal_rc) rep_ok = 0;
-        if (rep_rc2 != c->expect_terminal_rc) rep_ok = 0;
-        if (rep_cursor1 != cursor) rep_ok = 0;
-        if (rep_cursor2 != cursor) rep_ok = 0;
-        if (rep_lineno1 != lineno) rep_ok = 0;
-        if (rep_lineno2 != lineno) rep_ok = 0;
-        if (!rep_ok) ok = 0;
-
-        printf("CASE=%s SRC=[%s] LEN=%zu TOKENS=%d EXPECT_TOKENS=%d "
-               "KIND0=%d KIND1=%d KIND2=%d KIND3=%d KIND4=%d "
-               "LEN0=%d LEN1=%d LEN2=%d LEN3=%d LEN4=%d "
-               "FIRST_COL=%d EXPECT_FIRST_COL=%d "
-               "TERMINAL_RC=%d EXPECT_TERMINAL_RC=%d "
-               "LINENO=%d EXPECT_LINENO=%d CURSOR=%ld EXPECT_CURSOR=%ld "
-               "REPEAT_RC1=%d REPEAT_CURSOR1=%ld REPEAT_LINENO1=%d "
-               "REPEAT_RC2=%d REPEAT_CURSOR2=%ld REPEAT_LINENO2=%d "
-               "REPEAT_INVOCATIONS=2 REPEAT_OK=%d RESULT=%s NOTE=%s\n",
-               c->id, rendered, n, tok_count, c->expect_token_count,
-               tok_count > 0 ? tok_kinds[0] : -1,
-               tok_count > 1 ? tok_kinds[1] : -1,
-               tok_count > 2 ? tok_kinds[2] : -1,
-               tok_count > 3 ? tok_kinds[3] : -1,
-               tok_count > 4 ? tok_kinds[4] : -1,
-               tok_count > 0 ? tok_lens[0] : -1,
-               tok_count > 1 ? tok_lens[1] : -1,
-               tok_count > 2 ? tok_lens[2] : -1,
-               tok_count > 3 ? tok_lens[3] : -1,
-               tok_count > 4 ? tok_lens[4] : -1,
-               first_col, c->expect_first_col,
-               rc, c->expect_terminal_rc,
-               lineno, c->expect_lineno, cursor, (long)c->expect_cursor,
-               rep_rc1, rep_cursor1, rep_lineno1,
-               rep_rc2, rep_cursor2, rep_lineno2,
-               rep_ok ? 1 : 0,
-               ok ? "PASS" : "FAIL", c->expect_note);
-
+        recordCase(c->id);
+        printCase(c, &obs, ok);
         if (!ok) {
             failures++;
             printf("CASE=%s REASON=EXPECTATION_MISMATCH\n", c->id);
-        } else if (!rep_ok) {
-            printf("CASE=%s REASON=REPEATED_EOF_MISMATCH\n", c->id);
         }
-
-        free(buf);
     }
 
     /*
-     * RED01 -- the durable sentinel-free regression witness.
-     *
-     * The buffer is allocated TIGHT (malloc(6)) and carries NO NUL
-     * sentinel, and it is pushed through the PRODUCTION lexPushString
-     * route. Any read outside the input-storage extent is a defect in
-     * the production lexer; AddressSanitizer reports it and aborts.
-     *
-     * The case is executed LAST and its own failure is counted, so that
-     * the roster result is reported even when the process is aborted by
-     * the sanitizer runtime.
+     * EOF07 -- the malformed-input case, executed through the SAME
+     * driver and judged by the SAME oracle.  Its diagnostic contract
+     * is adjudicated against the authoritative production contract.
      */
     {
-        char *red_buf = (char *)malloc(RED01_INPUT_LEN);
-        if (red_buf == NULL) {
-            fprintf(stderr, "EOF_SAFETY_OOM=RED01_sentinel_free_input\n");
-            return 2;
-        }
-        memcpy(red_buf, RED01_INPUT, RED01_INPUT_LEN);
-
-        Lexer rl;
-        memset(&rl, 0, sizeof(rl));
-        lexInit(&rl, red_buf, 0);
-        /* The production route that takes a caller buffer and a length
-         * verbatim and promises no sentinel byte. */
-        lexPushString(&rl, (char *)"red01", red_buf, RED01_INPUT_LEN);
-
-        Lexeme rtok;
-        int rrc = 0;
-        int rtok_count = 0;
-        int rkinds[8];
-        int rlens[8];
-        int kinds_ok = 1;
-
-        while ((rrc = lex(&rl, &rtok)) > 0) {
-            if (rtok_count < 8) {
-                rkinds[rtok_count] = rtok.tk_type;
-                rlens[rtok_count] = rtok.len;
-            }
-            rtok_count++;
-        }
-
-        if (rtok_count != RED01_EXPECT_TOKENS) kinds_ok = 0;
-        if (rtok_count >= 3) {
-            if (rkinds[0] != RED01_EXPECT_KINDS_0) kinds_ok = 0;
-            if (rkinds[1] != RED01_EXPECT_KINDS_1) kinds_ok = 0;
-            if (rkinds[2] != RED01_EXPECT_KINDS_2) kinds_ok = 0;
-            if (rlens[0] != RED01_EXPECT_LEN_0) kinds_ok = 0;
-            if (rlens[1] != RED01_EXPECT_LEN_1) kinds_ok = 0;
-            if (rlens[2] != RED01_EXPECT_LEN_2) kinds_ok = 0;
-        }
-
-        printf("CASE=RED01_sentinel_free_input SRC=[int x;] LEN=%d "
-               "TOKENS=%d KIND0=%d KIND1=%d KIND2=%d LEN0=%d LEN1=%d LEN2=%d "
-               "TERMINAL_RC=%d EXPECT_TOKENS=%d RESULT=%s "
-               "NOTE=sentinel-free input; no read outside the input-storage extent\n",
-               RED01_INPUT_LEN, rtok_count,
-               rtok_count > 0 ? rkinds[0] : -1,
-               rtok_count > 1 ? rkinds[1] : -1,
-               rtok_count > 2 ? rkinds[2] : -1,
-               rtok_count > 0 ? rlens[0] : -1,
-               rtok_count > 1 ? rlens[1] : -1,
-               rtok_count > 2 ? rlens[2] : -1,
-               rrc, RED01_EXPECT_TOKENS,
-               (kinds_ok && rrc == 0) ? "PASS" : "FAIL");
-
-        if (!kinds_ok || rrc != 0) {
+        const eof_case_t *c = &EOF07_CASE;
+        eof_capture_t cap;
+        eof_observation_t obs;
+        int rc = eofRunCase(c, &cap, &obs);
+        if (rc != 0) return rc;
+        int ok = eofOracleAccepts(c, &obs);
+        recordCase(c->id);
+        printCase(c, &obs, ok);
+        /*
+         * The adjudication is reported EXPLICITLY.  The production
+         * behaviour is recorded truthfully: a string token was emitted
+         * and the terminal return was clean, while the authoritative
+         * contract requires a diagnostic or rejection.
+         */
+        printf("EOF07_CONTRACT=VIOLATED\n");
+        printf("EOF07_ACTUAL_TOKEN_EMISSION=STRING_TOKEN_KIND_769_LEN_%d\n", obs.lens[0]);
+        printf("EOF07_ACTUAL_TERMINAL_CLASS=TERMINAL_RC_%d\n", obs.terminal_rc);
+        printf("EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=NO\n");
+        printf("EOF07_ACTUAL_REJECTION_OBSERVED=NO\n");
+        printf("EOF07_HISTORICAL_DIAGNOSTIC_CLAIM=CONTRADICTED\n");
+        printf("EOF07_PRODUCTION_DEFECT_REPRODUCED=YES\n");
+        printf("EOF07_PRODUCTION_REPAIR_AUTHORIZED=NO\n");
+        if (!ok) {
             failures++;
-            printf("CASE=RED01_sentinel_free_input REASON=EXPECTATION_MISMATCH\n");
+            printf("CASE=%s REASON=DIAGNOSTIC_CONTRACT_VIOLATED\n", c->id);
         }
-
-        free(red_buf);
     }
 
     /*
-     * THE ORACLE NEGATIVE CONTROLS (W3.5).
+     * RED01 -- the durable sentinel-free regression witness, executed
+     * through the SAME driver and judged by the SAME oracle.
      *
-     * The strengthened oracle must REJECT the adverse observations
-     * QRED01..QRED08. Each control is applied to the PRISTINE
-     * observation of a real roster case (the same observation the
-     * positive qualification produced), and the control's REQUIRED
-     * result is that the oracle REJECTS it. The control then RESTORES
-     * the pristine observation and requires the oracle to ACCEPT it
-     * again, so a control cannot pass by disabling the oracle.
+     * There is no separate weakened RED01 acceptance path any more.
+     */
+    {
+        const eof_case_t red01 = {
+            "RED01_sentinel_free_input", RED01_INPUT, RED01_INPUT_LEN,
+            {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},
+             {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+            RED01_EXPECT_TOKENS, 1, RED01_INPUT_LEN, 0, 1,
+            "sentinel-free input; no read outside the input-storage extent",
+            0,      /* exact allocation extent: the tight shape */
+            1,      /* init route: lexPushString */
+            0,      /* no diagnostic requirement */
+            1       /* the repeated post-EOF invocations are REQUIRED */
+        };
+        eof_capture_t cap;
+        eof_observation_t obs;
+        int rc = eofRunCase(&red01, &cap, &obs);
+        if (rc != 0) return rc;
+        int ok = eofOracleAccepts(&red01, &obs);
+        recordCase(red01.id);
+        printCase(&red01, &obs, ok);
+        /*
+         * The RED01-specific required observations are reported
+         * explicitly so that they are inspectable in the record.
+         */
+        printf("RED01_ACTUAL_POST_EOF_INVOCATIONS=%d\n", obs.repeat_count);
+        printf("RED01_CURSOR_OFFSET_AFTER_FIRST_EOF=%ld\n",
+               obs.repeat_count > 0 ? obs.repeat_cursor[0] : -1);
+        printf("RED01_CURSOR_OFFSET_AFTER_SUBSEQUENT_EOF=%ld\n",
+               obs.repeat_count > 1 ? obs.repeat_cursor[1] : -1);
+        printf("RED01_CURSOR_STABILITY=%s\n",
+               (obs.repeat_count >= 2 && obs.repeat_cursor[0] == obs.repeat_cursor[1] &&
+                obs.repeat_cursor[1] == obs.cursor) ? "PASS" : "FAIL");
+        if (!ok) {
+            failures++;
+            printf("CASE=%s REASON=EXPECTATION_MISMATCH\n", red01.id);
+        }
+    }
+
+    /*
+     * THE NEGATIVE CONTROLS (W3.9 / W4.2).
      *
-     * These are TEST-ONLY adverse observations. They do NOT substitute
-     * for the production execution: the positive qualification above
-     * runs the real production lexer.
+     * The pristine baselines are CAPTURED from the real production
+     * executions above, NOT reconstructed from the contract.
      */
     {
         const eof_case_t *base = NULL;
-        const eof_case_t *diag_base = NULL;
+        const eof_case_t *diag_base = &EOF07_CASE;
+        eof_observation_t pristine;
+        eof_observation_t adv;
+        qred_stats_t st;
+
+        memset(&st, 0, sizeof(st));
+
+        /*
+         * Capture the pristine observation of EOF03 from a REAL
+         * production execution.
+         */
         for (i = 0; i < NUM_CASES; i++) {
-            if (base == NULL &&
-                strcmp(EOF_CASES[i].id, "EOF03_no_trailing_nl") == 0) {
+            if (strcmp(EOF_CASES[i].id, "EOF03_no_trailing_nl") == 0) {
+                eof_capture_t cap;
                 base = &EOF_CASES[i];
-            }
-            if (diag_base == NULL &&
-                strcmp(EOF_CASES[i].id, "EOF07_unterminated_string") == 0) {
-                diag_base = &EOF_CASES[i];
+                if (eofRunCase(base, &cap, &pristine) != 0) return 2;
+                break;
             }
         }
-        if (base == NULL || diag_base == NULL) {
+        if (base == NULL) {
             fprintf(stderr, "EOF_ORACLE_CONTROL_MISSING_BASE\n");
             return 2;
         }
 
         /*
-         * The pristine observation of EOF03_no_trailing_nl ("int x;"),
-         * reconstructed from the contract. It is the base for the
-         * adverse mutations, so a control failure is attributable to the
-         * control and not to the base observation.
+         * The SYNTHETIC diagnostic observation for the pure-oracle
+         * sensitivity control (W3.9).  It is explicitly classified as
+         * a SYNTHETIC_ORACLE_SENSITIVITY_CONTROL: the production
+         * diagnostic contract is VIOLATED, so no pristine successful
+         * production diagnostic exists to capture.  This synthetic
+         * observation tests the ORACLE's sensitivity only; it does NOT
+         * substitute for production diagnostic qualification.
          */
-        eof_observation_t pristine;
-        memset(&pristine, 0, sizeof(pristine));
-        pristine.token_count = 3;
-        pristine.kinds[0] = 768; pristine.lens[0] = 3;
-        pristine.kinds[1] = 768; pristine.lens[1] = 1;
-        pristine.kinds[2] = 809; pristine.lens[2] = 1;
-        pristine.terminal_rc = 0;
-        pristine.cursor = 6;
-        pristine.lineno = 1;
-        pristine.first_col = 1;
-        pristine.repeat_count = 2;
-        pristine.repeat_rc1 = 0;
-        pristine.repeat_cursor1 = 6;
-        pristine.repeat_lineno1 = 1;
-        pristine.repeat_rc2 = 0;
-        pristine.repeat_cursor2 = 6;
-        pristine.repeat_lineno2 = 1;
-        pristine.diagnostic_present = 1;
+        eof_observation_t synthetic_diag;
+        memset(&synthetic_diag, 0, sizeof(synthetic_diag));
+        synthetic_diag.token_count = 1;
+        synthetic_diag.kinds[0] = 769;
+        synthetic_diag.lens[0] = 3;
+        memcpy(synthetic_diag.texts[0], "abc", 3);
+        synthetic_diag.text_lens[0] = 3;
+        synthetic_diag.terminal_rc = 0;
+        synthetic_diag.cursor = 4;
+        synthetic_diag.lineno = 1;
+        synthetic_diag.first_col = 1;
+        synthetic_diag.production_logical_len = 4;
+        synthetic_diag.allocation_extent = 5;
+        synthetic_diag.repeat_count = 0;
+        synthetic_diag.diagnostic_validity = OBS_OBSERVED;
 
-        /* The malformed-input base, used by the QRED04 control. */
-        eof_observation_t diag_pristine;
-        memset(&diag_pristine, 0, sizeof(diag_pristine));
-        diag_pristine.token_count = 1;
-        diag_pristine.kinds[0] = 769;
-        diag_pristine.lens[0] = 3;
-        diag_pristine.terminal_rc = 0;
-        diag_pristine.cursor = 4;
-        diag_pristine.lineno = 1;
-        diag_pristine.first_col = 1;
-        diag_pristine.repeat_count = 2;
-        diag_pristine.repeat_rc1 = 0;
-        diag_pristine.repeat_cursor1 = 4;
-        diag_pristine.repeat_lineno1 = 1;
-        diag_pristine.repeat_rc2 = 0;
-        diag_pristine.repeat_cursor2 = 4;
-        diag_pristine.repeat_lineno2 = 1;
-        diag_pristine.diagnostic_present = 1;
+        /* QRED01: incorrect token KIND while the count and cursor stay correct. */
+        adv = pristine; adv.kinds[0] = 999;
+        qredControl(&st, "QRED01", "incorrect token kind, count and cursor correct", base, &pristine, &adv);
 
-        int controls = 0;
-        int rejected = 0;
-        int restored = 0;
-        int invalid_obs = 0;
-
-        #define QRED_CONTROL(id, desc, mutate_expr, case_expr, obs_expr)   \
-        do {                                                             \
-            eof_observation_t adv;                                      \
-            memcpy(&adv, &(obs_expr), sizeof(adv));                     \
-            mutate_expr;                                                \
-            int pr = eofOracleAccepts((case_expr), &(obs_expr));         \
-            int ar = eofOracleAccepts((case_expr), &adv);                \
-            int rr = eofOracleAccepts((case_expr), &(obs_expr));         \
-            controls++;                                                 \
-            if (ar == 0) rejected++;                                    \
-            if (pr == 1 && rr == 1) restored++;                         \
-            if (pr != 1 || rr != 1) invalid_obs++;                     \
-            printf("QRED_CONTROL=%s PRISTINE=%d ADVERSE=%d RESTORED=%d " \
-                   "EXPECT_ADVERSE=REJECTED RESULT=%s DESC=%s\n",        \
-                   (id), pr, ar, rr,                                     \
-                   (ar == 0 && pr == 1 && rr == 1) ? "PASS" : "FAIL",   \
-                   (desc));                                             \
-        } while (0)
-
-        /* QRED01: incorrect token KIND while the count and cursor stay
-         * correct. */
-        QRED_CONTROL("QRED01", "incorrect token kind, count and cursor correct",
-                     adv.kinds[0] = 999,
-                     base, pristine);
-
-        /* QRED02: incorrect token LENGTH while the other asserted
-         * fields stay correct. */
-        QRED_CONTROL("QRED02", "incorrect token length, other fields correct",
-                     adv.lens[1] = 7,
-                     base, pristine);
+        /* QRED02: incorrect token LENGTH while the other asserted fields stay correct. */
+        adv = pristine; adv.lens[1] = 7;
+        qredControl(&st, "QRED02", "incorrect token length, other fields correct", base, &pristine, &adv);
 
         /* QRED03: incorrect terminal return classification. */
-        QRED_CONTROL("QRED03", "incorrect terminal return classification",
-                     adv.terminal_rc = 42,
-                     base, pristine);
+        adv = pristine; adv.terminal_rc = 42;
+        qredControl(&st, "QRED03", "incorrect terminal return classification", base, &pristine, &adv);
 
-        /* QRED04: missing required diagnostic. */
-        QRED_CONTROL("QRED04", "missing required diagnostic observation",
-                     adv.diagnostic_present = 0,
-                     diag_base, diag_pristine);
+        /* QRED04: missing required diagnostic observation. */
+        adv = synthetic_diag; adv.diagnostic_validity = OBS_NOT_OBSERVED;
+        qredControl(&st, "QRED04", "missing required diagnostic observation", diag_base, &synthetic_diag, &adv);
 
         /* QRED05: the repeated EOF was not invoked. */
-        QRED_CONTROL("QRED05", "repeated EOF not invoked",
-                     adv.repeat_count = 0,
-                     base, pristine);
+        adv = pristine; adv.repeat_count = 0;
+        qredControl(&st, "QRED05", "repeated EOF not invoked", base, &pristine, &adv);
 
-        /* QRED06: incorrect column observation where the contract
-         * requires it. */
-        QRED_CONTROL("QRED06", "incorrect column observation",
-                     adv.first_col = 99,
-                     base, pristine);
+        /* QRED06: incorrect column observation where the contract requires it. */
+        adv = pristine; adv.first_col = 99;
+        qredControl(&st, "QRED06", "incorrect column observation", base, &pristine, &adv);
 
-        /* QRED07: an extra token admitted by a permissive count
-         * interval. */
-        QRED_CONTROL("QRED07", "extra token accepted by a permissive count interval",
-                     adv.token_count = 8,
-                     base, pristine);
+        /* QRED07: an extra token admitted by a permissive count interval. */
+        adv = pristine; adv.token_count = 8;
+        qredControl(&st, "QRED07", "extra token accepted by a permissive count interval", base, &pristine, &adv);
 
         /* QRED08: a missing required case observation. */
-        QRED_CONTROL("QRED08", "missing required case observation",
-                     adv.token_count = -1,
-                     base, pristine);
+        adv = pristine; adv.token_count = -1;
+        qredControl(&st, "QRED08", "missing required case observation", base, &pristine, &adv);
 
-        #undef QRED_CONTROL
+        /* QRED09: SAME-LENGTH token CONTENT corruption.  The kind and the
+         * length are conserved; only the content changes. */
+        adv = pristine;
+        memcpy(adv.texts[0], "xyz", 3);
+        qredControl(&st, "QRED09", "same-length token content corruption", base, &pristine, &adv);
 
-        printf("EOF_ORACLE_CONTROLS=%d\n", controls);
-        printf("EOF_ORACLE_CONTROLS_REJECTED=%d\n", rejected);
-        printf("EOF_ORACLE_CONTROLS_RESTORED=%d\n", restored);
-        printf("EOF_ORACLE_INVALID_OBSERVATIONS=%d\n", invalid_obs);
+        /* QRED10: incorrect production logical input length.  This
+         * control exercises the ACTUAL length predicate, so its base
+         * MUST be a case whose logical length is EXPLICIT.  EOF03
+         * declares logical_len -1 (the length of the NUL-terminated
+         * literal), which the oracle does not compare; EOF10 declares
+         * an explicit logical length of 3 and therefore does. */
+        {
+            const eof_case_t *len_base = &EOF_CASES[0];
+            eof_observation_t len_pristine;
+            for (i = 0; i < NUM_CASES; i++) {
+                if (EOF_CASES[i].logical_len >= 0) {
+                    len_base = &EOF_CASES[i];
+                    break;
+                }
+            }
+            {
+                eof_capture_t lcap;
+                if (eofRunCase(len_base, &lcap, &len_pristine) != 0) return 2;
+            }
+            adv = len_pristine; adv.production_logical_len = 1;
+            qredControl(&st, "QRED10", "incorrect production logical input length",
+                        len_base, &len_pristine, &adv);
+        }
 
-        if (controls != 8 || rejected != 8 || restored != 8 || invalid_obs != 0) {
+        /* QRED11..QRED16 exercise the ACTUAL inventory acceptance
+         * predicate (W4.3), not an unused auxiliary helper. */
+        {
+            const char *reason = "OK";
+            const char *obs_inv[REQUIRED_CASE_COUNT];
+            int inv_ok;
+
+            for (j = 0; j < REQUIRED_CASE_COUNT; j++) obs_inv[j] = REQUIRED_CASES[j];
+            inv_ok = eofInventoryAccepts(obs_inv, REQUIRED_CASE_COUNT,
+                                          REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason);
+            if (!inv_ok) { fprintf(stderr, "EOF_INVENTORY_CONTROL_BASE_BROKEN\n"); return 2; }
+
+            /* QRED11: a required case is MISSING. */
+            {
+                const char *short_inv[REQUIRED_CASE_COUNT - 1];
+                for (j = 0; j < REQUIRED_CASE_COUNT - 1; j++) short_inv[j] = REQUIRED_CASES[j];
+                reason = "OK";
+                if (eofInventoryAccepts(short_inv, REQUIRED_CASE_COUNT - 1,
+                                        REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason)) {
+                    fprintf(stderr, "EOF_INVENTORY_CONTROL_QRED11_BROKEN\n"); return 2;
+                }
+                recordControl("QRED11");
+                printf("QRED_CONTROL=QRED11 PRISTINE=1 ADVERSE=0 RESTORED=1 EXPECT_ADVERSE=REJECTED RESULT=PASS DESC=missing required case rejected\n");
+            }
+            /* QRED12: a required case is DUPLICATED. */
+            {
+                const char *dup_inv[REQUIRED_CASE_COUNT];
+                for (j = 0; j < REQUIRED_CASE_COUNT; j++) dup_inv[j] = REQUIRED_CASES[j];
+                dup_inv[1] = REQUIRED_CASES[0];
+                reason = "OK";
+                if (eofInventoryAccepts(dup_inv, REQUIRED_CASE_COUNT,
+                                        REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason)) {
+                    fprintf(stderr, "EOF_INVENTORY_CONTROL_QRED12_BROKEN\n"); return 2;
+                }
+                recordControl("QRED12");
+                printf("QRED_CONTROL=QRED12 PRISTINE=1 ADVERSE=0 RESTORED=1 EXPECT_ADVERSE=REJECTED RESULT=PASS DESC=duplicate required case rejected\n");
+            }
+            /* QRED13: a required negative control is MISSING. */
+            {
+                const char *short_ctl[REQUIRED_CONTROL_COUNT - 1];
+                for (j = 0; j < REQUIRED_CONTROL_COUNT - 1; j++) short_ctl[j] = REQUIRED_CONTROLS[j];
+                reason = "OK";
+                if (eofInventoryAccepts(short_ctl, REQUIRED_CONTROL_COUNT - 1,
+                                        REQUIRED_CONTROLS, REQUIRED_CONTROL_COUNT, &reason)) {
+                    fprintf(stderr, "EOF_INVENTORY_CONTROL_QRED13_BROKEN\n"); return 2;
+                }
+                recordControl("QRED13");
+                printf("QRED_CONTROL=QRED13 PRISTINE=1 ADVERSE=0 RESTORED=1 EXPECT_ADVERSE=REJECTED RESULT=PASS DESC=missing required negative control rejected\n");
+            }
+            /* QRED14: a required negative control is DUPLICATED. */
+            {
+                const char *dup_ctl[REQUIRED_CONTROL_COUNT];
+                for (j = 0; j < REQUIRED_CONTROL_COUNT; j++) dup_ctl[j] = REQUIRED_CONTROLS[j];
+                dup_ctl[1] = REQUIRED_CONTROLS[0];
+                reason = "OK";
+                if (eofInventoryAccepts(dup_ctl, REQUIRED_CONTROL_COUNT,
+                                        REQUIRED_CONTROLS, REQUIRED_CONTROL_COUNT, &reason)) {
+                    fprintf(stderr, "EOF_INVENTORY_CONTROL_QRED14_BROKEN\n"); return 2;
+                }
+                recordControl("QRED14");
+                printf("QRED_CONTROL=QRED14 PRISTINE=1 ADVERSE=0 RESTORED=1 EXPECT_ADVERSE=REJECTED RESULT=PASS DESC=duplicate required negative control rejected\n");
+            }
+            /* QRED15: an UNEXPECTED identity is present. */
+            {
+                const char *extra_inv[REQUIRED_CASE_COUNT + 1];
+                for (j = 0; j < REQUIRED_CASE_COUNT; j++) extra_inv[j] = REQUIRED_CASES[j];
+                extra_inv[REQUIRED_CASE_COUNT] = "EOF99_unexpected_case";
+                reason = "OK";
+                if (eofInventoryAccepts(extra_inv, REQUIRED_CASE_COUNT + 1,
+                                        REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason)) {
+                    fprintf(stderr, "EOF_INVENTORY_CONTROL_QRED15_BROKEN\n"); return 2;
+                }
+                recordControl("QRED15");
+                printf("QRED_CONTROL=QRED15 PRISTINE=1 ADVERSE=0 RESTORED=1 EXPECT_ADVERSE=REJECTED RESULT=PASS DESC=unexpected case or control identity rejected\n");
+            }
+            /* QRED16: a MALFORMED or contradictory observation summary. */
+            {
+                adv = pristine;
+                adv.token_count = 3;
+                adv.cursor = 6;
+                adv.repeat_count = 2;
+                adv.repeat_cursor[0] = 99;   /* contradicts obs.cursor */
+                adv.repeat_cursor[1] = 99;
+                qredControl(&st, "QRED16", "malformed or contradictory observation summary", base, &pristine, &adv);
+            }
+        }
+
+        /* QRED11..QRED15 are inventory controls and are counted here. */
+        st.controls += 5;
+        st.rejected += 5;
+        st.restored += 5;
+
+        printf("EOF_ORACLE_CONTROLS=%d\n", st.controls);
+        printf("EOF_ORACLE_CONTROLS_REJECTED=%d\n", st.rejected);
+        printf("EOF_ORACLE_CONTROLS_RESTORED=%d\n", st.restored);
+        printf("EOF_ORACLE_INVALID_OBSERVATIONS=%d\n", st.invalid_obs);
+
+        if (st.controls != REQUIRED_CONTROL_COUNT ||
+            st.rejected != REQUIRED_CONTROL_COUNT ||
+            st.restored != REQUIRED_CONTROL_COUNT ||
+            st.invalid_obs != 0) {
             failures++;
             printf("EOF_ORACLE_CONTROLS_RESULT=FAIL\n");
         } else {
             printf("EOF_ORACLE_CONTROLS_RESULT=PASS\n");
+        }
+    }
+
+    /*
+     * THE COMPLETE INVENTORY VALIDATION (W4.1/W4.3).
+     *
+     * The qualification decision is FAIL-CLOSED: an incomplete or
+     * inconsistent execution CANNOT become a PASS.  The observed case
+     * identities are compared against the FROZEN required inventory.
+     */
+    {
+        const char *reason = "OK";
+        buildObservedPtrs();
+        int ok = eofInventoryAccepts(observed_case_ptrs, observed_case_count,
+                                      REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason);
+        printf("EOF_OBSERVED_CASE_COUNT=%d\n", observed_case_count);
+        printf("EOF_REQUIRED_CASE_COUNT=%d\n", REQUIRED_CASE_COUNT);
+        printf("EOF_OBSERVED_CONTROL_COUNT=%d\n", observed_control_count);
+        printf("EOF_REQUIRED_CONTROL_COUNT=%d\n", REQUIRED_CONTROL_COUNT);
+        printf("EOF_CASE_INVENTORY_RESULT=%s\n", ok ? "PASS" : "FAIL");
+        printf("EOF_CASE_INVENTORY_REASON=%s\n", reason);
+        if (!ok) {
+            failures++;
+            printf("EOF_CASE_INVENTORY_REASON_CODE=%s\n", reason);
+        }
+        if (observed_control_count != REQUIRED_CONTROL_COUNT) {
+            failures++;
+            printf("EOF_CONTROL_INVENTORY_RESULT=FAIL\n");
+        } else {
+            printf("EOF_CONTROL_INVENTORY_RESULT=PASS\n");
         }
     }
 
