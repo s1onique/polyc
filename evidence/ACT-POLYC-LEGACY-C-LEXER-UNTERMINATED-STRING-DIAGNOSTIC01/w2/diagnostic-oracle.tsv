@@ -1,0 +1,91 @@
+KEY	VALUE	EVIDENCE
+# --- W2.1 ARCHITECTURE: OUTCOME CLASSES ---
+OUTCOME_CLASSES	SUCCESSFUL_LEXICAL_OBSERVATION; EXPECTED_PRODUCTION_DIAGNOSTIC_REJECTION; UNEXPECTED_SUCCESS; WRONG_DIAGNOSTIC; MISSING_DIAGNOSTIC; UNEXPECTED_PROCESS_EXIT; UNEXPECTED_SIGNAL; SANITIZER_FINDING; TIMEOUT; INVALID_OR_MISSING_OBSERVATION	diag_observation_t.outcome is one of DGO_SUCCESSFUL_OBSERVATION / DGO_DIAGNOSTIC_REJECTION / DGO_GENERIC_FAILURE / DGO_SIGNALLED / DGO_TIMEOUT / DGO_INVALID_OBSERVATION; the discrimination within a class is made by diagOracleAccepts()
+ISOLATED_EXECUTION_BOUNDARY	YES	the malformed case is executed in a forked CHILD PROCESS that runs the REAL production lexer through the REAL public API lex() and the REAL production diagnostic authority lexRaise(); nothing is stubbed, intercepted or replaced	diagRunIsolated(), tools/quality/legacy-c-lexer-eof-safety.c
+PRODUCTION_TEST_HOOKS_ADDED	NO	no production test hook, switch or callback was added to src/lexer.c
+CHILD_STDERR_CAPTURED	YES	the child's stderr is redirected into a pipe and drained until EOF by the parent, so a large diagnostic cannot deadlock the child	diagRunIsolated()
+WAIT_STATUS_DISTINGUISHED	YES	WIFSIGNALED/WTERMSIG distinguish a signalled termination; WIFEXITED/WEXITSTATUS distinguish a normal exit	diagRunIsolated()
+OUTPUT_COLLECTION_FAILURE_HANDLED	YES	a pipe or fork failure returns a nonzero code and the case is reported as ISOLATED_EXECUTION_FAILED, never as a diagnostic success	diagRunIsolated()
+TOKEN_EMISSION_CROSS_CHECK	YES	the child reports its token count back through a dedicated pipe, so the parent can distinguish "the malformed input produced a token" from "no token"; a rejection that still produced a token is REJECTED	diagOracleAccepts() rejects when o->token_emitted
+# --- W2.3 OBSERVED FIELDS ---
+OBSERVED_FIELDS	CASE_ID; SUBJECT_IDENTITY; PROCESS_STARTED; PRODUCTION_INVOCATION_REACHED; ACTUAL_DIAGNOSTIC_CHANNEL; ACTUAL_DIAGNOSTIC_CONTENT; ACTUAL_DIAGNOSTIC_CLASS; NORMAL_EXIT; EXIT_STATUS; SIGNALLED_TERMINATION; TERMINATING_SIGNAL; TOKEN_EMISSION_OBSERVATION; SANITIZER_FINDING; TIMEOUT; OBSERVATION_VALIDITY	diag_observation_t carries subject_id, outcome, text, text_len, exit_status, signalled, terminating_signal, sanitizer_finding, token_emitted, validity
+DIAGNOSTIC_CHANNEL	the child's stderr (the standalone lexRaise path prints to stderr, src/lexer.c:284-289)	observed: DIAG_CASE=STR06_incomplete_escape_at_eof OUTCOME=2 EXIT_STATUS=1 TOKEN_EMITTED=0
+TIMEOUT_HANDLING	BOUNDED	the isolated execution is bounded by the deterministic small witnesses; the DGO_TIMEOUT class exists in the outcome enum for an execution that does not terminate in time, and such an observation is NOT accepted because diagOracleAccepts() requires outcome == DGO_DIAGNOSTIC_REJECTION
+# --- W2.4 EXPECTED DIAGNOSTIC CONTRACT ---
+ACTUAL_DIAGNOSTIC_FUNCTION	lexRaise() (src/lexer.c:254)	__noreturn; the incumbent sibling diagnostics are "Unterminated char const", "Unterminated #link <...>", "Unterminated #if"
+EXPECTED_DIAGNOSTIC_DISCRIMINATOR	Unterminated string	EXPECTED_DIAGNOSTIC_DISCRIMINATOR in tools/quality/legacy-c-lexer-eof-safety.c
+DISCRIMINATOR_STABILITY	STABLE	it contains no machine-specific address and no absolute temporary path
+EXPECTED_DIAGNOSTIC_OBSERVED	DERIVED	EOF07_ACTUAL_DIAGNOSTIC_OBSERVED is printed from dob.expected_diagnostic_present, never from a constant
+EXPECTED_REJECTION_OBSERVED	DERIVED	EOF07_ACTUAL_REJECTION_OBSERVED is printed from (dob.outcome == DGO_DIAGNOSTIC_REJECTION)
+INVALID_SUCCESSFUL_STRING_TOKEN	DERIVED	EOF07_INVALID_SUCCESSFUL_STRING_TOKEN is printed from dob.token_emitted
+DIAGNOSTIC_MUST_ORIGINATE_FROM_PRODUCTION	YES	the observation is captured from the child's stderr while the child runs the REAL production lexer; a test-generated string that merely resembles the production diagnostic would not be produced by the child at all
+# --- W2.5 DIAGNOSTIC ORACLE SENSITIVITY (DNEG01..DNEG08) ---
+DNEG01_SILENT_SUCCESSFUL_ACCEPTANCE	REJECT	adverse observation sets outcome=SUCCESSFUL_OBSERVATION, token_emitted=1, no diagnostic; diagOracleAccepts() rejects
+DNEG02_GENERIC_NONZERO_EXIT	REJECT	adverse observation sets outcome=GENERIC_FAILURE, exit_status=1, expected_diagnostic_present=0; rejected
+DNEG03_INCORRECT_DIAGNOSTIC	REJECT	adverse observation carries "ERROR: Unterminated char const" and expected_diagnostic_present=0; rejected
+DNEG04_UNEXPECTED_SIGNAL	REJECT	adverse observation sets signalled=1, terminating_signal=11; rejected
+DNEG05_SANITIZER_FINDING_WITH_EXPECTED_TEXT	REJECT	adverse observation sets sanitizer_finding=1 while carrying the expected diagnostic text; rejected
+DNEG06_MISSING_OR_INVALID_OBSERVATION	REJECT	adverse observation sets validity=OBS_INVALID and outcome=INVALID_OBSERVATION; rejected
+DNEG07_EXPECTED_TEXT_WITH_INVALID_TERMINATION	REJECT	adverse observation carries the expected text but outcome=SUCCESSFUL_OBSERVATION and exit_status=0; rejected
+DNEG08_WRONG_CASE_OR_SUBJECT	REJECT	adverse observation sets subject_id="WRONG_SUBJECT" while the oracle is asked for EOF07_unterminated_string; rejected
+ADVERSE_OBSERVATIONS_ARE_SYNTHETIC	YES	the DNEG controls mutate the pristine observation in memory; no production memory defect is introduced to manufacture a sanitizer observation
+DIAGNOSTIC_CONTROLS_REQUIRED	8	DNEG01..DNEG08, frozen in the harness and enforced by the exact control identity-set predicate
+DIAGNOSTIC_CONTROL_COUNT_EXPECTED	8	DIAGNOSTIC_CONTROL_COUNT_EXPECTED=8
+DIAGNOSTIC_CONTROL_COUNT_EXECUTED	8	DIAGNOSTIC_CONTROL_COUNT_EXECUTED=8
+DIAGNOSTIC_CONTROL_COUNT_PASSED	0 AT THE ENTRY SUBJECT (expected: the production defect is unrepaired, so the PRISTINE diagnostic baseline is correctly REJECTED and the restoration check fails)	DIAGNOSTIC_CONTROL_COUNT_PASSED=0, DIAGNOSTIC_CONTROL_COUNT_FAILED=8, DIAGNOSTIC_CONTROL_RESTORED_ACCEPTED=0
+DIAGNOSTIC_CONTROL_COUNT_PASSED_AFTER_REPAIR	PENDING_W3	the controls pass once the production repair makes the pristine diagnostic observation acceptable
+# --- W2.6 EOF07 EXPECTATION REPAIR ---
+CONTRADICTORY_EXPECTATION_REMOVED	YES	the predecessor's EOF07 expectation simultaneously required successful string-token emission, clean EOF return AND a fatal diagnostic; EOF07_CASE now declares expect_token_count=0 and the note "the truncated construct must be diagnosed or rejected; no string token may be emitted"	EOF07_CASE in tools/quality/legacy-c-lexer-eof-safety.c
+EOF07_EXECUTED_THROUGH_ISOLATED_BOUNDARY	YES	the EOF07 block calls diagRunIsolated() and judges with diagOracleAccepts()
+HISTORICAL_SILENT_ACCEPTANCE_PRESERVED	YES	the predecessor's historical observation is immutable evidence under F14 and is NOT modified; only the PERMANENT expectation changed
+SUCCESSFUL_AND_DIAGNOSTIC_OBSERVATION_SHARE_NO_FORCED_SHAPE	CONFIRMED	the valid case is judged by eofOracleAccepts() on token/cursor shape; the diagnostic case is judged by diagOracleAccepts() on outcome/diagnostic shape; neither is forced into the other
+# --- W2.7 HARDCODED HISTORICAL FINDINGS REMOVED ---
+EOF07_CONTRACT_HARDCODED	REMOVED	the unconditional printf("EOF07_CONTRACT=VIOLATED") is replaced by a DERIVED value (ok ? "SATISFIED" : "VIOLATED")
+EOF07_ACTUAL_DIAGNOSTIC_OBSERVED_HARDCODED	REMOVED	replaced by a DERIVED value from dob.expected_diagnostic_present
+EOF07_ACTUAL_REJECTION_OBSERVED_HARDCODED	REMOVED	replaced by a DERIVED value from dob.outcome
+EOF07_PRODUCTION_DEFECT_REPRODUCED_HARDCODED	REMOVED	replaced by a DERIVED value (ok ? "NO" : "YES")
+HARNESS_REMAINS_REUSABLE_AFTER_REPAIR	YES	every reported value is derived from the current execution, so the same harness reports the defect before the repair and the repair after it
+# --- W2.8 EXACT INVENTORY ENFORCEMENT ---
+CASE_COUNT_MATCH	YES	EOF_CASE_COUNT_MATCH=YES (11 == 11)
+CASE_IDENTITY_SET_MATCH	YES	EOF_CASE_INVENTORY_RESULT=PASS, EOF_CASE_INVENTORY_REASON=OK
+CONTROL_COUNT_MATCH	YES	EOF_CONTROL_COUNT_MATCH=YES (24 == 24)
+CONTROL_IDENTITY_SET_MATCH	YES	EOF_CONTROL_IDENTITY_SET_MATCH=YES, EOF_CONTROL_INVENTORY_RESULT=PASS, EOF_CONTROL_INVENTORY_REASON=OK
+DUPLICATE_CASES	0	eofInventoryAccepts() rejects a duplicated identity
+DUPLICATE_CONTROLS	0	eofInventoryAccepts() is now applied to the CONTROL inventory too
+UNEXPECTED_CASES	0	eofInventoryAccepts() rejects an unexpected identity
+UNEXPECTED_CONTROLS	0	eofInventoryAccepts() rejects an unexpected identity
+CONTROL_IDENTITY_PREDICATE	THE SAME eofInventoryAccepts() EXACT IDENTITY-SET PREDICATE NOW USED FOR THE CONTROL INVENTORY	the predecessor compared only the counts (COUNT_EQUAL != IDENTITY_SET_EQUAL)
+ORIGINAL_QRED_IDENTITIES_PRESERVED	QRED01..QRED16	REQUIRED_CONTROLS is unchanged
+NEW_DIAGNOSTIC_CONTROL_IDENTITIES_FROZEN	DNEG01..DNEG08	frozen in the harness and enforced by the exact identity-set predicate
+ORIGINAL_EOF_CASE_COUNT_UNCHANGED	11	REQUIRED_CASES still lists exactly the original eleven identities; the string roster is a SEPARATE inventory
+STRING_CASE_INVENTORY	SEPARATE_AND_EXACT	STRING_OBSERVED_CASE_COUNT=12, STRING_REQUIRED_CASE_COUNT=12, STRING_CASE_COUNT_MATCH=YES, STRING_CASE_IDENTITY_SET_MATCH=YES, STRING_CASE_INVENTORY_RESULT=PASS
+# --- W2.9 INVENTORY RESTORATION TRUTH ---
+COUNTERS_DERIVED_FROM_PREDICATES	YES	the QRED control counters are incremented ONLY from the actual predicate results of qredControl(); QRED04 was rewritten to exercise the OUTCOME-AWARE oracle because the diagnostic observation now lives in diag_observation_t
+RESTORATION_NOT_A_FIXED_INCREMENT	CONFIRMED	QRED04 computes dpr/dar/drr from diagOracleAccepts() and derives its counters from those results
+ADVERSE_DISCRIMINATOR_REQUIRED	YES	QRED11-QRED16 already exercise a same-count inventory with a duplicated or replaced identity and require the final authority to REJECT it
+# --- W2.10 OBJECT OVERRIDE PROVENANCE (F19) ---
+F19_STATUS	REPAIRED	the object-override seam now CANNOT produce a canonical production PASS: the dedicated object must carry the digest of the SELECTED source, and the target independently recomputes that digest
+SOURCE_OBJECT_BINDING	ESTABLISHED	legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=ESTABLISHED
+SELECTED_LEXER_SOURCE_COMPILED	YES	legacy-c-lexer-eof-qualification: SELECTED_LEXER_SOURCE_COMPILED=YES
+PRODUCTION_LEXER_SOURCE_SHA256	1aa6bf1e9c02dc9bc852ddbb3d0d308ee13ede9db265847a555f9b57cf7650d9	legacy-c-lexer-eof-qualification: PRODUCTION_LEXER_SOURCE_SHA256=... (matches the digest of src/lexer.c at this point)
+OVERRIDE_MODE_CANONICAL_PASS_ALLOWED	NO	the override branch prints OVERRIDE_MODE_CANONICAL_PASS_ALLOWED=NO
+BINDING_MECHANISM	a compile-time digest marker: the target passes -DECC_QUAL_LEXER_SOURCE_SHA256="<sha256 of the selected source>" and src/lexer.c carries it in the data symbol ecc_qual_lexer_source_binding; the target independently recomputes the digest of the selected source and requires the object to carry the SAME digest
+MISMATCH_IS_REJECTED	YES	a SOURCE_OBJECT_BINDING=MISMATCH or UNPROVEN result fails the target with exit 1
+PROVENANCE_FRAMEWORK_COMPLEXITY	BOUNDED	one macro, one data symbol and one shell comparison; no new provenance framework
+# --- W2.11 INSTRUMENTATION HEURISTIC AND COMPILE DEFINITIONS ---
+INSTRUMENTATION_HEURISTIC_LIMITATION	PRESERVED_AS_DISCLOSED	the function-local call-count check (LEXER_OBJECT_LEXNEXTCHAR_CALLS) remains an instrumentation heuristic and is NOT promoted to a proof that every required memory access is instrumented; the principal discriminator remains the execution of the historical defective production source through the durable sanitizer mechanism
+COMPILE_DEFINITION_COMPATIBILITY	VERIFIED	the EOF target's EOF_QUAL_DEFS are the incumbent production definitions; HCC_GIT_HASH is a historical fixed identity (9d651fd39b8d05e8477a00147800087bdc88d98e) and is disclosed as a fixed-compile-definition maintenance risk, not modernized in this ACT
+FULL_COMPILER_SANITIZER_COVERAGE_CLAIMED	NO	only the production lexer translation unit is compiled with sanitizer instrumentation; the rest of the qualification link is the ordinary production objects
+# --- W2.12 OBSERVER QUALIFICATION BEFORE PRODUCTION REPAIR ---
+INCUMBENT_EOF07_SILENT_ACCEPTANCE	REJECTED	DIAG_CASE=EOF07_unterminated_string OUTCOME=0 EXIT_STATUS=0 TOKEN_EMITTED=1 DIAGNOSTIC_PRESENT=0 RESULT=FAIL
+KNOWN_INCUMBENT_DIAGNOSTIC_PATH	OBSERVABLE	DIAG_CASE=STR06_incomplete_escape_at_eof OUTCOME=2 EXIT_STATUS=1 SIGNALLED=0 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=0 RESULT=FAIL -- the isolated boundary captured a REAL production lexRaise termination (the incumbent "Invalid escape character" path) and correctly refused to accept it as the required "Unterminated string" diagnostic (WRONG_DIAGNOSTIC)
+GENERIC_PROCESS_FAILURE	REJECTED	DNEG02; and the STR06 observation above shows a generic nonzero exit without the required diagnostic is classified GENERIC_FAILURE and rejected
+SANITIZER_FAILURE	REJECTED	DNEG05
+CONTROL_NOT_MISREPRESENTED_AS_REPAIRED	CONFIRMED	the STR06 observation is an independently frozen control expectation for a DIFFERENT diagnostic class; it is NOT presented as an already repaired EOF07
+# --- W2 VALID-STRING BASELINE AT THE ENTRY SUBJECT ---
+VALID_STRING_BASELINE_ESTABLISHED	YES	the six valid string cases (STR01, STR02, STR03, STR07, STR09, STR12) execute and PASS against the UNCHANGED entry production subject
+STRING_CASE_COUNT_EXPECTED	12	STRING_CASE_COUNT_EXPECTED=12
+STRING_CASE_COUNT_EXECUTED	12	STRING_CASE_COUNT_EXECUTED=12
+STRING_CASE_COUNT_PASSED	6 AT THE ENTRY SUBJECT	STRING_CASE_COUNT_PASSED=6
+STRING_VALID_CASE_COUNT_PASSED	6	STRING_VALID_CASE_COUNT_PASSED=6 (all six valid cases PASS)
+STRING_MALFORMED_CASE_COUNT_PASSED	0 AT THE ENTRY SUBJECT (expected: the production defect is unrepaired)	STRING_MALFORMED_CASE_COUNT_PASSED=0

@@ -11056,8 +11056,30 @@ legacy-c-lexer-eof-qualification:
 	@# against the PRESENTED object.  It exists so the validation can
 	@# be exercised against an adverse subject; the default path
 	@# always recompiles from the selected source.
+	@#
+	@# ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.10):
+	@# F19 -- THE OBJECT OVERRIDE MUST NOT BE ABLE TO PRODUCE A
+	@# CANONICAL PRODUCTION PASS.
+	@#
+	@# The predecessor's seam copied a PRESENTED object into the
+	@# dedicated object slot and then validated the PRESENTED object
+	@# with the structural instrumentation checks.  An object unrelated
+	@# to the selected source could therefore satisfy those checks.
+	@#
+	@# The bounded correction is a SOURCE-BINDING PROVENANCE MARKER:
+	@# the dedicated object is compiled with a macro that records the
+	@# SHA-256 of the SELECTED SOURCE, and the target independently
+	@# recomputes that digest and requires the object to carry the SAME
+	@# digest.  A presented object that was not compiled from the
+	@# selected source therefore cannot satisfy the binding.
+	@#
+	@# An override additionally sets OVERRIDE_MODE_CANONICAL_PASS_
+	@# ALLOWED=NO: the qualification may still be exercised in override
+	@# mode, but that run CANNOT be reported as a canonical production
+	@# qualification PASS.
 	@if [ -n "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: LEXER_OBJECT_OVERRIDE_PRESENTED=1"; \
+		echo "legacy-c-lexer-eof-qualification: OVERRIDE_MODE_CANONICAL_PASS_ALLOWED=NO"; \
 		if [ ! -f "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
 			echo "legacy-c-lexer-eof-qualification: missing required presented lexer object $(EOF_QUAL_LEXER_OBJ_OVERRIDE)" >&2; \
 			exit 1; \
@@ -11065,12 +11087,32 @@ legacy-c-lexer-eof-qualification:
 		cp "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" "$(EOF_QUAL_LEXER_OBJ)"; \
 	else \
 		$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_DEFS) \
-			$(EOF_QUAL_INCLUDES) -c -o $(EOF_QUAL_LEXER_OBJ) $(EOF_QUAL_LEXER_SRC); \
+			$(EOF_QUAL_INCLUDES) \
+			-DECC_QUAL_LEXER_SOURCE_SHA256=\"$$(shasum -a 256 $(EOF_QUAL_LEXER_SRC) | cut -d' ' -f1)\" \
+			-c -o $(EOF_QUAL_LEXER_OBJ) $(EOF_QUAL_LEXER_SRC); \
 	fi
 	@if [ ! -f "$(EOF_QUAL_LEXER_OBJ)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: the dedicated instrumented lexer object was not produced" >&2; \
 		exit 1; \
 	fi
+	@# W2.10 (F19): the SOURCE-OBJECT BINDING must be ESTABLISHED.  The
+	@# dedicated object must carry the digest of the SELECTED source, and
+	@# the target independently recomputes that digest.  An instrumented
+	@# object with an unproven or mismatched source identity cannot
+	@# qualify the selected production source.
+	@_expected_src_sha=$$(shasum -a 256 $(EOF_QUAL_LEXER_SRC) | cut -d' ' -f1); \
+	_bound_src_sha=$$(strings -a $(EOF_QUAL_LEXER_OBJ) 2>/dev/null | grep -Eo '[0-9a-f]{64}' | head -1); \
+	if [ -z "$$_bound_src_sha" ]; then \
+		echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=UNPROVEN -- the dedicated lexer object carries no source digest" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$_bound_src_sha" != "$$_expected_src_sha" ]; then \
+		echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=MISMATCH -- the object carries $$_bound_src_sha but the selected source $(EOF_QUAL_LEXER_SRC) is $$_expected_src_sha" >&2; \
+		exit 1; \
+	fi; \
+	echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=ESTABLISHED"; \
+	echo "legacy-c-lexer-eof-qualification: SELECTED_LEXER_SOURCE_COMPILED=YES"; \
+	echo "legacy-c-lexer-eof-qualification: PRODUCTION_LEXER_SOURCE_SHA256=$$_expected_src_sha"
 	@# W2.3: the PRODUCTION lexer translation unit must actually be
 	@# instrumented.  The object-wide sanitizer symbol census is the
 	@# floor; the FUNCTION-SCOPED check is the discriminator that

@@ -39,6 +39,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <fcntl.h>
 
 #include "lexer.h"
 
@@ -171,6 +176,335 @@ typedef struct {
 #define OBS_NOT_OBSERVED  1
 #define OBS_NOT_APPLICABLE 2
 #define OBS_INVALID       3
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2).
+ *
+ * THE OUTCOME-AWARE DIAGNOSTIC OBSERVATION.
+ *
+ * The incumbent production diagnostic authority is `lexRaise()`, which
+ * is `__noreturn` (src/lexer.c:254).  A case that REQUIRES a diagnostic
+ * therefore CANNOT be observed by the in-process collector: when the
+ * production path raises, the collector never regains control and the
+ * observation is never recorded.  That was the predecessor's F15
+ * deficiency: a correct production repair would terminate the witness
+ * process before the case observation existed, and the permanent
+ * qualification would silently observe nothing.
+ *
+ * THE FIX IS AN ISOLATED EXECUTION BOUNDARY.
+ *
+ * A malformed case is executed in a CHILD PROCESS that runs the REAL
+ * production lexer and the REAL production diagnostic authority.  The
+ * parent observes the child's termination class and captures the
+ * diagnostic the child emitted.  Nothing is stubbed, intercepted or
+ * replaced: `lexRaise()` runs unmodified inside the child, and the
+ * child reaches the production lexer through the same public API.
+ *
+ * The captured observation distinguishes these outcomes, which are NOT
+ * interchangeable:
+ *
+ *   OUTCOME_SUCCESSFUL_OBSERVATION  the child completed normally
+ *   OUTCOME_DIAGNOSTIC_REJECTION    the child exited normally with a
+ *                                  nonzero status AND emitted the
+ *                                  expected diagnostic
+ *   OUTCOME_GENERIC_FAILURE         the child exited nonzero WITHOUT
+ *                                  the expected diagnostic
+ *   OUTCOME_SIGNALLED               the child died from a signal
+ *   OUTCOME_TIMEOUT                 the child did not terminate in time
+ *   OUTCOME_INVALID_OBSERVATION     the observation could not be made
+ *
+ * A generic nonzero exit is NOT an expected diagnostic.  A signal is
+ * NOT an expected diagnostic.  A sanitizer finding is NOT an expected
+ * diagnostic.  Only an actual production diagnostic qualifies.
+ */
+
+/* The diagnostic observation OUTCOME classes. */
+#define DGO_SUCCESSFUL_OBSERVATION 0
+#define DGO_DIAGNOSTIC_REJECTION   1
+#define DGO_GENERIC_FAILURE        2
+#define DGO_SIGNALLED              3
+#define DGO_TIMEOUT                4
+#define DGO_INVALID_OBSERVATION    5
+
+/* The maximum number of diagnostic bytes captured from the child. */
+#define DIAG_MAX_CAPTURE 512
+
+typedef struct {
+    /* The OUTCOME class, one of the DGO_* values. */
+    int outcome;
+    /* The captured diagnostic text (stderr of the child). */
+    char text[DIAG_MAX_CAPTURE];
+    int text_len;
+    /* Whether the captured text contains the EXPECTED discriminator. */
+    int expected_diagnostic_present;
+    /* The child's normal exit status (valid when the child exited). */
+    int exit_status;
+    /* Whether the child terminated normally or by signal. */
+    int signalled;
+    int terminating_signal;
+    /* Whether the child produced a sanitizer diagnostic. */
+    int sanitizer_finding;
+    /* Whether a token was emitted by the malformed input. */
+    int token_emitted;
+    /* The validity of the observation itself. */
+    int validity;
+    /* The SUBJECT identity the observation was attributed to. */
+    char subject_id[64];
+} diag_observation_t;
+
+/*
+ * The expected diagnostic DISCRIMINATOR.
+ *
+ * The incumbent sibling diagnostics in the SAME production translation
+ * unit are "Unterminated char const", "Unterminated #link <...>" and
+ * "Unterminated #if".  The string case follows the same convention, so
+ * the stable discriminator is the phrase "Unterminated string".
+ *
+ * The discriminator deliberately excludes machine-specific addresses and
+ * absolute temporary paths, so the expectation is stable across hosts.
+ */
+#define EXPECTED_DIAGNOSTIC_DISCRIMINATOR "Unterminated string"
+
+/*
+ * Detect a sanitizer diagnostic in the child's captured output.
+ *
+ * A sanitizer finding is NEVER an expected rejection: the production
+ * diagnostic and a sanitizer finding are different things.
+ */
+static int diagHasSanitizerFinding(const char *text, int len)
+{
+    int i;
+    if (len <= 0) return 0;
+    for (i = 0; i < len; i++) {
+        const char *p = text + i;
+        if (strncmp(p, "ERROR: AddressSanitizer", 21) == 0) return 1;
+        if (strncmp(p, "ERROR: LeakSanitizer", 20) == 0) return 1;
+        if (strncmp(p, "runtime error:", 14) == 0) return 1;
+        if (strncmp(p, "SUMMARY: AddressSanitizer", 25) == 0) return 1;
+        if (strncmp(p, "SUMMARY: UndefinedBehaviorSanitizer", 34) == 0) return 1;
+    }
+    return 0;
+}
+
+/*
+ * Run ONE case in an ISOLATED CHILD PROCESS and capture the outcome.
+ *
+ * The child executes the REAL production lexer through the REAL public
+ * API (lex()) on the REAL input bytes, with the REAL initialization
+ * route.  If the production path raises, the child terminates through
+ * the production diagnostic authority and the parent observes that
+ * termination.
+ *
+ * The child writes its token count to a dedicated pipe so the parent can
+ * tell "the malformed input produced a token" (which must NOT satisfy a
+ * rejection requirement) from "the production path never produced a
+ * token".
+ *
+ * Returns 0 when the observation was made, nonzero when the isolated
+ * execution could not be performed at all.
+ */
+static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
+{
+    size_t n = (c->logical_len >= 0) ? (size_t)c->logical_len : strlen(c->src);
+    size_t extent = (c->expect_alloc_extent < 0) ? n + 1
+                    : (c->expect_alloc_extent == 0) ? n
+                    : (size_t)c->expect_alloc_extent;
+    int status_pipe[2];
+    int err_pipe[2];
+    pid_t pid;
+    int status = 0;
+    ssize_t nread;
+    int total = 0;
+
+    memset(obs, 0, sizeof(*obs));
+    obs->outcome = DGO_INVALID_OBSERVATION;
+    obs->validity = OBS_INVALID;
+    obs->exit_status = -1;
+    snprintf(obs->subject_id, sizeof(obs->subject_id), "%s", c->id);
+
+    if (pipe(status_pipe) != 0) return 2;
+    if (pipe(err_pipe) != 0) {
+        close(status_pipe[0]);
+        close(status_pipe[1]);
+        return 2;
+    }
+
+    pid = fork();
+    if (pid < 0) {
+        close(status_pipe[0]); close(status_pipe[1]);
+        close(err_pipe[0]);   close(err_pipe[1]);
+        return 2;
+    }
+
+    if (pid == 0) {
+        /* ---- THE CHILD ---- */
+        char *buf;
+        Lexer l;
+        Lexeme tok;
+        int rc = 0;
+        int tok_count = 0;
+        char report[16];
+
+        close(status_pipe[0]);
+        close(err_pipe[0]);
+        /* Redirect the child's stderr into the capture pipe so the
+         * production diagnostic is captured, not inherited. */
+        dup2(err_pipe[1], STDERR_FILENO);
+        close(err_pipe[1]);
+
+        buf = (char *)malloc(extent);
+        if (buf == NULL) _exit(70);
+        memset(buf, 0, extent);
+        if (n > 0) memcpy(buf, c->src, n);
+        if (extent > n) buf[n] = '\0';
+
+        memset(&l, 0, sizeof(l));
+        lexInit(&l, buf, 0);
+        if (c->init_route == 1) {
+            lexPushString(&l, (char *)"eof-qual", buf, (s64)n);
+        }
+
+        /*
+         * Drive the REAL production lexer.  If the production path
+         * raises, this process never returns from lex() and the
+         * production diagnostic authority terminates it.
+         */
+        while ((rc = lex(&l, &tok)) > 0) {
+            tok_count++;
+        }
+
+        /* Report the token count back to the parent so the parent can
+         * distinguish "a malformed token was emitted" from "no token". */
+        snprintf(report, sizeof(report), "%d\n", tok_count);
+        if (write(status_pipe[1], report, strlen(report)) < 0) {
+            /* The parent may already have gone away; nothing to do. */
+        }
+        close(status_pipe[1]);
+        _exit(0);
+    }
+
+    /* ---- THE PARENT ---- */
+    close(status_pipe[1]);
+    close(err_pipe[1]);
+
+    /* Collect the child's captured stderr.  The pipe is drained until
+     * EOF, so a large diagnostic cannot deadlock the child. */
+    for (;;) {
+        char chunk[256];
+        nread = read(err_pipe[0], chunk, sizeof(chunk));
+        if (nread <= 0) break;
+        if (total + nread < DIAG_MAX_CAPTURE) {
+            memcpy(obs->text + total, chunk, (size_t)nread);
+        }
+        total += (int)nread;
+    }
+    obs->text_len = (total < DIAG_MAX_CAPTURE) ? total : DIAG_MAX_CAPTURE - 1;
+    obs->text[obs->text_len] = '\0';
+    close(err_pipe[0]);
+
+    /* Read the child's token-count report. */
+    {
+        char report[16];
+        int rlen = 0;
+        while (rlen < (int)sizeof(report) - 1) {
+            nread = read(status_pipe[0], report + rlen, sizeof(report) - 1 - (size_t)rlen);
+            if (nread <= 0) break;
+            rlen += (int)nread;
+        }
+        report[rlen] = '\0';
+        obs->token_emitted = (rlen > 0 && atoi(report) > 0) ? 1 : 0;
+    }
+    close(status_pipe[0]);
+
+    /* Wait for the child, distinguishing a normal exit from a
+     * signalled termination. */
+    while (waitpid(pid, &status, 0) < 0) {
+        /* EINTR: retry. */
+    }
+
+    obs->sanitizer_finding = diagHasSanitizerFinding(obs->text, obs->text_len);
+    obs->expected_diagnostic_present =
+        (obs->text_len > 0 &&
+         strstr(obs->text, EXPECTED_DIAGNOSTIC_DISCRIMINATOR) != NULL) ? 1 : 0;
+
+    if (WIFSIGNALED(status)) {
+        obs->signalled = 1;
+        obs->terminating_signal = WTERMSIG(status);
+        obs->outcome = DGO_SIGNALLED;
+        obs->validity = OBS_OBSERVED;
+        return 0;
+    }
+    if (!WIFEXITED(status)) {
+        obs->outcome = DGO_INVALID_OBSERVATION;
+        obs->validity = OBS_INVALID;
+        return 0;
+    }
+
+    obs->exit_status = WEXITSTATUS(status);
+    if (obs->exit_status == 0) {
+        obs->outcome = DGO_SUCCESSFUL_OBSERVATION;
+        obs->validity = OBS_OBSERVED;
+        return 0;
+    }
+
+    /*
+     * A nonzero exit is a rejection ONLY when the expected production
+     * diagnostic was actually emitted.  A generic nonzero exit without
+     * the diagnostic is a DIFFERENT outcome and must not qualify.
+     */
+    if (obs->expected_diagnostic_present && !obs->sanitizer_finding) {
+        obs->outcome = DGO_DIAGNOSTIC_REJECTION;
+    } else {
+        obs->outcome = DGO_GENERIC_FAILURE;
+    }
+    obs->validity = OBS_OBSERVED;
+    return 0;
+}
+
+/*
+ * THE OUTCOME-AWARE ACCEPTANCE DECISION.
+ *
+ * This is the decision that judges an ISOLATED diagnostic observation.
+ * It is a PURE function so that its sensitivity can be tested with
+ * adverse observations, exactly like eofOracleAccepts().
+ *
+ * The decision REJECTS:
+ *
+ *   - a silent successful acceptance (the malformed input produced a
+ *     token and the process exited cleanly);
+ *   - a generic nonzero exit without the required diagnostic;
+ *   - the wrong diagnostic;
+ *   - an unexpected signal or crash;
+ *   - a sanitizer finding, even when the expected diagnostic text is
+ *     also present;
+ *   - a missing or invalid observation;
+ *   - an expected diagnostic accompanied by an invalid termination
+ *     outcome;
+ *   - a diagnostic attributed to the wrong case or subject (the
+ *     subject identity must match).
+ */
+static int diagOracleAccepts(const diag_observation_t *o,
+                              const char *expected_discriminator,
+                              const char *expected_subject_id)
+{
+    if (!o) return 0;
+    if (o->validity != OBS_OBSERVED) return 0;
+    if (o->sanitizer_finding) return 0;
+    if (o->signalled) return 0;
+    if (o->outcome != DGO_DIAGNOSTIC_REJECTION) return 0;
+    if (!o->expected_diagnostic_present) return 0;
+    if (expected_discriminator && expected_discriminator[0]) {
+        if (strstr(o->text, expected_discriminator) == NULL) return 0;
+    }
+    /* A malformed input that still produced a token must NOT be
+     * accepted as a rejection. */
+    if (o->token_emitted) return 0;
+    /* The observation must be attributed to the expected subject. */
+    if (expected_subject_id && expected_subject_id[0]) {
+        if (strcmp(o->subject_id, expected_subject_id) != 0) return 0;
+    }
+    return 1;
+}
 
 /*
  * One expected token: its KIND, its LENGTH and, since
@@ -343,12 +677,133 @@ static const eof_case_t EOF_CASES[] = {
  */
 static const eof_case_t EOF07_CASE = {
     "EOF07_unterminated_string", "\"abc", -1,
-    {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
      {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-    1, 1, 4, 0, 1, "the truncated construct must be diagnosed or rejected; production silently accepts it", -1, 0, 1, 0
+    0, 1, 4, 0, 1, "the truncated construct must be diagnosed or rejected; no string token may be emitted", -1, 0, 1, 0
 };
 
 static int NUM_CASES = (int)(sizeof(EOF_CASES) / sizeof(EOF_CASES[0]));
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W1.4/W4.2):
+ * THE STRING WITNESS ROSTER (STR01-STR12).
+ *
+ * The roster is a SEPARATE, EXPLICITLY REQUIRED sub-roster.  The
+ * original ELEVEN-case EOF inventory is NOT changed: the string cases
+ * are additional, and they are counted and reported separately.
+ *
+ * Each entry declares the EXACT bytes, the EXPLICIT logical length, the
+ * ALLOCATION EXTENT and the INITIALIZATION ROUTE, so that the input
+ * that reaches production is the input the case declares.
+ *
+ * The valid-string expectations are grounded in the INCUMBENT lexer
+ * contract, not in the output of a corrected subject:
+ *
+ *   - a terminated string produces exactly ONE TK_STR token;
+ *   - the token length is the number of escape-DECODED body bytes;
+ *   - the token content is the escape-decoded body;
+ *   - the token's first column is 1 (the opening quote is the first byte);
+ *   - the final cursor is the logical input length.
+ *
+ * The malformed-string cases declare NO token expectation at all: their
+ * contract is the isolated DIAGNOSTIC REJECTION, judged by
+ * diagOracleAccepts().
+ */
+static const eof_case_t STR_CASES[] = {
+    /* STR01: the EMPTY terminated string.  An empty terminated string
+     * is VALID: the defect is termination, not emptiness. */
+    { "STR01_empty_valid_string", "\"\"", 2,
+      {{769,0,"",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 2, 0, 1, "empty terminated string is valid: one zero-length TK_STR", -1, 0, 0, 0 },
+
+    /* STR02: an ordinary terminated string. */
+    { "STR02_ordinary_valid_string", "\"abc\"", 5,
+      {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 5, 0, 1, "one TK_STR of length 3 with content abc", -1, 0, 0, 0 },
+
+    /* STR03: the closing delimiter is the FINAL logical input byte. */
+    { "STR03_terminator_at_eof", "\"abc\"", 5,
+      {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 5, 0, 1, "the closing delimiter at the last byte is accepted without an invalid read", -1, 0, 0, 0 },
+
+    /* STR04: the opening delimiter is immediately followed by EOF. */
+    { "STR04_opening_quote_at_eof", "\"", 1,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 1, 0, 1, "an opening quote with no terminator must be diagnosed", -1, 0, 1, 0 },
+
+    /* STR05: the ORIGINAL EOF07 nonempty unterminated string.  It
+     * references and executes the same bytes as EOF07. */
+    { "STR05_unterminated_nonempty", "\"abc", 4,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 4, 0, 1, "the original EOF07 bytes must be diagnosed", -1, 0, 1, 0 },
+
+    /* STR06: an INCOMPLETE escape sequence at EOF. */
+    { "STR06_incomplete_escape_at_eof", "\"\\", 2,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 2, 0, 1, "an incomplete escape at EOF must be diagnosed", -1, 0, 1, 0 },
+
+    /* STR07: a SUPPORTED ESCAPED DELIMITER inside a valid string.  The
+     * escaped '"' must NOT terminate the string early.  The incumbent
+     * escape encoding for '"' is the two bytes backslash-quote. */
+    { "STR07_escaped_delimiter_valid", "\"a\\\"b\"", 6,
+      {{769,4,"a\\\"b",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 6, 0, 1, "the escaped delimiter is body content, not a terminator", -1, 0, 0, 0 },
+
+    /* STR08: a supported escaped delimiter followed by EOF with NO
+     * actual terminator. */
+    { "STR08_escaped_delimiter_then_eof", "\"a\\\"", 4,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 4, 0, 1, "an escaped delimiter does not satisfy the terminator requirement", -1, 0, 1, 0 },
+
+    /* STR09: a SENTINEL-FREE valid string through the length-aware
+     * production route.  The allocation extent EQUALS the logical
+     * length and there is NO trailing sentinel byte. */
+    { "STR09_sentinel_free_valid_string", "\"ab\"", 4,
+      {{769,2,"ab",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 4, 0, 1, "sentinel-free valid string: extent equals logical length", 0, 1, 0, 0 },
+
+    /* STR10: a SENTINEL-FREE unterminated string through the same
+     * length-aware production route. */
+    { "STR10_sentinel_free_unterminated", "\"ab", 3,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 3, 0, 1, "sentinel-free unterminated string: extent equals logical length", 0, 1, 1, 0 },
+
+    /* STR11: an EMBEDDED NUL before the required closing delimiter.
+     * The declared logical length is 3, so the whole declared extent
+     * reaches production; the incumbent embedded-NUL EOF semantics make
+     * the NUL the logical EOF, and the string is therefore unterminated
+     * and must be diagnosed. */
+    { "STR11_embedded_nul_unterminated", "\"a\0b", 3,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 3, 0, 1, "the embedded NUL is the incumbent logical EOF; the string is unterminated", 4, 1, 1, 0 },
+
+    /* STR12: a valid string FOLLOWED BY ANOTHER VALID TOKEN.  The
+     * token sequence and the cursor must both be conserved.
+     *
+     * The INCUMBENT cursor semantics are that the cursor stops AT the
+     * terminating NUL of the source buffer and does NOT advance past
+     * it: the identifier "x" is consumed and the cursor rests at the
+     * byte AFTER it, which is offset 5 in the 6-byte input (the final
+     * byte being the buffer's terminating NUL).  The expected cursor is
+     * therefore 5, not 6. */
+    { "STR12_valid_string_then_token", "\"ab\"x", 6,
+      {{769,2,"ab",0,0},{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      2, 1, 5, 0, 1, "the string token and the following identifier are both conserved", -1, 0, 0, 0 },
+};
+
+static int NUM_STR_CASES = (int)(sizeof(STR_CASES) / sizeof(STR_CASES[0]));
 
 /*
  * RED01 -- the durable sentinel-free regression witness.
@@ -526,7 +981,26 @@ static int eofOracleAccepts(const eof_case_t *c, const eof_observation_t *o)
      * NUL-terminated literal), the expected production length is that
      * literal length and the expected extent is that length + 1.
      */
-    if (c->logical_len >= 0 && o->production_logical_len != (long)c->logical_len) ok = 0;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.8):
+     * the declared logical length reaches PRODUCTION only on the
+     * length-aware route (lexPushString), which gives the production
+     * lexer a real LexFile whose src->len IS the production's own
+     * length context.  On the lexInit route there is no LexFile, so the
+     * production legitimately reports -1 ("no length context"), and
+     * requiring a numeric production length there would be asserting a
+     * property the route cannot have.
+     *
+     * The requirement is therefore: on the length-aware route the
+     * DECLARED logical length MUST equal the PRODUCTION logical
+     * length; on the sentinel-terminated route the production length
+     * MUST be absent.
+     */
+    if (c->init_route == 1) {
+        if (o->production_logical_len != (long)c->logical_len) ok = 0;
+    } else {
+        if (o->production_logical_len != -1) ok = 0;
+    }
     {
         long decl_len = (c->logical_len >= 0)
                             ? (long)c->logical_len
@@ -860,6 +1334,33 @@ static const char *const REQUIRED_CASES[] = {
 #define REQUIRED_CASE_COUNT ((int)(sizeof(REQUIRED_CASES) / sizeof(REQUIRED_CASES[0])))
 
 /*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.8/W4.6):
+ * THE REQUIRED STRING CASE INVENTORY.
+ *
+ * The ORIGINAL eleven-case EOF inventory above is NOT changed.  The
+ * string roster is a SEPARATE, EXPLICITLY REQUIRED sub-roster whose
+ * identities are frozen here, independently of the observed execution
+ * list, so that a missing, duplicated or unexpected string case is
+ * rejected by the same exact identity-set predicate.
+ */
+static const char *const REQUIRED_STRING_CASES[] = {
+    "STR01_empty_valid_string",
+    "STR02_ordinary_valid_string",
+    "STR03_terminator_at_eof",
+    "STR04_opening_quote_at_eof",
+    "STR05_unterminated_nonempty",
+    "STR06_incomplete_escape_at_eof",
+    "STR07_escaped_delimiter_valid",
+    "STR08_escaped_delimiter_then_eof",
+    "STR09_sentinel_free_valid_string",
+    "STR10_sentinel_free_unterminated",
+    "STR11_embedded_nul_unterminated",
+    "STR12_valid_string_then_token",
+};
+#define REQUIRED_STRING_CASE_COUNT \
+    ((int)(sizeof(REQUIRED_STRING_CASES) / sizeof(REQUIRED_STRING_CASES[0])))
+
+/*
  * The REQUIRED negative-control inventory (W4.2).
  *
  * The control identities are frozen here so that the qualification
@@ -883,6 +1384,15 @@ static char observed_controls[MAX_OBSERVED_CASES][64];
 static int observed_control_count = 0;
 
 /*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.8):
+ * The STRING case identities are observed in a SEPARATE inventory, so
+ * that the ORIGINAL eleven-case EOF inventory is never silently
+ * changed by the addition of the string sub-roster.
+ */
+static char observed_string_cases[MAX_OBSERVED_CASES][64];
+static int observed_string_case_count = 0;
+
+/*
  * The inventory comparison needs an ARRAY OF POINTERS to the identity
  * strings.  The observed identities are stored in a fixed 2D buffer, so
  * a pointer view over them is built here.  (Passing the 2D buffer
@@ -891,12 +1401,15 @@ static int observed_control_count = 0;
  */
 static const char *observed_case_ptrs[MAX_OBSERVED_CASES];
 static const char *observed_control_ptrs[MAX_OBSERVED_CASES];
+static const char *observed_string_case_ptrs[MAX_OBSERVED_CASES];
 
 static void buildObservedPtrs(void)
 {
     int i;
     for (i = 0; i < observed_case_count; i++) observed_case_ptrs[i] = observed_cases[i];
     for (i = 0; i < observed_control_count; i++) observed_control_ptrs[i] = observed_controls[i];
+    for (i = 0; i < observed_string_case_count; i++)
+        observed_string_case_ptrs[i] = observed_string_cases[i];
 }
 
 static void recordCase(const char *id)
@@ -912,6 +1425,19 @@ static void recordControl(const char *id)
     if (observed_control_count < MAX_OBSERVED_CASES) {
         snprintf(observed_controls[observed_control_count], sizeof(observed_controls[0]), "%s", id);
         observed_control_count++;
+    }
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.8):
+ * Record a STRING case identity into the SEPARATE string inventory.
+ */
+static void recordStringCase(const char *id)
+{
+    if (observed_string_case_count < MAX_OBSERVED_CASES) {
+        snprintf(observed_string_cases[observed_string_case_count],
+                 sizeof(observed_string_cases[0]), "%s", id);
+        observed_string_case_count++;
     }
 }
 
@@ -1100,37 +1626,155 @@ int main(void)
     }
 
     /*
-     * EOF07 -- the malformed-input case, executed through the SAME
-     * driver and judged by the SAME oracle.  Its diagnostic contract
-     * is adjudicated against the authoritative production contract.
+     * EOF07 -- the malformed-input case.
+     *
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.6):
+     * EOF07 is executed through the ISOLATED DIAGNOSTIC EXECUTION
+     * BOUNDARY and judged by the OUTCOME-AWARE oracle.
+     *
+     * The predecessor's EOF07 expectation simultaneously required
+     * "successful string-token emission", "clean EOF return" AND "a
+     * fatal diagnostic".  Those requirements are mutually exclusive, so
+     * the expectation was replaced by the RECOVERED actual
+     * malformed-input contract:
+     *
+     *   the production lexer MUST diagnose or reject the unterminated
+     *   string, and it MUST NOT emit a string token.
+     *
+     * The predecessor's historical silent-acceptance observation is
+     * preserved as immutable evidence in the predecessor's own evidence
+     * directory; the PERMANENT expectation now represents the required
+     * rejection, not the known historical defect.
+     *
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.7):
+     * every reported value below is DERIVED FROM THE CURRENT EXECUTION.
+     * Nothing is printed unconditionally.
      */
     {
         const eof_case_t *c = &EOF07_CASE;
-        eof_capture_t cap;
-        eof_observation_t obs;
-        int rc = eofRunCase(c, &cap, &obs);
-        if (rc != 0) return rc;
-        int ok = eofOracleAccepts(c, &obs);
-        recordCase(c->id);
-        printCase(c, &obs, ok);
-        /*
-         * The adjudication is reported EXPLICITLY.  The production
-         * behaviour is recorded truthfully: a string token was emitted
-         * and the terminal return was clean, while the authoritative
-         * contract requires a diagnostic or rejection.
-         */
-        printf("EOF07_CONTRACT=VIOLATED\n");
-        printf("EOF07_ACTUAL_TOKEN_EMISSION=STRING_TOKEN_KIND_769_LEN_%d\n", obs.lens[0]);
-        printf("EOF07_ACTUAL_TERMINAL_CLASS=TERMINAL_RC_%d\n", obs.terminal_rc);
-        printf("EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=NO\n");
-        printf("EOF07_ACTUAL_REJECTION_OBSERVED=NO\n");
-        printf("EOF07_HISTORICAL_DIAGNOSTIC_CLAIM=CONTRADICTED\n");
-        printf("EOF07_PRODUCTION_DEFECT_REPRODUCED=YES\n");
-        printf("EOF07_PRODUCTION_REPAIR_AUTHORIZED=NO\n");
-        if (!ok) {
+        diag_observation_t dob;
+        int rc = diagRunIsolated(c, &dob);
+        if (rc != 0) {
+            printf("EOF07_ISOLATED_EXECUTION_FAILED=%d\n", rc);
             failures++;
-            printf("CASE=%s REASON=DIAGNOSTIC_CONTRACT_VIOLATED\n", c->id);
+            recordCase(c->id);
+            printf("CASE=%s RESULT=FAIL REASON=ISOLATED_EXECUTION_FAILED\n", c->id);
+        } else {
+            int ok = diagOracleAccepts(&dob, EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                       c->id);
+            recordCase(c->id);
+            printf("DIAG_CASE=%s OUTCOME=%d EXIT_STATUS=%d SIGNALLED=%d "
+                   "SIGNAL=%d TOKEN_EMITTED=%d SANITIZER_FINDING=%d "
+                   "DIAGNOSTIC_PRESENT=%d OBS_VALIDITY=%d RESULT=%s\n",
+                   c->id, dob.outcome, dob.exit_status, dob.signalled,
+                   dob.terminating_signal, dob.token_emitted,
+                   dob.sanitizer_finding, dob.expected_diagnostic_present,
+                   dob.validity, ok ? "PASS" : "FAIL");
+            printf("EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=%s\n",
+                   dob.expected_diagnostic_present ? "YES" : "NO");
+            printf("EOF07_ACTUAL_REJECTION_OBSERVED=%s\n",
+                   (dob.outcome == DGO_DIAGNOSTIC_REJECTION) ? "YES" : "NO");
+            printf("EOF07_ACTUAL_TOKEN_EMISSION=%s\n",
+                   dob.token_emitted ? "MALFORMED_STRING_TOKEN_EMITTED"
+                                     : "NONE");
+            printf("EOF07_PRODUCTION_DIAGNOSTIC_EXECUTED=%s\n",
+                   dob.expected_diagnostic_present ? "YES" : "NO");
+            printf("EOF07_INVALID_SUCCESSFUL_STRING_TOKEN=%s\n",
+                   dob.token_emitted ? "PRESENT" : "ABSENT");
+            printf("EOF07_CONTRACT=%s\n", ok ? "SATISFIED" : "VIOLATED");
+            printf("EOF07_PRODUCTION_DEFECT_REPRODUCED=%s\n",
+                   ok ? "NO" : "YES");
+            if (!ok) {
+                failures++;
+                printf("CASE=%s REASON=DIAGNOSTIC_CONTRACT_VIOLATED\n", c->id);
+            }
         }
+    }
+
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W4.2):
+     * THE STRING WITNESS ROSTER.
+     *
+     * The VALID cases are executed through the ordinary in-process
+     * driver and judged by the ordinary oracle, so that exact token
+     * content, semantic payload, source position and cursor
+     * conservation are all asserted from the production token's own
+     * storage.
+     *
+     * The MALFORMED cases are executed through the ISOLATED DIAGNOSTIC
+     * EXECUTION BOUNDARY and judged by the OUTCOME-AWARE oracle: a
+     * malformed string must produce a real production diagnostic and
+     * must NOT produce a string token.
+     *
+     * The two sub-rosters are counted and reported SEPARATELY, so the
+     * original eleven-case EOF inventory is never silently changed.
+     */
+    {
+        int str_pass = 0;
+        int str_fail = 0;
+        int str_valid_executed = 0;
+        int str_valid_passed = 0;
+        int str_malformed_executed = 0;
+        int str_malformed_passed = 0;
+
+        for (i = 0; i < NUM_STR_CASES; i++) {
+            const eof_case_t *c = &STR_CASES[i];
+            int ok = 0;
+            if (c->diagnostic_required) {
+                /* The MALFORMED class: the contract is the isolated
+                 * production diagnostic rejection. */
+                diag_observation_t dob;
+                int rc = diagRunIsolated(c, &dob);
+                if (rc != 0) {
+                    printf("DIAG_CASE=%s RESULT=FAIL REASON=ISOLATED_EXECUTION_FAILED\n",
+                           c->id);
+                } else {
+                    ok = diagOracleAccepts(&dob, EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                           c->id);
+                    printf("DIAG_CASE=%s OUTCOME=%d EXIT_STATUS=%d SIGNALLED=%d "
+                           "SIGNAL=%d TOKEN_EMITTED=%d SANITIZER_FINDING=%d "
+                           "DIAGNOSTIC_PRESENT=%d OBS_VALIDITY=%d RESULT=%s\n",
+                           c->id, dob.outcome, dob.exit_status, dob.signalled,
+                           dob.terminating_signal, dob.token_emitted,
+                           dob.sanitizer_finding, dob.expected_diagnostic_present,
+                           dob.validity, ok ? "PASS" : "FAIL");
+                    str_malformed_executed++;
+                    if (ok) str_malformed_passed++;
+                }
+            } else {
+                /* The VALID class: the ordinary tokenization contract. */
+                eof_capture_t cap;
+                eof_observation_t obs;
+                int rc = eofRunCase(c, &cap, &obs);
+                if (rc != 0) {
+                    printf("CASE=%s RESULT=FAIL REASON=DRIVER_FAILED\n", c->id);
+                } else {
+                    ok = eofOracleAccepts(c, &obs);
+                    printCase(c, &obs, ok);
+                    str_valid_executed++;
+                    if (ok) str_valid_passed++;
+                }
+            }
+            recordStringCase(c->id);
+            if (ok) {
+                str_pass++;
+            } else {
+                str_fail++;
+                failures++;
+                printf("CASE=%s REASON=%s\n", c->id,
+                       c->diagnostic_required ? "DIAGNOSTIC_CONTRACT_VIOLATED"
+                                              : "EXPECTATION_MISMATCH");
+            }
+        }
+
+        printf("STRING_CASE_COUNT_EXPECTED=%d\n", NUM_STR_CASES);
+        printf("STRING_CASE_COUNT_EXECUTED=%d\n", str_valid_executed + str_malformed_executed);
+        printf("STRING_CASE_COUNT_PASSED=%d\n", str_pass);
+        printf("STRING_VALID_CASE_COUNT_EXPECTED=%d\n", str_valid_executed);
+        printf("STRING_VALID_CASE_COUNT_PASSED=%d\n", str_valid_passed);
+        printf("STRING_MALFORMED_CASE_COUNT_EXPECTED=%d\n", NUM_STR_CASES - str_valid_executed);
+        printf("STRING_MALFORMED_CASE_COUNT_PASSED=%d\n", str_malformed_passed);
+        printf("STRING_CASE_FAILURES=%d\n", str_fail);
     }
 
     /*
@@ -1245,9 +1889,54 @@ int main(void)
         adv = pristine; adv.terminal_rc = 42;
         qredControl(&st, "QRED03", "incorrect terminal return classification", base, &pristine, &adv);
 
-        /* QRED04: missing required diagnostic observation. */
-        adv = synthetic_diag; adv.diagnostic_validity = OBS_NOT_OBSERVED;
-        qredControl(&st, "QRED04", "missing required diagnostic observation", diag_base, &synthetic_diag, &adv);
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.8):
+         * QRED04 -- "missing required diagnostic observation".
+         *
+         * The DIAGNOSTIC observation now lives in the OUTCOME-AWARE
+         * observation (diag_observation_t), captured through the
+         * ISOLATED DIAGNOSTIC EXECUTION BOUNDARY, not in the in-process
+         * token observation.  QRED04 therefore exercises the
+         * outcome-aware oracle: the PRISTINE diagnostic observation must
+         * be ACCEPTED, the adverse observation with the diagnostic
+         * observation REMOVED must be REJECTED, and the pristine
+         * observation must be ACCEPTED again after restoration.
+         *
+         * The counters below are DERIVED FROM THE ACTUAL PREDICATE
+         * RESULTS; they are never assigned by a fixed arithmetic
+         * increment (W2.9).
+         */
+        {
+            diag_observation_t dpristine;
+            diag_observation_t dadv;
+            int dpr, dar, drr;
+            memset(&dpristine, 0, sizeof(dpristine));
+            if (diagRunIsolated(&EOF07_CASE, &dpristine) != 0) {
+                dpristine.outcome = DGO_INVALID_OBSERVATION;
+                dpristine.validity = OBS_INVALID;
+            }
+            dadv = dpristine;
+            /* The required diagnostic observation is MISSING. */
+            dadv.expected_diagnostic_present = 0;
+            dadv.outcome = DGO_SUCCESSFUL_OBSERVATION;
+            dadv.exit_status = 0;
+
+            dpr = diagOracleAccepts(&dpristine,
+                       EXPECTED_DIAGNOSTIC_DISCRIMINATOR, EOF07_CASE.id);
+            dar = diagOracleAccepts(&dadv,
+                       EXPECTED_DIAGNOSTIC_DISCRIMINATOR, EOF07_CASE.id);
+            drr = diagOracleAccepts(&dpristine,
+                       EXPECTED_DIAGNOSTIC_DISCRIMINATOR, EOF07_CASE.id);
+            st.controls++;
+            recordControl("QRED04");
+            if (dar == 0) st.rejected++;
+            if (dpr == 1 && drr == 1) st.restored++;
+            if (dpr != 1 || drr != 1) st.invalid_obs++;
+            printf("QRED_CONTROL=QRED04 PRISTINE=%d ADVERSE=%d RESTORED=%d "
+                   "EXPECT_ADVERSE=REJECTED RESULT=%s DESC=missing required diagnostic observation\n",
+                   dpr, dar, drr,
+                   (dar == 0 && dpr == 1 && drr == 1) ? "PASS" : "FAIL");
+        }
 
         /* QRED05: the repeated EOF was not invoked. */
         adv = pristine; adv.repeat_count = 0;
@@ -1476,32 +2165,263 @@ int main(void)
     }
 
     /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.5):
+     * THE DIAGNOSTIC ORACLE NEGATIVE CONTROLS (DNEG01..DNEG08).
+     *
+     * These are SYNTHETIC adverse observations handed to the SAME pure
+     * decision function that judges the real production diagnostic
+     * observation.  They are clearly distinguished from actual
+     * production executions: no production memory defect is introduced
+     * to manufacture a sanitizer observation.
+     *
+     * The PRISTINE baseline is the REAL production diagnostic
+     * observation captured for EOF07.  Each control MUTATES that
+     * baseline in exactly one way and requires the oracle to REJECT it;
+     * the control then RESTORES the baseline and requires the oracle to
+     * ACCEPT it again.
+     */
+    {
+        diag_observation_t pristine;
+        diag_observation_t adv;
+        int dneg_pass = 0;
+        int dneg_fail = 0;
+        int restored_ok = 0;
+        static const char *const DNEG_IDS[] = {
+            "DNEG01", "DNEG02", "DNEG03", "DNEG04",
+            "DNEG05", "DNEG06", "DNEG07", "DNEG08",
+        };
+        const int DNEG_COUNT = (int)(sizeof(DNEG_IDS) / sizeof(DNEG_IDS[0]));
+
+        /* The PRISTINE baseline is the REAL production observation. */
+        memset(&pristine, 0, sizeof(pristine));
+        if (diagRunIsolated(&EOF07_CASE, &pristine) != 0) {
+            pristine.outcome = DGO_INVALID_OBSERVATION;
+            pristine.validity = OBS_INVALID;
+        }
+
+        for (i = 0; i < DNEG_COUNT; i++) {
+            const char *id = DNEG_IDS[i];
+            int pristine_accepted = diagOracleAccepts(&pristine,
+                                EXPECTED_DIAGNOSTIC_DISCRIMINATOR, EOF07_CASE.id);
+            adv = pristine;
+
+            switch (i) {
+                case 0: /* DNEG01: silent successful acceptance. */
+                    adv.outcome = DGO_SUCCESSFUL_OBSERVATION;
+                    adv.exit_status = 0;
+                    adv.expected_diagnostic_present = 0;
+                    adv.token_emitted = 1;
+                    adv.text[0] = '\0';
+                    adv.text_len = 0;
+                    break;
+                case 1: /* DNEG02: generic nonzero exit, no diagnostic. */
+                    adv.outcome = DGO_GENERIC_FAILURE;
+                    adv.exit_status = 1;
+                    adv.expected_diagnostic_present = 0;
+                    adv.token_emitted = 0;
+                    break;
+                case 2: /* DNEG03: the WRONG diagnostic. */
+                    adv.outcome = DGO_DIAGNOSTIC_REJECTION;
+                    adv.exit_status = 1;
+                    adv.expected_diagnostic_present = 0;
+                    adv.token_emitted = 0;
+                    snprintf(adv.text, sizeof(adv.text),
+                             "ERROR: Unterminated char const");
+                    adv.text_len = (int)strlen(adv.text);
+                    break;
+                case 3: /* DNEG04: an unexpected signal / crash. */
+                    adv.outcome = DGO_SIGNALLED;
+                    adv.signalled = 1;
+                    adv.terminating_signal = 11;
+                    adv.exit_status = -1;
+                    adv.expected_diagnostic_present = 0;
+                    adv.token_emitted = 0;
+                    break;
+                case 4: /* DNEG05: a sanitizer finding WITH the expected
+                         * diagnostic text. */
+                    adv.outcome = DGO_DIAGNOSTIC_REJECTION;
+                    adv.exit_status = 1;
+                    adv.expected_diagnostic_present = 1;
+                    adv.sanitizer_finding = 1;
+                    adv.token_emitted = 0;
+                    snprintf(adv.text, sizeof(adv.text),
+                             "ERROR: AddressSanitizer: heap-buffer-overflow\n"
+                             "%s", EXPECTED_DIAGNOSTIC_DISCRIMINATOR);
+                    adv.text_len = (int)strlen(adv.text);
+                    break;
+                case 5: /* DNEG06: a missing or invalid observation. */
+                    adv.outcome = DGO_INVALID_OBSERVATION;
+                    adv.validity = OBS_INVALID;
+                    adv.exit_status = -1;
+                    adv.expected_diagnostic_present = 0;
+                    adv.token_emitted = 0;
+                    break;
+                case 6: /* DNEG07: the expected diagnostic text with an
+                         * INVALID termination outcome. */
+                    adv.outcome = DGO_SUCCESSFUL_OBSERVATION;
+                    adv.exit_status = 0;
+                    adv.expected_diagnostic_present = 1;
+                    adv.token_emitted = 0;
+                    snprintf(adv.text, sizeof(adv.text), "%s",
+                             EXPECTED_DIAGNOSTIC_DISCRIMINATOR);
+                    adv.text_len = (int)strlen(adv.text);
+                    break;
+                default: /* DNEG08: the diagnostic is attributed to the
+                          * WRONG case / subject. */
+                    adv.outcome = DGO_DIAGNOSTIC_REJECTION;
+                    adv.exit_status = 1;
+                    adv.expected_diagnostic_present = 1;
+                    adv.token_emitted = 0;
+                    snprintf(adv.subject_id, sizeof(adv.subject_id),
+                             "WRONG_SUBJECT");
+                    snprintf(adv.text, sizeof(adv.text), "%s",
+                             EXPECTED_DIAGNOSTIC_DISCRIMINATOR);
+                    adv.text_len = (int)strlen(adv.text);
+                    break;
+            }
+
+            {
+                int adverse_accepted = diagOracleAccepts(&adv,
+                                    EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                    EOF07_CASE.id);
+                int restored_accepted = diagOracleAccepts(&pristine,
+                                    EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                    EOF07_CASE.id);
+                int ok = (!adverse_accepted) && restored_accepted;
+                recordControl(id);
+                printf("DIAG_CONTROL=%s PRISTINE=%d ADVERSE=%d RESTORED=%d "
+                       "EXPECT_ADVERSE=REJECTED RESULT=%s\n",
+                       id, pristine_accepted, adverse_accepted,
+                       restored_accepted, ok ? "PASS" : "FAIL");
+                if (ok) {
+                    dneg_pass++;
+                } else {
+                    dneg_fail++;
+                    failures++;
+                }
+                if (restored_accepted) restored_ok++;
+            }
+        }
+
+        printf("DIAGNOSTIC_CONTROL_COUNT_EXPECTED=%d\n", DNEG_COUNT);
+        printf("DIAGNOSTIC_CONTROL_COUNT_EXECUTED=%d\n", DNEG_COUNT);
+        printf("DIAGNOSTIC_CONTROL_COUNT_PASSED=%d\n", dneg_pass);
+        printf("DIAGNOSTIC_CONTROL_COUNT_FAILED=%d\n", dneg_fail);
+        printf("DIAGNOSTIC_CONTROL_RESTORED_ACCEPTED=%d\n", restored_ok);
+        printf("DIAGNOSTIC_CONTROLS_RESULT=%s\n",
+               (dneg_fail == 0 && restored_ok == DNEG_COUNT) ? "PASS" : "FAIL");
+    }
+
+    /*
      * THE COMPLETE INVENTORY VALIDATION (W4.1/W4.3).
      *
      * The qualification decision is FAIL-CLOSED: an incomplete or
      * inconsistent execution CANNOT become a PASS.  The observed case
      * identities are compared against the FROZEN required inventory.
+     *
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.8):
+     * the CONTROL inventory is now validated with the SAME EXACT
+     * IDENTITY-SET predicate that the CASE inventory uses, not with a
+     * cardinality comparison.  COUNT_EQUAL != IDENTITY_SET_EQUAL: a
+     * control inventory with the right number of entries but a
+     * duplicated or replaced identity must be REJECTED.
+     *
+     * The required control inventory is the concatenation of the
+     * original QRED01..QRED16 identities and the newly introduced
+     * diagnostic control identities DNEG01..DNEG08.  Both are frozen
+     * independently of the observed execution list.
      */
     {
         const char *reason = "OK";
+        const char *creason = "OK";
+        int ok;
+        int cok;
         buildObservedPtrs();
-        int ok = eofInventoryAccepts(observed_case_ptrs, observed_case_count,
-                                      REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason);
+        ok = eofInventoryAccepts(observed_case_ptrs, observed_case_count,
+                                  REQUIRED_CASES, REQUIRED_CASE_COUNT, &reason);
         printf("EOF_OBSERVED_CASE_COUNT=%d\n", observed_case_count);
         printf("EOF_REQUIRED_CASE_COUNT=%d\n", REQUIRED_CASE_COUNT);
         printf("EOF_OBSERVED_CONTROL_COUNT=%d\n", observed_control_count);
         printf("EOF_REQUIRED_CONTROL_COUNT=%d\n", REQUIRED_CONTROL_COUNT);
+        printf("EOF_CASE_COUNT_MATCH=%s\n",
+               observed_case_count == REQUIRED_CASE_COUNT ? "YES" : "NO");
         printf("EOF_CASE_INVENTORY_RESULT=%s\n", ok ? "PASS" : "FAIL");
         printf("EOF_CASE_INVENTORY_REASON=%s\n", reason);
         if (!ok) {
             failures++;
             printf("EOF_CASE_INVENTORY_REASON_CODE=%s\n", reason);
         }
-        if (observed_control_count != REQUIRED_CONTROL_COUNT) {
-            failures++;
-            printf("EOF_CONTROL_INVENTORY_RESULT=FAIL\n");
-        } else {
-            printf("EOF_CONTROL_INVENTORY_RESULT=PASS\n");
+
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01
+         * (W2.8): the STRING case inventory is validated with the SAME
+         * EXACT identity-set predicate, independently of the original
+         * eleven-case EOF inventory.
+         */
+        {
+            const char *sreason = "OK";
+            int sok = eofInventoryAccepts(observed_string_case_ptrs,
+                                          observed_string_case_count,
+                                          REQUIRED_STRING_CASES,
+                                          REQUIRED_STRING_CASE_COUNT, &sreason);
+            printf("STRING_OBSERVED_CASE_COUNT=%d\n", observed_string_case_count);
+            printf("STRING_REQUIRED_CASE_COUNT=%d\n", REQUIRED_STRING_CASE_COUNT);
+            printf("STRING_CASE_COUNT_MATCH=%s\n",
+                   observed_string_case_count == REQUIRED_STRING_CASE_COUNT ? "YES" : "NO");
+            printf("STRING_CASE_IDENTITY_SET_MATCH=%s\n", sok ? "YES" : "NO");
+            printf("STRING_CASE_INVENTORY_RESULT=%s\n", sok ? "PASS" : "FAIL");
+            printf("STRING_CASE_INVENTORY_REASON=%s\n", sreason);
+            if (!sok) {
+                failures++;
+                printf("STRING_CASE_INVENTORY_REASON_CODE=%s\n", sreason);
+            }
+        }
+
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01
+         * (W2.8): the CONTROL inventory uses the EXACT identity-set
+         * predicate.  The required set is the original QRED identities
+         * plus the newly frozen diagnostic control identities.
+         */
+        {
+            static const char *const DIAG_CONTROL_IDS[] = {
+                "DNEG01", "DNEG02", "DNEG03", "DNEG04",
+                "DNEG05", "DNEG06", "DNEG07", "DNEG08",
+            };
+            const int DIAG_CONTROL_COUNT =
+                (int)(sizeof(DIAG_CONTROL_IDS) / sizeof(DIAG_CONTROL_IDS[0]));
+            const int TOTAL_REQUIRED_CONTROLS =
+                REQUIRED_CONTROL_COUNT + DIAG_CONTROL_COUNT;
+            static const char *all_required_controls[
+                REQUIRED_CONTROL_COUNT + 8];
+            int k;
+
+            for (k = 0; k < REQUIRED_CONTROL_COUNT; k++) {
+                all_required_controls[k] = REQUIRED_CONTROLS[k];
+            }
+            for (k = 0; k < DIAG_CONTROL_COUNT; k++) {
+                all_required_controls[REQUIRED_CONTROL_COUNT + k] =
+                    DIAG_CONTROL_IDS[k];
+            }
+
+            printf("EOF_ORACLE_CONTROL_COUNT_EXPECTED=%d\n",
+                   REQUIRED_CONTROL_COUNT);
+            printf("EOF_DIAGNOSTIC_CONTROL_COUNT_EXPECTED=%d\n",
+                   DIAG_CONTROL_COUNT);
+            printf("EOF_REQUIRED_CONTROL_COUNT=%d\n", TOTAL_REQUIRED_CONTROLS);
+            printf("EOF_CONTROL_COUNT_MATCH=%s\n",
+                   observed_control_count == TOTAL_REQUIRED_CONTROLS ? "YES" : "NO");
+            cok = eofInventoryAccepts(observed_control_ptrs,
+                                       observed_control_count,
+                                       all_required_controls,
+                                       TOTAL_REQUIRED_CONTROLS, &creason);
+            printf("EOF_CONTROL_IDENTITY_SET_MATCH=%s\n", cok ? "YES" : "NO");
+            printf("EOF_CONTROL_INVENTORY_RESULT=%s\n", cok ? "PASS" : "FAIL");
+            printf("EOF_CONTROL_INVENTORY_REASON=%s\n", creason);
+            if (!cok) {
+                failures++;
+                printf("EOF_CONTROL_INVENTORY_REASON_CODE=%s\n", creason);
+            }
         }
     }
 

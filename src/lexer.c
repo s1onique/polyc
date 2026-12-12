@@ -19,6 +19,37 @@
 #include "prsutil.h"
 #include "util.h"
 
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.10):
+ *
+ * THE SOURCE-OBJECT BINDING MARKER.
+ *
+ * The permanent EOF qualification compiles THIS production translation
+ * unit into a dedicated sanitizer-instrumented object and must prove
+ * that the object it links is the object it compiled from the SELECTED
+ * source.  A test-only object-override seam existed, and an object
+ * unrelated to the selected source could satisfy the structural
+ * instrumentation checks.
+ *
+ * The bounded provenance mechanism is a compile-time digest marker: the
+ * qualification target passes the SHA-256 of the SELECTED source in the
+ * macro below, and the object carries that digest as an ordinary data
+ * symbol.  The target then independently recomputes the digest of the
+ * selected source and requires the object to carry the SAME digest.  An
+ * instrumented object with an unproven or mismatched source identity
+ * therefore cannot qualify the selected production source.
+ *
+ * When the macro is not defined (the ordinary production build), the
+ * marker is an empty string and this translation unit is byte-for-byte
+ * the ordinary production behaviour: no lexer state, no token, no
+ * diagnostic and no control flow depends on it.
+ */
+#ifdef ECC_QUAL_LEXER_SOURCE_SHA256
+const char ecc_qual_lexer_source_binding[] = ECC_QUAL_LEXER_SOURCE_SHA256;
+#else
+const char ecc_qual_lexer_source_binding[] = "";
+#endif
+
 typedef struct {
     char *name;
     int kind;
