@@ -197,6 +197,29 @@ typedef struct {
      * A value of 0 means "the ordinary production flags".
      */
     int lexer_flags;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.3, OBS04 repair): WHETHER THE CHILD WRITES THE OPB_INIT
+     * RECORD.
+     *
+     * The OPB_INIT record is written BY THE CHILD, because the parent
+     * must learn that the child actually REACHED the production lexer.
+     * That made the "observation was never initialized" state
+     * unreachable through the COLLECTOR: the collector's own child
+     * branch writes OPB_INIT before the child calls lex(), so even a
+     * child that reports nothing at all still leaves a well-formed
+     * [OPB_INIT] stream, which the reader classifies as INCOMPLETE
+     * rather than UNINITIALIZED.
+     *
+     * A value of 0 means "the child writes OPB_INIT" (the ordinary
+     * production path).  A value of 1 SUPPRESSES that write, so the
+     * uninitialized state becomes reachable at the COLLECTOR boundary
+     * and the acceptance predicate can be observed to fail closed on
+     * it.  This is a QUALIFICATION-HARNESS control only: it selects
+     * which records the harness's own child emits, and it never alters
+     * any production behaviour.
+     */
+    int suppress_obs_init;
 } eof_case_t;
 
 /*
@@ -925,7 +948,8 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
          * reported anything".  The OPB_INIT record is written first and
          * carries the subject identity and the protocol version.
          */
-        {
+        if (!c->suppress_obs_init &&
+            getenv("W1PROBE_SUPPRESS_OBS_INIT") == NULL) {
             int ver = OPB_PROTOCOL_VERSION;
             int idlen = (int)strlen(c->id);
             if (idlen > (int)sizeof(init_payload) - 8) idlen = (int)sizeof(init_payload) - 8;
