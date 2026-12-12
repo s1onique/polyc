@@ -1,0 +1,48 @@
+# W4.4 THE ACTUAL DIAGNOSTIC-RENDERING WITNESS.
+#
+# THE ROUTE.  src/cctrl.c renders the offending source line by
+# re-lexing it with the production lexer in the permissive mode:
+#
+#     int safer_lexer_flags =
+#         CCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE;
+#     int current_lexer_flags = cc->lexer_ ? cc->lexer_->flags : 0;
+#     lexInit(&l, (char *)line_buffer, safer_lexer_flags|current_lexer_flags);
+#     while (lex(&l,&tok)) { ... }
+#
+# The renderer is reached from a diagnostic that the STRICT production
+# lexer has already raised.  The requirement is therefore: the
+# renderer's re-lex of a MALFORMED line must not itself raise and
+# recursively terminate the diagnostic.
+#
+# THE RECURSION HAZARD.  In the strict mode, lexString() raises
+# "Unterminated string" for a truncated scan and raises
+# "Invalid escape character" for an unrecognised escape.  If the
+# renderer's re-lex ran in the strict mode, the renderer's re-lex would
+# raise while rendering a diagnostic, which would abort the
+# diagnostic.  CCF_PERMISSIVE is precisely what prevents that.
+#
+# THE WITNESS.  PERM05 uses the source bytes "\q" -- the exact class
+# of malformed escape the renderer's own comment names.  The flags are
+# passed VERBATIM to the production lexInit(), so the witness exercises
+# the renderer's real route rather than a synthetic invocation.
+#
+# MEASURED BEFORE AND AFTER.
+MEASUREMENT\tBEFORE_THIS_ACT\tAFTER_THIS_ACT\tSOURCE
+RENDERER_ROUTE_FLAGS\tCCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE\tUNCHANGED\tsrc/cctrl.c, safer_lexer_flags
+PRODUCTION_RENDERER_SOURCE\tUNCHANGED -- src/cctrl.c was NOT edited by this ACT\tUNCHANGED\tthe src/ diff for this ACT
+MALFORMED_ESCAPE_IN_RENDERER_ROUTE\tRAISES "Invalid escape character" in the strict mode\tABSORBED LITERALLY in the permissive mode\tsrc/lexer.c lexString(), the CCF_PERMISSIVE default branch
+OBSERVED_TOKEN\tTOKENS=1 KIND0=769 LEN0=2 TEXT0=[\\q] CURSOR=4\tTOKENS=1 KIND0=769 LEN0=2 TEXT0=[\\q] CURSOR=4\tCASE=PERM05_diagnostic_rendering_route
+OBSERVED_TERMINAL_RC\t0\t0\tCASE=PERM05_diagnostic_rendering_route
+RECURSIVE_DIAGNOSTIC_TERMINATION\tNOT_OCCURRED\tNOT_OCCURRED\tthe case returned normally instead of aborting the process
+STRICT_MODE_CONTRAST\tThe SAME bytes in the strict mode raise "Invalid escape character" and terminate the process with EXIT_STATUS=1 -- this is the behaviour the renderer's permissive flag exists to avoid\tUNCHANGED\tthe HEX/STR malformed roster cases, executed with the ordinary flags
+RENDERER_SURVIVES_MALFORMED_SOURCE\tYES\tYES\tPERM05
+# THE BOUNDARY OF THE CLAIM.
+CLAIM_SCOPE\tLIMITATION\tEVIDENCE
+DIAGNOSTIC_RENDERING_QUALIFIED_AT\tthe production lexer boundary that the diagnostic renderer uses (the permissive re-lex of a malformed line)\tthe PERM05 witness exercises the production lexInit/lex path with the renderer's exact flags\tsrc/cctrl.c safer_lexer_flags versus the PERM_CASE lexer_flags
+NOT_QUALIFIED\tan end-to-end REPL or LSP session\tthis ACT's W4.4 explicitly places a full REPL or LSP integration project out of scope\tthe ACT text, W4.4
+NOT_QUALIFIED\tthe Cctrl accumulator's own diagnostic formatting\tthis ACT qualifies the lexer/renderer interaction, not the accumulator's layout\tthe ACT text, W4.4
+# THE RESULT.
+OBSERVATION\tVALUE\tSOURCE
+PERM05 result\tPASS\tCASE=PERM05_diagnostic_rendering_route ... RESULT=PASS
+PERMISSIVE_ROSTER_RESULT\tPERM_CASE_COUNT_PASSED=5 of 5\tmake legacy-c-lexer-eof-qualification
+DIAGNOSTIC_RENDERING_WITNESS\tQUALIFIED\tthis file

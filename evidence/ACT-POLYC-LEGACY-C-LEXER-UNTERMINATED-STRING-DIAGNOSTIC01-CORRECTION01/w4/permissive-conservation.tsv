@@ -1,0 +1,57 @@
+# W4.4 THE PERMISSIVE-MODE CONSERVATION ROSTER (F30).
+#
+# THE ACTUAL PRODUCTION CONSUMER OF CCF_PERMISSIVE is the diagnostic
+# renderer's per-line re-lexer in src/cctrl.c:
+#
+#     int safer_lexer_flags =
+#         CCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE;
+#     int current_lexer_flags = cc->lexer_ ? cc->lexer_->flags : 0;
+#     lexInit(&l, (char *)line_buffer, safer_lexer_flags|current_lexer_flags);
+#
+# The flag is REQUIRED there: the renderer only wants a syntax-coloured
+# echo, not validation, so a malformed escape such as "\q" must not make
+# the renderer call lexRaise and abort.
+#
+# THE ROUTE QUALIFIED HERE IS THE REAL ONE.  The harness passes the
+# flags VERBATIM to the production lexInit() (the eof_case_t field
+# `lexer_flags`), so CCF_PERMISSIVE is exercised exactly as the
+# diagnostic renderer sets it, with the same
+# CCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS companions.  It is not a
+# synthetic invocation with unrelated flags.
+#
+# THE CONSERVATION CONTRACT, from src/lexer.c lexString():
+#
+#   - the unterminated-string diagnostic is suppressed in the
+#     permissive mode:
+#         if (!terminated && !(l->flags & CCF_PERMISSIVE))
+#             lexRaise(l, "Unterminated string");
+#   - an unrecognised escape is absorbed LITERALLY:
+#         if (l->flags & CCF_PERMISSIVE) { buffer[len++] = (char)ch; break; }
+#
+# So a permissive-mode scan of a truncated or malformed string must
+# TERMINATE and must produce a token, and it must NOT terminate the
+# process.
+CASE_ID\tCLASS\tSOURCE_BYTES\tFLAGS\tEXPECTED_TOKEN_KIND\tEXPECTED_TOKEN_LENGTH\tEXPECTED_TOKEN_BODY\tEXPECTED_CURSOR\tEXPECTED_DIAGNOSTIC\tOBSERVED_RESULT
+PERM01_valid_terminated_string\tVALID\t"ab"\tCCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE\t769\t2\tab\t4\tNONE\tPASS
+PERM02_unterminated_line_fragment\tMALFORMED\t"ab\tCCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE\t769\t2\tab\t3\tNONE -- the permissive route must NOT raise\tPASS
+PERM03_incomplete_escape_fragment\tMALFORMED\t"\\\tCCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE\t769\t0\t(empty)\t2\tNONE -- the permissive route must NOT raise\tPASS
+PERM04_truncated_hex_escape_fragment\tMALFORMED\t"\\x4\tCCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE\t769\t1\t\\\t4\tNONE -- the permissive route must NOT raise\tPASS
+PERM05_diagnostic_rendering_route\tMALFORMED\t"\\q"\tCCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE\t769\t2\t\\q\t4\tNONE -- the permissive route must NOT raise\tPASS
+# THE ACTUAL OBSERVATIONS.
+OBSERVATION\tVALUE\tSOURCE
+PERM01 observed\tTOKENS=1 KIND0=769 LEN0=2 TEXT0=[ab] CURSOR=4 TERMINAL_RC=0 RESULT=PASS\tCASE=PERM01_valid_terminated_string
+PERM02 observed\tTOKENS=1 KIND0=769 LEN0=2 TEXT0=[ab] CURSOR=3 TERMINAL_RC=0 RESULT=PASS\tCASE=PERM02_unterminated_line_fragment
+PERM03 observed\tTOKENS=1 KIND0=769 LEN0=0 TEXT0=[] CURSOR=2 TERMINAL_RC=0 RESULT=PASS\tCASE=PERM03_incomplete_escape_fragment
+PERM04 observed\tTOKENS=1 KIND0=769 LEN0=1 TEXT0=[\\] CURSOR=4 TERMINAL_RC=0 RESULT=PASS\tCASE=PERM04_truncated_hex_escape_fragment
+PERM05 observed\tTOKENS=1 KIND0=769 LEN0=2 TEXT0=[\\q] CURSOR=4 TERMINAL_RC=0 RESULT=PASS\tCASE=PERM05_diagnostic_rendering_route
+# THE CONSERVATION PROPERTIES THAT WERE QUALIFIED.
+PROPERTY\tRESULT\tEVIDENCE
+PERMISSIVE_VALID_TOKEN_CONSERVED\tYES -- PERM01 yields exactly the ordinary valid-string token\tCASE=PERM01_valid_terminated_string
+PERMISSIVE_TRUNCATION_DOES_NOT_RAISE\tYES -- PERM02, PERM03 and PERM04 all terminate with TERMINAL_RC=0\tthe three observed CASE lines above
+PERMISSIVE_UNKNOWN_ESCAPE_ABSORBED_LITERALLY\tYES -- PERM05 emits the two-byte body \q instead of raising "Invalid escape character"\tCASE=PERM05_diagnostic_rendering_route
+PERMISSIVE_PROCESS_TERMINATION\tNOT_OCCURRED -- every permissive case returned normally with TERMINAL_RC=0; a raise would have terminated the qualification process\tthe five observed CASE lines above
+STRICT_MODE_CONTRAST\tThe SAME inputs in the strict mode DO raise "Unterminated string" -- established by the HEX03..HEX07 malformed roster cases, which used the ordinary flags and each produced EXIT_STATUS=1 with DIAGNOSTIC_PRESENT=1\tHEX_CASE=HEX03..HEX07
+PERMISSIVE_PRODUCTION_CHANGE_BY_THIS_ACT\tNONE -- src/lexer.c and src/cctrl.c were NOT edited by this ACT\tthe scope of the src/ diff for this ACT
+PERMISSIVE_CONSUMER_IDENTIFIED\tYES -- src/cctrl.c is the only production consumer of CCF_PERMISSIVE outside src/lexer.c itself\tgrep -rn CCF_PERMISSIVE src/
+ROSTER_RESULT\tPERM_CASE_COUNT_PASSED=5 of 5, PERM_CASE_FAILURES=0\tmake legacy-c-lexer-eof-qualification
+LIMITATION\tA full REPL or LSP integration project remains out of scope; the diagnostic-rendering route is qualified at the production lexer boundary that the renderer uses, not as an end-to-end REPL session\tthe ACT's W4.4 scope statement
