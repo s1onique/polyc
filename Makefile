@@ -10952,8 +10952,42 @@ EOF_QUAL_DIR = build/legacy-c-lexer-eof-qualification
 EOF_QUAL_SRC = tools/quality/legacy-c-lexer-eof-safety.c
 EOF_QUAL_BIN = $(EOF_QUAL_DIR)/eof-qualification-asan
 EOF_QUAL_ASM = build/asm/libtasm.a
-EOF_QUAL_SAN_FLAGS = -fsanitize=address,undefined -fno-omit-frame-pointer
-EOF_QUAL_OBJECTS = $(filter-out $(EOF_QUAL_DIR)/% build/CMakeFiles/hcc.dir/main.c.o,$(wildcard build/CMakeFiles/hcc.dir/*.o)) $(wildcard build/CMakeFiles/hcc.dir/linenoise/*.o)
+EOF_QUAL_SAN_FLAGS = -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+# The PRODUCTION lexer translation unit under qualification.
+#
+# ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W2.1): the
+# qualification MUST compile the actual production translation unit
+# src/lexer.c into a DEDICATED instrumented object.  The predecessor
+# linked the ordinary build/CMakeFiles/hcc.dir/lexer.c.o, which carries
+# ZERO sanitizer instrumentation; the historical defective lexer was
+# therefore ACCEPTED by the permanent qualification with STATUS=PASS and
+# exit 0 (the W1 RED observation).
+#
+# EOF_QUAL_LEXER_SRC selects the subject under qualification.  The
+# default is the production src/lexer.c.  A bounded, test-only override
+# may materialize the historical defective subject through the SAME
+# build and execution mechanism (W2.5); it never becomes a production
+# change and is never committed.
+EOF_QUAL_LEXER_SRC = src/lexer.c
+# The DEDICATED instrumented lexer object.  The ordinary production
+# lexer object is EXCLUDED from the qualification link inputs (W2.2).
+EOF_QUAL_LEXER_OBJ = $(EOF_QUAL_DIR)/lexer.sanitized.o
+# Bounded, test-only injection seam (W2.7).  When non-empty, the
+# dedicated object is NOT recompiled: the named object is presented
+# instead, so the instrumentation validation can be exercised against an
+# adverse subject.  The default (empty) path always recompiles the
+# production translation unit.  This never becomes a production change.
+EOF_QUAL_LEXER_OBJ_OVERRIDE =
+# The production compile definitions the ordinary build uses
+# (build/CMakeFiles/hcc.dir/flags.make C_DEFINES).  They are preserved
+# so the qualified lexer is the SAME production translation unit, not
+# an accidental alternative build.
+EOF_QUAL_DEFS = -DHCC_ENABLE_JIT -DHCC_GIT_HASH=\"9d651fd39b8d05e8477a00147800087bdc88d98e\" -DHCC_USE_SELFHOST_A64_CMP_CC -DHCC_USE_SELFHOST_ABI_CPA -DHCC_USE_SELFHOST_CORE_OPERATOR_CLASSIFY -DHCC_USE_SELFHOST_DRIVER_WP001 -DHCC_USE_SELFHOST_PARSER_AST_BINOP -DHCC_USE_SELFHOST_PARSER_AST_UNARY -DHCC_USE_SELFHOST_PARSER_COMPOUND_BLOCK_APPEND -DHCC_USE_SELFHOST_PARSER_CONTROL_FLOW_TOKEN -DHCC_USE_SELFHOST_PARSER_DEFAULT_ARM_TERMINATES -DHCC_USE_SELFHOST_PARSER_OPERATOR_PRECEDENCE -DHCC_USE_SELFHOST_PARSER_PADDING -DHCC_USE_SELFHOST_PARSER_STATEMENT_DISPATCH -DHCC_USE_SELFHOST_PARSER_SWITCH_ARM -DINSTALL_PREFIX=\"/usr/local\"
+EOF_QUAL_INCLUDES = -Isrc -Isrc/asm
+# The ordinary production objects the witness links.  The ordinary
+# lexer object is EXCLUDED: the dedicated instrumented object above is
+# the single authoritative lexer implementation in this link.
+EOF_QUAL_OBJECTS = $(filter-out $(EOF_QUAL_DIR)/% build/CMakeFiles/hcc.dir/main.c.o build/CMakeFiles/hcc.dir/lexer.c.o,$(wildcard build/CMakeFiles/hcc.dir/*.o)) $(wildcard build/CMakeFiles/hcc.dir/linenoise/*.o)
 # The compiled PolyC subject objects that the production hcc target links.
 # They are required because the production translation units reference the
 # exported decisions of those subjects (the WP-001 driver decisions and
@@ -10977,18 +11011,31 @@ EOF_QUAL_SUBJECTS = \
 
 .PHONY: legacy-c-lexer-eof-qualification
 
+# ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02 (W2.3/W2.4/W2.8).
+#
+# The qualification now has a SOURCE -> OBJECT -> EXECUTABLE chain:
+#
+#   $(EOF_QUAL_LEXER_SRC)  --(dedicated compile, sanitizer flags)-->
+#   $(EOF_QUAL_LEXER_OBJ)  --(link, sanitizer runtime)-->
+#   $(EOF_QUAL_BIN)        --(execute, fatal sanitizer config)-->
+#
+# The dedicated object is rebuilt whenever the selected source changes,
+# so a STALE object can never silently qualify a different subject
+# (W2.8).  The ordinary production lexer object is excluded from the
+# link, so the dedicated instrumented object is the single
+# authoritative lexer implementation (W2.2).
 legacy-c-lexer-eof-qualification:
 	@mkdir -p $(EOF_QUAL_DIR)
 	@if [ ! -f "$(EOF_QUAL_SRC)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: missing required dependency $(EOF_QUAL_SRC)" >&2; \
 		exit 1; \
 	fi
-	@if [ ! -f "$(EOF_QUAL_ASM)" ]; then \
-		echo "legacy-c-lexer-eof-qualification: missing required dependency $(EOF_QUAL_ASM)" >&2; \
+	@if [ ! -f "$(EOF_QUAL_LEXER_SRC)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: missing required lexer subject $(EOF_QUAL_LEXER_SRC)" >&2; \
 		exit 1; \
 	fi
-	@if [ ! -f "build/CMakeFiles/hcc.dir/lexer.c.o" ]; then \
-		echo "legacy-c-lexer-eof-qualification: missing required dependency build/CMakeFiles/hcc.dir/lexer.c.o (run make production-hcc)" >&2; \
+	@if [ ! -f "$(EOF_QUAL_ASM)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: missing required dependency $(EOF_QUAL_ASM)" >&2; \
 		exit 1; \
 	fi
 	@if [ -z "$(EOF_QUAL_OBJECTS)" ]; then \
@@ -11001,23 +11048,88 @@ legacy-c-lexer-eof-qualification:
 			exit 1; \
 		fi; \
 	done
+	@echo "legacy-c-lexer-eof-qualification: compiling the DEDICATED instrumented lexer object"
+	@echo "legacy-c-lexer-eof-qualification: LEXER_SUBJECT=$(EOF_QUAL_LEXER_SRC)"
+	@# EOF_QUAL_LEXER_OBJ_OVERRIDE is a bounded, test-only injection
+	@# seam (W2.7).  When it is set, the dedicated object is NOT
+	@# recompiled, so the instrumentation validation below runs
+	@# against the PRESENTED object.  It exists so the validation can
+	@# be exercised against an adverse subject; the default path
+	@# always recompiles from the selected source.
+	@if [ -n "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: LEXER_OBJECT_OVERRIDE_PRESENTED=1"; \
+		if [ ! -f "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
+			echo "legacy-c-lexer-eof-qualification: missing required presented lexer object $(EOF_QUAL_LEXER_OBJ_OVERRIDE)" >&2; \
+			exit 1; \
+		fi; \
+		cp "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" "$(EOF_QUAL_LEXER_OBJ)"; \
+	else \
+		$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_DEFS) \
+			$(EOF_QUAL_INCLUDES) -c -o $(EOF_QUAL_LEXER_OBJ) $(EOF_QUAL_LEXER_SRC); \
+	fi
+	@if [ ! -f "$(EOF_QUAL_LEXER_OBJ)" ]; then \
+		echo "legacy-c-lexer-eof-qualification: the dedicated instrumented lexer object was not produced" >&2; \
+		exit 1; \
+	fi
+	@# W2.3: the PRODUCTION lexer translation unit must actually be
+	@# instrumented.  The object-wide sanitizer symbol census is the
+	@# floor; the FUNCTION-SCOPED check is the discriminator that
+	@# separates "the harness is instrumented" from "the production
+	@# lexer is instrumented".
+	@_asan_refs=$$(nm -u $(EOF_QUAL_LEXER_OBJ) 2>/dev/null | grep -c '__asan_report' || true); \
+	if [ "$$_asan_refs" -lt 1 ]; then \
+		echo "legacy-c-lexer-eof-qualification: MISSING REQUIRED INSTRUMENTATION -- the dedicated lexer object carries no AddressSanitizer report call" >&2; \
+		exit 1; \
+	fi; \
+	echo "legacy-c-lexer-eof-qualification: LEXER_OBJECT_ASAN_REPORT_REFS=$$_asan_refs"
+	@_fn_calls=$$(otool -tvV $(EOF_QUAL_LEXER_OBJ) 2>/dev/null | \
+		awk '/^_[A-Za-z_][A-Za-z0-9_]*:$$/{fn=$$0; next} /bl[[:space:]]/{cnt[fn]++} END{for (f in cnt) if (f ~ /lexNextChar/) print cnt[f]}'); \
+	if [ -z "$$_fn_calls" ] || [ "$$_fn_calls" -lt 3 ]; then \
+		echo "legacy-c-lexer-eof-qualification: MISSING REQUIRED INSTRUMENTATION -- the production function lexNextChar is not instrumented in $(EOF_QUAL_LEXER_OBJ)" >&2; \
+		exit 1; \
+	fi; \
+	echo "legacy-c-lexer-eof-qualification: LEXER_OBJECT_LEXNEXTCHAR_CALLS=$$_fn_calls"
+	@# W2.2: the ordinary production lexer object must NOT be a link
+	@# input, and no transitive archive may smuggle one in.
+	@_defs=$$(nm $(EOF_QUAL_LEXER_OBJ) 2>/dev/null | grep -cE ' [Tt] _lexNextChar$$' || true); \
+	if [ "$$_defs" -ne 1 ]; then \
+		echo "legacy-c-lexer-eof-qualification: invalid object inventory -- the dedicated lexer object does not define exactly one lexNextChar (found $$_defs)" >&2; \
+		exit 1; \
+	fi
 	@echo "legacy-c-lexer-eof-qualification: building the instrumented witness"
-	@$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w -Isrc \
-		-o $(EOF_QUAL_BIN) $(EOF_QUAL_SRC) $(EOF_QUAL_OBJECTS) \
+	@$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_INCLUDES) \
+		-o $(EOF_QUAL_BIN) $(EOF_QUAL_SRC) $(EOF_QUAL_LEXER_OBJ) $(EOF_QUAL_OBJECTS) \
 		$(EOF_QUAL_SUBJECTS) $(EOF_QUAL_ASM) -lm -lpthread -ldl
 	@if [ ! -x "$(EOF_QUAL_BIN)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: the instrumented witness was not produced" >&2; \
 		exit 1; \
 	fi
+	@# W2.2: exactly ONE authoritative lexer implementation in the
+	@# executable.  A second definition would mean the ordinary
+	@# production lexer object leaked back into the link.
+	@_exe_defs=$$(nm $(EOF_QUAL_BIN) 2>/dev/null | grep -cE ' [Tt] _lexNextChar$$' || true); \
+	if [ "$$_exe_defs" -ne 1 ]; then \
+		echo "legacy-c-lexer-eof-qualification: invalid object inventory -- the qualification executable defines lexNextChar $$_exe_defs times (expected exactly 1)" >&2; \
+		exit 1; \
+	fi; \
+	echo "legacy-c-lexer-eof-qualification: EXECUTABLE_LEXNEXTCHAR_DEFS=$$_exe_defs"
 	@if ! otool -L $(EOF_QUAL_BIN) | grep -q 'libclang_rt.asan_osx_dynamic.dylib'; then \
 		echo "legacy-c-lexer-eof-qualification: unavailable instrumentation -- the sanitizer runtime is not linked" >&2; \
 		exit 1; \
 	fi
 	@echo "legacy-c-lexer-eof-qualification: running the instrumented witness"
-	@ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+	@# W2.4: a sanitizer diagnostic must be a NONSUCCESS even if the
+	@# process exit status happens to be zero.  The effective sanitizer
+	@# configuration is fatal (halt_on_error + no recover).
+	@ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 		$(EOF_QUAL_BIN) > $(EOF_QUAL_DIR)/eof-qualification.out 2> $(EOF_QUAL_DIR)/eof-qualification.err; \
 		rc=$$?; \
 		cat $(EOF_QUAL_DIR)/eof-qualification.out; \
+		if grep -qE 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:|SUMMARY: (AddressSanitizer|UndefinedBehaviorSanitizer)' $(EOF_QUAL_DIR)/eof-qualification.err; then \
+			echo "legacy-c-lexer-eof-qualification: a sanitizer diagnostic was emitted -- the qualification is a NONSUCCESS" >&2; \
+			cat $(EOF_QUAL_DIR)/eof-qualification.err >&2; \
+			exit 1; \
+		fi; \
 		if [ $$rc -ne 0 ]; then \
 			echo "legacy-c-lexer-eof-qualification: the witness exited $$rc" >&2; \
 			cat $(EOF_QUAL_DIR)/eof-qualification.err >&2; \
