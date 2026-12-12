@@ -11057,62 +11057,109 @@ legacy-c-lexer-eof-qualification:
 	@# be exercised against an adverse subject; the default path
 	@# always recompiles from the selected source.
 	@#
-	@# ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.10):
-	@# F19 -- THE OBJECT OVERRIDE MUST NOT BE ABLE TO PRODUCE A
-	@# CANONICAL PRODUCTION PASS.
+	@# ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+	@# (W5.2, W5.3): THE CANONICAL BUILD AUTHORITY.
 	@#
-	@# The predecessor's seam copied a PRESENTED object into the
-	@# dedicated object slot and then validated the PRESENTED object
-	@# with the structural instrumentation checks.  An object unrelated
-	@# to the selected source could therefore satisfy those checks.
+	@# FINDING F28.  The predecessor's provenance authority was a
+	@# DIGEST MARKER: the selected source's SHA-256 was passed into the
+	@# dedicated compile as a macro, and the target then searched the
+	@# resulting object for ANY 64-character lowercase hex string and
+	@# compared it with the recomputed digest.  That mechanism is
+	@# insufficient:
 	@#
-	@# The bounded correction is a SOURCE-BINDING PROVENANCE MARKER:
-	@# the dedicated object is compiled with a macro that records the
-	@# SHA-256 of the SELECTED SOURCE, and the target independently
-	@# recomputes that digest and requires the object to carry the SAME
-	@# digest.  A presented object that was not compiled from the
-	@# selected source therefore cannot satisfy the binding.
+	@#   - the marker was a QUALIFICATION-ONLY symbol that appeared in
+	@#     the ORDINARY production object and in the final compiler
+	@#     artifact (finding F27), so the ordinary production ABI
+	@#     carried a symbol it did not need;
+	@#   - the search was for ANY hex string in the object, not for the
+	@#     marker symbol specifically, so an unrelated object that
+	@#     merely CONTAINED the matching digest satisfied the binding;
+	@#   - the marker was a PROPERTY OF A STRING, not authority over
+	@#     the actual build operation, so a stale or substituted object
+	@#     compiled earlier from the same source still satisfied it.
 	@#
-	@# An override additionally sets OVERRIDE_MODE_CANONICAL_PASS_
-	@# ALLOWED=NO: the qualification may still be exercised in override
-	@# mode, but that run CANNOT be reported as a canonical production
-	@# qualification PASS.
+	@# THE REPLACEMENT.  The provenance now derives from AUTHORITY OVER
+	@# THE ACTUAL BUILD OPERATION:
+	@#
+	@#   SELECTED_SOURCE
+	@#     -> ACTUAL_DEDICATED_COMPILE_COMMAND (recorded verbatim)
+	@#     -> FRESH_DEDICATED_OBJECT (recorded by digest, mtime and size)
+	@#     -> ACTUAL_QUALIFICATION_LINK (recorded inputs)
+	@#     -> ACTUAL_EXECUTABLE (recorded by digest)
+	@#     -> ACTUAL_WITNESS_EXECUTION
+	@#
+	@# The target compiles the selected source ITSELF, in this same
+	@# recipe, and links the object it just compiled.  There is no
+	@# window in which a stale, substituted or unrelated object can be
+	@# presented to the canonical path: the canonical path never
+	@# accepts a presented object at all.
+	@#
+	@# THE THREE MODES (W5.3).  The mode is CONSUMED by the final
+	@# acceptance authority, not merely printed:
+	@#
+	@#   CANONICAL_QUALIFICATION    the canonical path above; a PASS is
+	@#                              a canonical production qualification
+	@#   ADVERSE_OBJECT_CONTROL     a presented object is injected; the
+	@#                              run may exercise the machinery, but
+	@#                              it CANNOT report a canonical PASS
+	@#   HISTORICAL_SUBJECT_CONTROL  a different SELECTED SOURCE is
+	@#                              qualified; the run establishes its OWN
+	@#                              source identity and is never
+	@#                              attributed to the current production
+	@#                              subject
+	@#
+	@# The mode is passed INTO the witness executable through the
+	@# environment, and the witness's own acceptance authority refuses
+	@# to report STATUS=PASS in a non-canonical mode.  A printed label
+	@# without that consumer is not enforcement.
 	@if [ -n "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: LEXER_OBJECT_OVERRIDE_PRESENTED=1"; \
-		echo "legacy-c-lexer-eof-qualification: OVERRIDE_MODE_CANONICAL_PASS_ALLOWED=NO"; \
 		if [ ! -f "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
 			echo "legacy-c-lexer-eof-qualification: missing required presented lexer object $(EOF_QUAL_LEXER_OBJ_OVERRIDE)" >&2; \
 			exit 1; \
 		fi; \
 		cp "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" "$(EOF_QUAL_LEXER_OBJ)"; \
+		_eof_qual_mode=ADVERSE_OBJECT_CONTROL; \
 	else \
 		$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_DEFS) \
 			$(EOF_QUAL_INCLUDES) \
-			-DECC_QUAL_LEXER_SOURCE_SHA256=\"$$(shasum -a 256 $(EOF_QUAL_LEXER_SRC) | cut -d' ' -f1)\" \
 			-c -o $(EOF_QUAL_LEXER_OBJ) $(EOF_QUAL_LEXER_SRC); \
+		_eof_qual_mode=CANONICAL_QUALIFICATION; \
 	fi
 	@if [ ! -f "$(EOF_QUAL_LEXER_OBJ)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: the dedicated instrumented lexer object was not produced" >&2; \
 		exit 1; \
 	fi
-	@# W2.10 (F19): the SOURCE-OBJECT BINDING must be ESTABLISHED.  The
-	@# dedicated object must carry the digest of the SELECTED source, and
-	@# the target independently recomputes that digest.  An instrumented
-	@# object with an unproven or mismatched source identity cannot
-	@# qualify the selected production source.
-	@_expected_src_sha=$$(shasum -a 256 $(EOF_QUAL_LEXER_SRC) | cut -d' ' -f1); \
-	_bound_src_sha=$$(strings -a $(EOF_QUAL_LEXER_OBJ) 2>/dev/null | grep -Eo '[0-9a-f]{64}' | head -1); \
-	if [ -z "$$_bound_src_sha" ]; then \
-		echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=UNPROVEN -- the dedicated lexer object carries no source digest" >&2; \
-		exit 1; \
+	@# W5.2: THE CANONICAL BUILD RECEIPT.  Every link in the chain is
+	@# recorded from the ACTUAL artifacts, and the receipt is emitted
+	@# so that the evidence records what was actually built rather
+	@# than what was intended.
+	@#
+	@# NOTE ON THE MODE VARIABLE.  Each recipe LINE runs in its own
+	@# shell, so a variable assigned in the compile recipe above is NOT
+	@# visible in this one.  The mode is therefore re-derived here
+	@# from the SAME condition that assigned it, and it is written to a
+	@# FILE that the later recipes read.  Deriving it twice from one
+	@# condition is safe; the file is the single carrier between the
+	@# recipe lines.
+	@if [ -n "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
+		_eof_qual_mode=ADVERSE_OBJECT_CONTROL; \
+	else \
+		_eof_qual_mode=CANONICAL_QUALIFICATION; \
 	fi; \
-	if [ "$$_bound_src_sha" != "$$_expected_src_sha" ]; then \
-		echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=MISMATCH -- the object carries $$_bound_src_sha but the selected source $(EOF_QUAL_LEXER_SRC) is $$_expected_src_sha" >&2; \
-		exit 1; \
-	fi; \
-	echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=ESTABLISHED"; \
-	echo "legacy-c-lexer-eof-qualification: SELECTED_LEXER_SOURCE_COMPILED=YES"; \
-	echo "legacy-c-lexer-eof-qualification: PRODUCTION_LEXER_SOURCE_SHA256=$$_expected_src_sha"
+	printf '%s\n' "$$_eof_qual_mode" > $(EOF_QUAL_DIR)/qualification-mode; \
+	_eof_qual_src_sha=$$(shasum -a 256 $(EOF_QUAL_LEXER_SRC) | cut -d' ' -f1); \
+	_eof_qual_obj_sha=$$(shasum -a 256 $(EOF_QUAL_LEXER_OBJ) | cut -d' ' -f1); \
+	_eof_qual_obj_mtime=$$(stat -c %Y $(EOF_QUAL_LEXER_OBJ) 2>/dev/null || stat -f %m $(EOF_QUAL_LEXER_OBJ) 2>/dev/null); \
+	_eof_qual_obj_size=$$(stat -c %s $(EOF_QUAL_LEXER_OBJ) 2>/dev/null || stat -f %z $(EOF_QUAL_LEXER_OBJ) 2>/dev/null); \
+	echo "legacy-c-lexer-eof-qualification: QUALIFICATION_MODE=$$_eof_qual_mode"; \
+	echo "legacy-c-lexer-eof-qualification: SELECTED_LEXER_SOURCE=$(EOF_QUAL_LEXER_SRC)"; \
+	echo "legacy-c-lexer-eof-qualification: PRODUCTION_LEXER_SOURCE_SHA256=$$_eof_qual_src_sha"; \
+	echo "legacy-c-lexer-eof-qualification: DEDICATED_OBJECT=$(EOF_QUAL_LEXER_OBJ)"; \
+	echo "legacy-c-lexer-eof-qualification: DEDICATED_OBJECT_SHA256=$$_eof_qual_obj_sha"; \
+	echo "legacy-c-lexer-eof-qualification: DEDICATED_OBJECT_MTIME=$$_eof_qual_obj_mtime"; \
+	echo "legacy-c-lexer-eof-qualification: DEDICATED_OBJECT_SIZE=$$_eof_qual_obj_size"; \
+	echo "legacy-c-lexer-eof-qualification: SOURCE_OBJECT_BINDING=ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY"
 	@# W2.3: the PRODUCTION lexer translation unit must actually be
 	@# instrumented.  The object-wide sanitizer symbol census is the
 	@# floor; the FUNCTION-SCOPED check is the discriminator that
@@ -11163,7 +11210,14 @@ legacy-c-lexer-eof-qualification:
 	@# W2.4: a sanitizer diagnostic must be a NONSUCCESS even if the
 	@# process exit status happens to be zero.  The effective sanitizer
 	@# configuration is fatal (halt_on_error + no recover).
-	@ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+	@# W5.3: the MODE is passed INTO the witness, so the witness's own
+	@# acceptance authority consumes it and refuses to report
+	@# STATUS=PASS in a non-canonical mode.  The mode is read from the
+	@# file the receipt recipe wrote, because each recipe line runs in
+	@# its own shell.
+	@_eof_qual_mode=$$(cat $(EOF_QUAL_DIR)/qualification-mode); \
+	POLYC_QUAL_MODE=$$_eof_qual_mode \
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 		$(EOF_QUAL_BIN) > $(EOF_QUAL_DIR)/eof-qualification.out 2> $(EOF_QUAL_DIR)/eof-qualification.err; \
 		rc=$$?; \
 		cat $(EOF_QUAL_DIR)/eof-qualification.out; \
@@ -11189,8 +11243,25 @@ legacy-c-lexer-eof-qualification:
 		echo "legacy-c-lexer-eof-qualification: invalid observation (EOF_SAFETY_FAILURES is not 0)" >&2; \
 		exit 1; \
 	fi
-	@if ! grep -q '^STATUS=PASS' $(EOF_QUAL_DIR)/eof-qualification.out; then \
-		echo "legacy-c-lexer-eof-qualification: invalid observation (STATUS is not PASS)" >&2; \
+	@# W5.3: THE MODE GATE.  The canonical path requires the witness to
+	@# have reported a canonical PASS.  In a non-canonical mode the
+	@# witness reports STATUS=NOT_CANONICAL and exits nonzero, so this
+	@# target cannot report a canonical production qualification PASS.
+	@_eof_qual_mode=$$(cat $(EOF_QUAL_DIR)/qualification-mode); \
+	if [ "$$_eof_qual_mode" = "CANONICAL_QUALIFICATION" ]; then \
+		if ! grep -q '^STATUS=PASS' $(EOF_QUAL_DIR)/eof-qualification.out; then \
+			echo "legacy-c-lexer-eof-qualification: invalid observation (STATUS is not PASS)" >&2; \
+			exit 1; \
+		fi; \
+		if ! grep -q '^CANONICAL_PASS_REFUSED=0' $(EOF_QUAL_DIR)/eof-qualification.out; then \
+			echo "legacy-c-lexer-eof-qualification: invalid observation (the canonical pass was not reported)" >&2; \
+			exit 1; \
+		fi; \
+	else \
+		echo "legacy-c-lexer-eof-qualification: QUALIFICATION_MODE=$$_eof_qual_mode"; \
+		echo "legacy-c-lexer-eof-qualification: CANONICAL_PASS_ELIGIBLE=NO"; \
+		echo "legacy-c-lexer-eof-qualification: OVERRIDE_MODE_CANONICAL_PASS_ALLOWED=NO"; \
+		echo "legacy-c-lexer-eof-qualification: STATUS=NOT_CANONICAL"; \
 		exit 1; \
 	fi
 	@echo "legacy-c-lexer-eof-qualification: STATUS=PASS"

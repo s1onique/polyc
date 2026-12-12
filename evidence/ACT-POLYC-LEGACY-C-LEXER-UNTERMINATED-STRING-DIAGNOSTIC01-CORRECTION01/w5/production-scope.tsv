@@ -1,0 +1,26 @@
+# W5.1 THE PRODUCTION SCOPE OF THIS ACT.
+#
+# The ACT authorizes a change to src/lexer.c ONLY to "remove
+# unnecessary qualification marker and make proven string-specific
+# corrections".  This file records what was ACTUALLY changed in the
+# production tree and what was NOT.
+SURFACE\tAUTHORIZED\tACTUALLY_CHANGED\tEVIDENCE
+src/lexer.c\tRemove the unnecessary qualification marker; proven string-specific corrections\tONLY THE QUALIFICATION MARKER WAS REMOVED -- the #ifdef ECC_QUAL_LEXER_SOURCE_SHA256 block and its const char ecc_qual_lexer_source_binding definition.  No string-specific correction was required: the W4 hexadecimal and permissive rosters confirmed that the recovered production contract is the incumbent contract, and the W4 expectations were corrected to match the measured production behaviour rather than the production being changed to match an expectation.\tgit diff --stat -- src/lexer.c
+src/lexer.h\t(only via the same clause)\tNOT MODIFIED\tgit diff --stat -- src/lexer.h is empty
+src/cctrl.c\t(only via the same clause)\tNOT MODIFIED -- the permissive-mode diagnostic-rendering route was qualified as it stands\tsrc/cctrl.c safer_lexer_flags
+any other production file\tNOT AUTHORIZED\tNOT MODIFIED\tgit status --short shows only tools/quality/legacy-c-lexer-eof-safety.c, Makefile, src/lexer.c and the evidence directories
+# THE SCOPE DIFF, MEASURED.
+FILE\tLINES_CHANGED\tNATURE
+src/lexer.c\tthe marker block (6 code lines) removed and replaced by an explanatory comment (40 lines)\tNO PRODUCTION BEHAVIOUR CHANGED: the marker was never read by any production code path
+Makefile\tthe qualification target's provenance and mode-gate logic\tNO PRODUCTION BUILD PATH CHANGED: the ordinary production-hcc target was not touched
+tools/quality/legacy-c-lexer-eof-safety.c\tthe qualification harness: the W4 string/hex/permissive rosters and the W5 mode gate\tQUALIFICATION ONLY
+# THE PRODUCTION-CONSERVATION PROPERTIES.
+PROPERTY\tRESULT\tEVIDENCE
+PRODUCTION_STRING_SEMANTICS_CONSERVED\tYES -- the HEX01..HEX08 and PERM01..PERM05 rosters execute through the real production routes and all pass against the recovered contract\tw4/hexadecimal-contract.tsv, w4/permissive-conservation.tsv
+PRODUCTION_VALID_STRING_TOKENS_CONSERVED\tYES -- the twelve original string cases all pass, including the exact token kind, length, body and cursor\tSTRING_CASE_COUNT_PASSED=12 of 12
+ORIGINAL_EOF_CASES_CONSERVED\tYES -- all eleven original EOF cases pass\tEOF_OBSERVED_CASE_COUNT=11, EOF_CASE_INVENTORY_RESULT=PASS
+ORIGINAL_ORACLE_CONTROLS_CONSERVED\tYES -- all sixteen original oracle controls pass\tEOF_ORACLE_CONTROL_COUNT_PASSED=16
+ORIGINAL_DIAGNOSTIC_CONTROLS_CONSERVED\tYES -- all eight original diagnostic controls pass\tDIAGNOSTIC_CONTROL_COUNT_PASSED=8
+HISTORICAL_RED01_CONSERVATION\tPRESERVED -- the durable sentinel-free witness still executes and passes\tCASE=RED01_sentinel_free_input ... RESULT=PASS
+GENERAL_LEXER_REFACTORING\tNOT PERFORMED\tthe src/lexer.c diff is limited to the marker removal
+CURSOR_SAFETY_ACT_IMPLEMENTATION\tNOT PERFORMED\tno cursor-safety work was done; that ACT remains unimplemented

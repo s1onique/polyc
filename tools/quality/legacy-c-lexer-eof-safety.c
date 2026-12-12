@@ -2790,13 +2790,67 @@ static int eofInventoryAccepts(const char *const *observed, int observed_count,
     }
     return 1;
 }
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W5.3): THE QUALIFICATION MODE AND ITS ENFORCEMENT.
+ *
+ * The qualification target establishes a canonical BUILD AUTHORITY over
+ * the source -> object -> link -> executable chain.  A presented-object
+ * seam still exists so that the machinery can be exercised against an
+ * adverse subject, but a run in a non-canonical mode must NEVER be
+ * reportable as a canonical production qualification PASS.
+ *
+ * THE MODE IS CONSUMED HERE, by the witness's own acceptance
+ * authority.  A printed label without this consumer is not
+ * enforcement.
+ *
+ *   POLYC_QUAL_MODE=CANONICAL_QUALIFICATION
+ *       the canonical path: the target compiled the selected source
+ *       itself and linked the object it just compiled.  A STATUS=PASS
+ *       is a canonical production qualification.
+ *
+ *   POLYC_QUAL_MODE=ADVERSE_OBJECT_CONTROL
+ *       a presented object was injected.  The run may exercise the
+ *       machinery, but the acceptance authority refuses to report
+ *       STATUS=PASS and the process exits nonzero.
+ *
+ *   POLYC_QUAL_MODE=HISTORICAL_SUBJECT_CONTROL
+ *       a different SELECTED SOURCE was qualified.  The run
+ *       establishes its OWN source identity and is never attributed to
+ *       the current production subject, so it is likewise not a
+ *       canonical production PASS.
+ *
+ * The default when the variable is absent is CANONICAL_QUALIFICATION:
+ * the canonical path is the ordinary path, and the non-canonical modes
+ * must be requested explicitly.
+ */
+#define QUAL_MODE_CANONICAL   "CANONICAL_QUALIFICATION"
+#define QUAL_MODE_ADVERSE     "ADVERSE_OBJECT_CONTROL"
+#define QUAL_MODE_HISTORICAL  "HISTORICAL_SUBJECT_CONTROL"
+
+static const char *qualMode(void)
+{
+    const char *m = getenv("POLYC_QUAL_MODE");
+    if (m == NULL || m[0] == '\0') return QUAL_MODE_CANONICAL;
+    return m;
+}
+
+static int qualModeIsCanonical(const char *m)
+{
+    return strcmp(m, QUAL_MODE_CANONICAL) == 0;
+}
+
 int main(void)
 {
     int failures = 0;
     int i;
     int j;
+    const char *mode = qualMode();
+    int mode_is_canonical = qualModeIsCanonical(mode);
 
     printf("EOF_SAFETY_CASE_COUNT=%d\n", NUM_CASES + 2);
+    printf("QUALIFICATION_MODE=%s\n", mode);
+    printf("CANONICAL_PASS_ELIGIBLE=%s\n", mode_is_canonical ? "YES" : "NO");
 
     /*
      * THE ORDINARY ROSTER.  Every case is executed through the COMMON
@@ -3738,6 +3792,26 @@ int main(void)
     }
 
     printf("EOF_SAFETY_FAILURES=%d\n", failures);
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W5.3): THE MODE-GATED ACCEPTANCE.
+     *
+     * A non-canonical run (an injected adverse object, or a historical
+     * subject) may exercise the machinery, but it must NEVER be
+     * reportable as a canonical production qualification PASS.  The
+     * acceptance authority therefore refuses to print STATUS=PASS and
+     * exits nonzero in such a mode.
+     *
+     * This is the CONSUMER of the mode.  Without it the mode would be a
+     * printed label only, and a printed label is not enforcement.
+     */
+    if (!mode_is_canonical) {
+        printf("CANONICAL_PASS_REFUSED=1\n");
+        printf("STATUS=NOT_CANONICAL\n");
+        printf("EOF_SAFETY_FAILURES=%d\n", failures);
+        return 1;
+    }
+    printf("CANONICAL_PASS_REFUSED=0\n");
     printf("STATUS=%s\n", failures == 0 ? "PASS" : "FAIL");
     return failures == 0 ? 0 : 1;
 }

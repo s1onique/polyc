@@ -1,0 +1,46 @@
+# W5.4 THE OBJECT-AUTHORITY CONTROL ROSTER (F28).
+#
+# EVERY CONTROL EXERCISED THE ACTUAL FINAL QUALIFICATION AUTHORITY:
+# the `make legacy-c-lexer-eof-qualification` recipe, whose final
+# acceptance gate is the mode gate.  No control is reported as
+# rejected merely because a printed label said so: the witness's own
+# acceptance authority CONSUMES the mode and refuses STATUS=PASS.
+#
+# THE THREE MODES.
+MODE\tMEANING\tCANONICAL_PASS_POSSIBLE
+CANONICAL_QUALIFICATION\tthe canonical path: the target compiled the selected source itself and linked the object it just compiled\tYES
+ADVERSE_OBJECT_CONTROL\ta presented object was injected through EOF_QUAL_LEXER_OBJ_OVERRIDE\tNO -- the witness prints STATUS=NOT_CANONICAL and exits nonzero
+HISTORICAL_SUBJECT_CONTROL\ta different SELECTED SOURCE is qualified; the run establishes its OWN source identity and is never attributed to the current production subject\tNO -- the same refusal applies
+#
+# THE CONTROL ROSTER.
+CONTROL_ID\tPRESENTED_CONDITION\tEXECUTED\tEXPECTED_RESULT\tOBSERVED_RESULT\tMODE_OBSERVED\tCANONICAL_PASS_ELIGIBLE\tACCEPTANCE_RESULT
+OBJ01\tFresh canonical instrumented production object\tYES\tCanonical PASS eligible\tQUALIFICATION_MODE=CANONICAL_QUALIFICATION, CANONICAL_PASS_ELIGIBLE=YES, CANONICAL_PASS_REFUSED=0, the target printed STATUS=PASS and exited 0\tCANONICAL_QUALIFICATION\tYES\tELIGIBLE
+OBJ02\tOrdinary uninstrumented production object (build/CMakeFiles/hcc.dir/lexer.c.o) presented through the override\tYES\tReject canonical qualification\tREJECTED -- QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL and the target failed with "MISSING REQUIRED INSTRUMENTATION -- the dedicated lexer object carries no AddressSanitizer report call"; the target exited nonzero\tADVERSE_OBJECT_CONTROL\tNO\tREJECTED
+OBJ03\tInstrumented unrelated object (src/cctrl.c compiled with the same sanitizer flags; 6 __asan_report references) presented through the override\tYES\tReject canonical qualification\tREJECTED -- QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL and the target failed with "MISSING REQUIRED INSTRUMENTATION -- the production function lexNextChar is not instrumented"; the target exited nonzero\tADVERSE_OBJECT_CONTROL\tNO\tREJECTED
+OBJ04\tInstrumented unrelated object CONTAINING the matching source digest (a qualification-only adverse object whose const char ecc_qual_lexer_source_binding[] carried the selected source's SHA-256 e63261e1...72930, verified present with strings -a) presented through the override\tYES\tReject canonical qualification\tREJECTED -- QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL and the target failed with "MISSING REQUIRED INSTRUMENTATION -- the dedicated lexer object carries no AddressSanitizer report call"; the target exited nonzero\tADVERSE_OBJECT_CONTROL\tNO\tREJECTED
+OBJ05\tStale or wrong-subject object (a copy of the dedicated object with its mtime set to 2020-01-01) presented through the override\tYES\tReject canonical qualification\tREJECTED -- QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL and the target failed with "MISSING REQUIRED INSTRUMENTATION -- the dedicated lexer object carries no AddressSanitizer report call"; the target exited nonzero\tADVERSE_OBJECT_CONTROL\tNO\tREJECTED
+OBJ06\tA VALID canonical instrumented object (6 __asan_report references) supplied through the OVERRIDE mode\tYES\tNot canonical PASS eligible\tREJECTED BY THE MODE GATE ITSELF -- the object passed the instrumentation checks, the witness ran the complete roster, and then the witness's own acceptance authority printed CANONICAL_PASS_REFUSED=1 and STATUS=NOT_CANONICAL and exited 1; the target then failed with "the witness exited 1".  This is the decisive control: the refusal came from the MODE, not from an incidental instrumentation failure\tADVERSE_OBJECT_CONTROL\tNO\tNOT CANONICAL PASS ELIGIBLE
+OBJ07\tRestored fresh canonical build\tYES\tCanonical PASS eligible\tQUALIFICATION_MODE=CANONICAL_QUALIFICATION, CANONICAL_PASS_ELIGIBLE=YES, CANONICAL_PASS_REFUSED=0, the target printed STATUS=PASS and exited 0\tCANONICAL_QUALIFICATION\tYES\tELIGIBLE
+#
+# THE PRECEDESSOR'S MECHANISM IS DEMONSTRATED INSUFFICIENT BY OBJ04.
+#
+# Under the predecessor's digest-marker provenance, OBJ04's object
+# carried the selected source's EXACT digest, so the `strings -a |
+# grep -Eo '[0-9a-f]{64}'` search would have FOUND it and the binding
+# would have been reported ESTABLISHED for an object that was
+# compiled from an UNRELATED source.  Under the canonical build
+# authority the same object is REJECTED, because the canonical path
+# never accepts a presented object and the mode gate refuses a
+# canonical PASS for any non-canonical run.
+MECHANISM\tOBJ04_PRESENTED_OBJECT\tRESULT
+PREDECESSOR_DIGEST_MARKER_SEARCH\tcarried the selected source's exact digest e63261e1...72930\tWOULD HAVE REPORTED THE BINDING ESTABLISHED -- the mechanism was INSUFFICIENT
+CORRECTED_CANONICAL_BUILD_AUTHORITY\tsame object\tREJECTED -- QUALIFICATION_MODE=ADVERSE_OBJECT_CONTROL and the canonical PASS was refused
+MATCHING_DIGEST_WRONG_OBJECT_REJECTED\tYES\tOBJ04
+OVERRIDE_CANONICAL_PASS_PREVENTED\tYES\tOBJ06 -- the refusal is produced by the witness's own acceptance authority
+#
+# THE ENFORCEMENT IS STRUCTURAL, NOT A LABEL.
+ENFORCEMENT_PROPERTY\tRESULT\tEVIDENCE
+MODE_IS_CONSUMED_BY_THE_ACCEPTANCE_AUTHORITY\tYES -- tools/quality/legacy-c-lexer-eof-safety.c reads POLYC_QUAL_MODE, prints CANONICAL_PASS_ELIGIBLE, and in a non-canonical mode prints CANONICAL_PASS_REFUSED=1 and STATUS=NOT_CANONICAL and returns 1 instead of printing STATUS=PASS\tthe witness's main(), the mode-gated acceptance
+THE_TARGET_GATE_CONSUMES_THE_MODE\tYES -- the recipe's final gate requires STATUS=PASS and CANONICAL_PASS_REFUSED=0 in the canonical mode, and otherwise reports STATUS=NOT_CANONICAL and exits 1\tthe recipe's mode gate
+A_PRINTED_LABEL_WITHOUT_ENFORCEMENT\tNOT THE CASE HERE -- both the witness and the recipe consume the mode\tthe two consumers above
+CONTROL_ROSTER_RESULT\t7 of 7 controls executed; 5 rejected (OBJ02..OBJ06), 2 canonical-PASS eligible (OBJ01, OBJ07)\tmake legacy-c-lexer-eof-qualification with the respective EOF_QUAL_LEXER_OBJ_OVERRIDE values
