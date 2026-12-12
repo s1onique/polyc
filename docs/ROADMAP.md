@@ -10252,3 +10252,119 @@ Evidence:
 `evidence/ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02/`.
 Handoff:
 `docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02.md`.
+
+## ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (PASS)
+
+The predecessor `ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02` closed
+with a PRODUCTION-class HALT (`HALT_CLASS=PRODUCTION`, `BLOCKS_NEXT=YES`,
+`HALT_PRODUCTION_EOF07_UNTERMINATED_STRING_CONTRACT_VIOLATED`) because the
+legacy C lexer silently ACCEPTED an unterminated string literal: it emitted a
+`TK_STR` token and returned a clean terminal rc 0 with no diagnostic and no
+rejection.
+
+This ACT is the production repair for that defect, not another
+qualification-only exercise.
+
+THE PRODUCTION DEFECT AND ITS REPAIR.
+
+The `done:` label of `lexString()` in `src/lexer.c` is reached by BOTH a
+successful string termination and by the logical end of the input. The
+original code could not distinguish them: it fell out of the scan loop on EOF
+exactly as it did on a consumed closing delimiter. The intended contract was
+already stated in the production source itself ("Should raise exception if we
+run out of tokens as it is an unterminated string"), and the sibling
+malformed constructs in the same file already raise.
+
+The repair introduces one local `terminated` flag, set ONLY when the scan loop
+exits normally, i.e. when the required closing delimiter was actually
+CONSUMED. The diagnostic reuses the incumbent `__noreturn` `lexRaise()` with
+the wording "Unterminated string". No new exception hierarchy, global
+callback, diagnostic transport, error-code subsystem or test-only production
+switch was introduced. The escape arm was also corrected so an incomplete
+escape and a truncated `\x` escape at the logical end of input are diagnosed
+as an unterminated string instead of fabricating a character into the buffer;
+no supported valid escape semantics changed.
+
+Production delta: `src/lexer.c` only, `lexString()` only. `src/lexer.h` is
+byte-identical, so PUBLIC_API_DELTA=0, ABI_DELTA=0 and
+TOKEN_REPRESENTATION_DELTA=0. The accepted `lexAtInputEnd()` / `lexNextChar()`
+EOF repair is untouched.
+
+THE QUALIFICATION DEPENDENCY.
+
+The predecessor's harness observed a diagnostic only by the ABSENCE of return,
+so a correct production repair calling `lexRaise()` would have terminated the
+witness before the case observation existed. This ACT introduces an isolated
+diagnostic execution boundary: a forked child that runs the REAL production
+lexer through the REAL public API and the REAL production diagnostic
+authority. A generic nonzero exit, a signal and a sanitizer finding are each
+NOT a diagnostic. The findings F15-F19 were independently adjudicated and
+repaired; F20 and F21 remain registered as disclosed limitations.
+
+THE MEASURED RESULT.
+
+The same durable mechanism, the same witness, the same input bytes, the same
+route, the same expectation and the same sanitizer configuration were used
+against both subjects. Against the entry subject the malformed string produced
+a successful TK_STR emission and a clean rc 0 and the qualification REJECTED
+it; against the corrected subject the real production diagnostic was OBSERVED
+and the qualification ACCEPTED it. A changed source hash alone was not treated
+as the GREEN.
+
+  EOF_SAFETY_FAILURES=0, STATUS=PASS
+  EOF_OBSERVED_CASE_COUNT=11 (the original eleven, unchanged)
+  EOF_CASE_COUNT_MATCH=YES, EOF_CASE_INVENTORY_RESULT=PASS
+  STRING_CASE_COUNT_EXECUTED=12, STRING_CASE_COUNT_PASSED=12
+  STRING_CASE_IDENTITY_SET_MATCH=YES
+  EOF_ORACLE_CONTROLS=16, REJECTED=16, RESTORED=16
+  DIAGNOSTIC_CONTROL_COUNT_PASSED=8
+  EOF_CONTROL_COUNT_MATCH=YES, EOF_CONTROL_IDENTITY_SET_MATCH=YES
+
+Valid strings are conserved exactly: token kind, length, content, source
+position, final cursor and terminal class are identical between the entry and
+the corrected subject for every valid witness. The sentinel-free and
+embedded-NUL string witnesses pass with zero ASan and zero UBSan findings.
+
+CONSERVATION.
+
+WP001 matrix 30/30, WP001 oracle negative controls 16/16, LEXER07 89/0,
+LEXER08 45/0, LEXER09 23/0, parser padding conservation PASS with the
+subordinate probes actually executed, parser identity controls 4/4, append-only
+11/11, gate-fast PASS, gate-push PASS. The freshly built production compiler
+emits exactly `TK_STR "hello"` and exits 0 for valid source, and emits the
+real `ERROR: Unterminated string`, exits 1 and produces no output artifact
+for malformed source. REPL/LSP end-to-end coverage is NOT claimed.
+
+An earlier gate-push run reported `CHECK=aot STATUS=FAIL`. The identical
+command was run against the ENTRY subject in an isolated worktree and produced
+the IDENTICAL 67-failure set (the diff of the two failure lists is EMPTY),
+proving the failure was pre-existing and caused by a stale local test prefix,
+not by this ACT; the clean re-run on the corrected subject reported
+`CHECK=aot STATUS=PASS`, `CHECK=lsp STATUS=PASS`, `VERDICT=PASS`.
+
+THE HALT DISCHARGE.
+
+The predecessor's specific blocking predicate
+`EOF07_REQUIRED_MALFORMED_INPUT_CONTRACT_VIOLATED` is discharged by the
+CURRENT executable qualification
+(`CURRENT_PRODUCTION_VIOLATION_ABSENT=YES`,
+`CURRENT_REQUIRED_DIAGNOSTIC_OBSERVED=YES`,
+`CURRENT_QUALIFICATION_ACCEPTED=YES`). The predecessor's historical HALT
+verdict, its `HALT_CLASS=PRODUCTION` / `BLOCKS_NEXT=YES` metadata, its CLOSE
+commit and its HANDOFF are byte-identical and unmutated. The historical
+violation remains preserved as history; the current production violation is
+absent.
+
+Historical evidence is immutable, the older CORRECTION04 rule-6 residue R06 is
+preserved unrepaired, the inherited Python violation count remains 12, and no
+history rewrite, new branch, push or merge occurred.
+
+Recommended next ACT (not authorized here):
+`ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01` (the remaining direct cursor reads,
+the lookahead boundaries, the block-comment scanner boundaries and the
+source-frame cursor invariants).
+
+Evidence:
+`evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01.md`.

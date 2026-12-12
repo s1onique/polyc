@@ -1,0 +1,43 @@
+FIELD	VALUE
+SUBJECT_COMMIT	fc65f599aaf2e94401fdaf86ed499486657fddb3
+SUBJECT_TREE	(in the subject commit)
+PRINCIPAL_PRODUCTION_FILE	src/lexer.c
+PRINCIPAL_PRODUCTION_FUNCTION	lexString()
+PREVIOUS_PRODUCTION_SUBJECT	6f2e5f4c52b4f31a3921cffcd291aeaa55458b58 (entry)
+PRODUCTION_FILES_CHANGED	src/lexer.c (only)
+PRODUCTION_FUNCTIONS_CHANGED	lexString() (only)
+PRODUCTION_LINES_ADDED	131
+PRODUCTION_LINES_REMOVED	5
+PUBLIC_API_DELTA	0
+ABI_DELTA	0
+TOKEN_REPRESENTATION_DELTA	0
+LEXNEXTCHAR_EOF_REPAIR_CONSERVED	YES
+UNRELATED_PRODUCTION_DELTA	0
+SRC_LEXER_H_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9
+SRC_LEXER_H_DIFF_VS_RED_COMMIT	EMPTY
+ROOT_CAUSE_ORIGINAL_VALID_PATH	The loop `while ((ch = lexNextChar(l)) != terminator)` exits when lexNextChar CONSUMES the required closing delimiter; the scan then falls through to `done:` and emits a TK_STR token.
+ROOT_CAUSE_ORIGINAL_EOF_PATH	lexNextChar returns '\0' at the production logical end of input; the guard `if (!ch || ch == terminator) goto done;` reaches the SAME `done:` label WITHOUT consuming a terminator; the original code then emitted a TK_STR token and returned rc 0 with no diagnostic.
+ROOT_CAUSE_WHY_MALFORMED_STRING_ACCEPTED	`done:` was reached by both outcomes and the code had no state distinguishing them, so EOF looked identical to a successful termination.
+CORRECTED_TERMINATION_DISTINCTION	A local `terminated` flag is set ONLY on the normal loop exit (the terminator was actually consumed). Every path reaching `done:` through the EOF guard leaves it 0.
+DIAGNOSTIC_AUTHORITY_REUSED	lexRaise() (__noreturn, src/lexer.c:254); wording "Unterminated string", matching the sibling malformed constructs in the same file.
+NEW_EXCEPTION_HIERARCHY_INTRODUCED	NO
+NEW_GLOBAL_DIAGNOSTIC_CALLBACK_INTRODUCED	NO
+NEW_DIAGNOSTIC_TRANSPORT_INTRODUCED	NO
+NEW_ERROR_CODE_SUBSYSTEM_INTRODUCED	NO
+TEST_ONLY_PRODUCTION_SWITCH_INTRODUCED	NO
+ESCAPE_INCOMPLETE_AT_EOF_HANDLING	The escape arm now detects the empty second byte and reaches `done:` (unterminated) instead of falling into `default:` and raising "Invalid escape character" for a NUL byte and fabricating a character into the buffer.
+TRUNCATED_HEX_ESCAPE_HANDLING	The \x escape now requires two actual hexadecimal digits; a truncated \x escape is diagnosed as unterminated instead of consuming fabricated characters.
+VALID_ESCAPE_SEMANTICS_CHANGED	NO
+CURSOR_ADVANCED_BEYOND_LOGICAL_EXTENT	NO
+RAW_ONEPAST_DEREFERENCE_INTRODUCED	NO
+ADDITIONAL_SENTINEL_BYTE_REQUIRED	NO
+EMBEDDED_NUL_BEHAVIOR_CHANGED	NO
+MEASURED_EOF07	DIAG_CASE=EOF07_unterminated_string OUTCOME=1 EXIT_STATUS=1 SIGNALLED=0 TOKEN_EMITTED=0 SANITIZER_FINDING=0 DIAGNOSTIC_PRESENT=1 OBS_VALIDITY=0 RESULT=PASS
+MEASURED_EOF07_CONTRACT	EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=YES
+MEASURED_EOF07_REJECTION	EOF07_ACTUAL_REJECTION_OBSERVED=YES
+MEASURED_EOF07_TOKEN	EOF07_ACTUAL_TOKEN_EMISSION=NONE
+MEASURED_EOF07_CONTRACT_STATE	EOF07_CONTRACT=SATISFIED
+MEASURED_EOF07_DEFECT	EOF07_PRODUCTION_DEFECT_REPRODUCED=NO
+MEASURED_STRING_ROSTER	STRING_CASE_COUNT_PASSED=12 (6 valid, 6 malformed)
+MEASURED_QUALIFICATION	EOF_SAFETY_FAILURES=0
+MEASURED_STATUS	STATUS=PASS
