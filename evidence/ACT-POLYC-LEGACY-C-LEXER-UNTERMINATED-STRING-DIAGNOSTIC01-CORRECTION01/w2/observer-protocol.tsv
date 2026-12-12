@@ -1,0 +1,35 @@
+# W2.2/W2.3 THE INCREMENTAL TOKEN OBSERVATION PROTOCOL.
+# The protocol is a small fixed record stream, not a generic framework.
+# COMMAND: the implementation is in tools/quality/legacy-c-lexer-eof-safety.c
+#         (OPB_* constants, opbWriteRecord, opbReadExact, opbReadRecord, and the
+#         collector's stream reader).  The reader's rejection paths were
+#         exercised directly by build/w2probe/probe2.c.
+RECORD	SHAPE	PAYLOAD	WRITTEN_BY	READ_BY	REJECTED_WHEN
+OPB_CLASS_INIT	magic "POBS" (4) + class (1) + len (4) + payload	protocol version (4 bytes) + the subject id + NUL	THE CHILD, BEFORE the token loop	the collector, on the first record	version != OPB_PROTOCOL_VERSION, len < 5, a second OPB_INIT
+OPB_CLASS_TOKEN	magic "POBS" (4) + class (1) + len (4) + payload	token kind (4) + token length (4)	THE CHILD, IMMEDIATELY AFTER EACH TOKEN	the collector	before an OPB_INIT, after an OPB_END, wrong length, count >= OPB_MAX_TOKENS
+OPB_CLASS_END	magic "POBS" (4) + class (1) + len (4) + payload	total token count (4)	THE CHILD, ONLY when the token loop finished normally	the collector	before an OPB_INIT, a second OPB_END, wrong length, or a count that disagrees with the observed token count
+#
+# --- the completeness semantics ---
+TOKEN_OBSERVATION_AUTHORITY	The number of OPB_TOKEN records the parent ACTUALLY RECEIVED	NOT a count reported only at normal completion.  A token emitted before a fatal diagnostic is written BEFORE the next lexical invocation, so it survives the fatal termination.
+TOKEN_OBSERVATION_COMPLETE	TRUE only when an OPB_END was received AND its count equals the observed token count	the collector
+TOKEN_OBSERVATION_STATE_OPB_INVALID	the stream was missing, truncated, malformed or contradictory	the collector
+TOKEN_OBSERVATION_STATE_OPB_UNINITIALIZED	no OPB_INIT was received	the collector
+TOKEN_OBSERVATION_STATE_OPB_VALID	the stream was well formed and closed normally	the collector
+TOKEN_OBSERVATION_STATE_OPB_INCOMPLETE	the stream was well formed but was NOT closed (the child died first)	the collector
+ZERO_TOKENS_IS_NOT_A_MISSING_OBSERVATION	YES -- OPB_UNINITIALIZED and OPB_INVALID are distinct from a genuine zero-token observation, and the acceptance predicate fails closed on both	the collector and the predicate
+PRODUCTION_INVOCATION_REACHED	TRUE only when an OPB_INIT was received	the collector
+#
+# --- the reader's rejection paths, executed (build/w2probe/probe2.c) ---
+CASE_A	opbReadRecord on a clean EOF with NO records -> 1 (OPBR_EOF)	accepted as a clean end of stream	EXECUTED
+CASE_B	opbReadRecord on an UNKNOWN record class (99) -> 0 (OPBR_OK); the collector's loop then rejects it through its unknown-class branch and sets OPB_INVALID	accepted by the reader, REJECTED by the collector	EXECUTED
+CASE_C	opbReadRecord on a TRUNCATED record (header present, payload absent) -> 2 (OPBR_MALFORMED)	rejected	EXECUTED
+CASE_D	opbReadRecord on a BAD MAGIC -> 2 (OPBR_MALFORMED)	rejected	EXECUTED
+PERMANENT_READ_FAILURE_HANDLING	opbReadExact returns a truncated/failed result on a permanent error; it is NOT retried indefinitely.  EINTR is retried explicitly.	the reader	EXECUTED (source inspection; the EINTR branch is an explicit continue)
+#
+# --- the architecture is preserved (W2.1) ---
+ISOLATED_ARCHITECTURE_PRESERVED	YES -- PARENT_OBSERVER -> ISOLATED_CHILD -> REAL_PRODUCTION_LEXER -> REAL_PRODUCTION_DIAGNOSTIC_AUTHORITY -> PARENT_OBSERVATION -> ACCEPTANCE_PREDICATE	tools/quality/legacy-c-lexer-eof-safety.c
+PRODUCTION_DIAGNOSTICS_MOCKED	NO -- the child runs the real lex() through the real lexInit/lexPushString and the real __noreturn lexRaise()	sed -n '512,600p' of the harness
+GLOBAL_PRODUCTION_CALLBACK_ADDED	NO -- the protocol lives entirely in the qualification harness; src/lexer.c is UNCHANGED by this work package	git diff --stat (only tools/quality/legacy-c-lexer-eof-safety.c is modified)
+NEW_EXCEPTION_HIERARCHY_ADDED	NO	git diff --stat
+TEST_SPECIFIC_PRODUCTION_BEHAVIOUR_ADDED	NO	git diff --stat
+PRODUCTION_SOURCE_MODIFIED_BY_W2	NO -- the ONLY modified file is tools/quality/legacy-c-lexer-eof-safety.c	git diff --stat -> 1 file changed, 592 insertions(+), 39 deletions(-)

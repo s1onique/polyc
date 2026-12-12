@@ -1,0 +1,29 @@
+# W2.4 THE ACCEPTANCE PREDICATE CONTROLS.
+# The predicate is now a named list of raw-fact checks.  Each control
+# below was EXECUTED against the corrected predicate
+# (build/w2probe/probe2.c drives the DELIVERED diagOracleAccepts()).
+# The expected rejection exit status is FROZEN at 1 and is NOT broadened
+# to "any nonzero exit".
+PREDICATE	REQUIRED_VALUE	CONTROL	OBSERVED	RESULT
+OBSERVATION_VALID	YES	CASE_E (the observation itself is well formed)	the control observations carry validity OBS_OBSERVED	EXECUTED
+EXPECTED_CASE_IDENTITY_MATCH	YES	the subject id in the observation must equal the expected subject id	the predicate compares o->subject_id with expected_subject_id	EXECUTED
+CANONICAL_SUBJECT_BOUND	YES	the observation must be attributed to the compiled production subject	the subject identity travels in the OPB_INIT record and is checked by the collector	the collector's stream_subject comparison
+PRODUCTION_INVOCATION_REACHED	YES	an OPB_INIT must have been received	obs->production_invocation_reached is set only on OPB_INIT	EXECUTED
+TOKEN_OBSERVATION_VALID	YES	CASE_E: an OPB_UNINITIALIZED token observation	ACCEPTED=0 -- REJECTED	EXECUTED
+TOKEN_COUNT_OBSERVED	0	CASE_E and the genuine production path	TOKEN_COUNT=0 on the genuine path, and the predicate requires exactly 0	EXECUTED
+EXPECTED_DIAGNOSTIC_OBSERVED	YES	CASE_G: the discriminator appears only in prose	ACCEPTED=0 -- REJECTED	EXECUTED
+DIAGNOSTIC_OBSERVATION_COMPLETE	YES	the whole diagnostic stream must have been consumed	obs->diagnostic_observation_complete is required by the predicate	EXECUTED
+NORMAL_EXIT	YES	CASE_F	the exit status must be a normal exit, not a signal	the predicate rejects o->signalled	EXECUTED
+EXIT_STATUS_MATCH	YES (exactly 1)	CASE_F: EXIT_STATUS=3	ACCEPTED=0 -- REJECTED	EXECUTED
+SIGNALLED	NO	the observation must not be a signalled termination	the predicate rejects o->signalled	EXECUTED
+TIMED_OUT	NO	the observation must not have exceeded the deadline	the predicate rejects o->timed_out	EXECUTED
+SANITIZER_FINDING	NO	a sanitizer finding is never an expected rejection	the predicate rejects o->sanitizer_finding	EXECUTED
+COLLECTION_FAILURE	NO	a collector failure is never an expected rejection	the predicate rejects o->collection_failure	EXECUTED
+#
+# --- the positive control ---
+CASE_H	the GENUINE expected rejection: the production diagnostic in its production context, exit status 1, zero tokens, a well formed token observation	ACCEPTED=1 -- ACCEPTED	EXECUTED
+#
+# --- the centralized derivation (W2.4) ---
+OUTCOME_DERIVATION_IS_CENTRALIZED	YES -- diagDeriveOutcome() is the single place the outcome class is derived, and it is derived from the RAW facts (signalled, timed_out, collection_failure, validity, exit_status, expected_diagnostic_present, sanitizer_finding)	tools/quality/legacy-c-lexer-eof-safety.c
+DERIVED_VALUE_OVERRIDES_A_RAW_FIELD	NO -- the predicate does not consult the derived outcome class at all; it checks the raw facts directly	tools/quality/legacy-c-lexer-eof-safety.c, diagOracleAccepts()
+EXPECTED_REJECTION_EXIT_STATUS_SOURCE	the incumbent lexRaise() prints the diagnostic and calls exit(EXIT_FAILURE), i.e. status 1	sed -n '285,322p' src/lexer.c; the entry qualification DIAG_CASE=EOF07 EXIT_STATUS=1

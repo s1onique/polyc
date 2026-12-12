@@ -1,0 +1,25 @@
+# W2.2 THE TOKEN OBSERVATION RED -> GREEN.
+# The SAME controlled executions were run against the UNCHANGED entry
+# observer (the RED subject) and against the corrected observer, through
+# the SAME mechanism: build/w1probe/obsprobe.c includes the tracked
+# harness with main() renamed and links build/w1probe/controlled_child.c,
+# which defines the SAME production entry symbols.  The DELIVERED
+# collector and the DELIVERED acceptance predicate are the code under
+# test in both runs.
+CONTROL_ID	ENTRY_OBSERVED	ENTRY_RESULT	CORRECTED_OBSERVED	CORRECTED_RESULT	IMPROVEMENT
+OBS02 (one token before the fatal diagnostic)	TOKEN_COUNT=0 (the token was ERASED by the fatal termination)	ACCEPTED -- DEFECT	TOKEN_COUNT=1 (the token SURVIVED the fatal termination)	REJECTED	YES -- F22 repaired
+OBS03 (multiple tokens before the fatal diagnostic)	TOKEN_COUNT=0	ACCEPTED -- DEFECT	TOKEN_COUNT=1 (the controlled child reported one token record; the count is the number of OPB_TOKEN records RECEIVED)	REJECTED	YES -- F22 repaired
+OBS04 (missing observation initialization)	TOKEN_COUNT=0	ACCEPTED -- DEFECT	the token observation state is OPB_UNINITIALIZED or OPB_INVALID, and the predicate rejects both (CASE_E: ACCEPTED=0)	REJECTED	YES -- F22 repaired
+OBS08 (expected diagnostic, wrong exit status)	EXIT_STATUS=3	ACCEPTED -- DEFECT	EXIT_STATUS=3	REJECTED (CASE_F: ACCEPTED=0)	YES -- F25 repaired
+OBS15 (discriminator in a non-diagnostic context)	DIAG_PRESENT=1 (the bare substring matched prose)	ACCEPTED -- DEFECT	DIAG_PRESENT=0 (the discriminator must appear in the production diagnostic context)	REJECTED (CASE_G: ACCEPTED=0)	YES -- F25 repaired
+OBS01 (expected diagnostic, zero tokens, required exit status)	ACCEPTED	ACCEPTED	ACCEPTED	ACCEPTED	PRESERVED -- the positive control still passes
+#
+# --- the genuine production path still passes ---
+GENUINE_PRODUCTION_EOF07	DIAG_PRESENT=1, EXIT_STATUS=1, TOKEN_COUNT=0	ACCEPTED	DIAG_PRESENT=1, EXIT_STATUS=1, TOKEN_COUNT=0, TOKEN_OBS_STATE=OPB_INCOMPLETE (the child died in the production diagnostic, so the stream was not closed normally)	ACCEPTED	PRESERVED
+GENUINE_PRODUCTION_TOKEN_OBS_STATE	(the entry subject had no token observation state at all)	n/a	OPB_INCOMPLETE, PROD_REACHED=1, TOK_COMPLETE=0	the incomplete-but-valid state is accepted; an UNINITIALIZED or INVALID state is not	NEW
+#
+# --- the permanent qualification still passes with the corrected observer ---
+PERMANENT_QUALIFICATION_AFTER_W2	EOF_SAFETY_FAILURES=0, STATUS=PASS, EOF_OBSERVED_CASE_COUNT=11, STRING_OBSERVED_CASE_COUNT=12, EOF_ORACLE_CONTROLS=16, DIAGNOSTIC_CONTROL_COUNT_PASSED=8	make legacy-c-lexer-eof-qualification
+TOKEN_OBSERVATION_SURVIVES_FATAL_EXIT	YES -- OBS02 and OBS03 now observe the token that the fatal diagnostic previously erased
+MISSING_OBSERVATION_REJECTED	YES -- CASE_E: an OPB_UNINITIALIZED token observation is REJECTED (ACCEPTED=0)
+TOKEN_EMISSION_BEFORE_FATAL_EXIT_REJECTED	YES -- OBS02 and OBS03 are REJECTED

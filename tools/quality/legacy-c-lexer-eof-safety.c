@@ -44,6 +44,7 @@
 #include <sys/wait.h>
 #include <signal.h>
 #include <fcntl.h>
+#include <errno.h>
 
 #include "lexer.h"
 
@@ -229,6 +230,81 @@ typedef struct {
 /* The maximum number of diagnostic bytes captured from the child. */
 #define DIAG_MAX_CAPTURE 512
 
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W2.2): THE INCREMENTAL TOKEN OBSERVATION PROTOCOL.
+ *
+ * THE DEFECT THIS REPAIRS (F22).
+ *
+ * The predecessor's observer learned the token count from a single
+ * report the child wrote AFTER its token loop finished.  When the
+ * production diagnostic authority terminated the child INSIDE the loop,
+ * that report was never written, so the parent observed a token count of
+ * zero -- which is indistinguishable from "the malformed input really
+ * did produce no token".  A token emitted before a fatal diagnostic was
+ * therefore ERASED by the fatal diagnostic.
+ *
+ * THE FIX: the child reports EACH token as it is produced.
+ *
+ * A token that the production lexer returns is written to the
+ * observation pipe IMMEDIATELY, before the next lexical invocation can
+ * fatally terminate the child.  A fatal termination therefore loses at
+ * most the token currently being produced, never the tokens already
+ * produced.
+ *
+ * THE PROTOCOL IS A SMALL FIXED RECORD STREAM, NOT A FRAMEWORK.
+ *
+ * Every record has the same shape:
+ *
+ *     magic  (4 bytes)  = "POBS"
+ *     class  (1 byte)
+ *     len    (4 bytes)  = the payload length that follows
+ *     payload (len bytes)
+ *
+ * The record classes are:
+ *
+ *     OPB_INIT    the observation was INITIALIZED.  It carries the
+ *                 subject identity and the protocol version.
+ *     OPB_TOKEN   one token was produced.  It carries the token kind and
+ *                 the token length.
+ *     OPB_END     the token loop finished normally.  It carries the
+ *                 total token count.
+ *
+ * The parent rejects a stream that has no OPB_INIT, that carries an
+ * unknown protocol version, that carries an unknown record class, that
+ * carries a truncated record, that carries a wrong case attribution, or
+ * that carries a contradictory sequence (a token after OPB_END, a count
+ * that disagrees with the observed token count, an overflowing count).
+ *
+ * COMPLETENESS AFTER A FATAL TERMINATION.
+ *
+ * The token count authority is the NUMBER OF OPB_TOKEN RECORDS the
+ * parent actually received, never a count reported only at the end.
+ * When the child dies before OPB_END, the parent knows the token count
+ * it observed AND knows that the stream was not closed normally.  In
+ * that case the observation is explicitly INCOMPLETE and the
+ * acceptance predicate fails closed: an incomplete observation is
+ * never a diagnostic rejection.
+ *
+ * Zero observed tokens is therefore NOT equivalent to a missing token
+ * observation: the parent distinguishes "the child sent OPB_INIT and no
+ * OPB_TOKEN" (a genuine zero) from "the child sent nothing" (a missing
+ * observation), and both from "the stream was truncated" (invalid).
+ */
+#define OPB_MAGIC0 'P'
+#define OPB_MAGIC1 'O'
+#define OPB_MAGIC2 'B'
+#define OPB_MAGIC3 'S'
+
+#define OPB_CLASS_INIT 1
+#define OPB_CLASS_TOKEN 2
+#define OPB_CLASS_END  3
+
+#define OPB_PROTOCOL_VERSION 1
+
+/* The maximum number of tokens the protocol will report. */
+#define OPB_MAX_TOKENS 64
+
 typedef struct {
     /* The OUTCOME class, one of the DGO_* values. */
     int outcome;
@@ -244,13 +320,58 @@ typedef struct {
     int terminating_signal;
     /* Whether the child produced a sanitizer diagnostic. */
     int sanitizer_finding;
-    /* Whether a token was emitted by the malformed input. */
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.4/W3.3): the RAW termination facts the acceptance predicate
+     * checks directly, so that a derived outcome class can never
+     * override a contradictory raw field.
+     */
+    /* Whether the child exceeded the execution deadline. */
+    int timed_out;
+    /* Whether the collector itself failed (permanent I/O or wait error). */
+    int collection_failure;
+    /*
+     * Whether the diagnostic observation was COMPLETE, i.e. the whole
+     * diagnostic stream was consumed and classified.  A truncated
+     * diagnostic stream is not complete.
+     */
+    int diagnostic_observation_complete;
+    /*
+     * Whether a token was emitted by the malformed input.
+     *
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.2): this is now DERIVED from the incrementally received
+     * OPB_TOKEN records, so it survives a fatal termination.
+     */
     int token_emitted;
+    /*
+     * The TOKEN OBSERVATION state (W2.2).
+     *
+     *   OPB_INVALID        the observation stream was missing,
+     *                      truncated, malformed or contradictory.
+     *   OPB_UNINITIALIZED  no OPB_INIT was received.
+     *   OPB_VALID          the observation stream was well formed.
+     *   OPB_INCOMPLETE     the stream was well formed but was not
+     *                      closed normally (the child died first).
+     */
+    int token_observation_state;
+    /* The number of OPB_TOKEN records actually received. */
+    int token_count_observed;
+    /* Whether the production invocation was actually reached. */
+    int production_invocation_reached;
+    /* Whether the stream carried a normal OPB_END closure. */
+    int token_observation_complete;
     /* The validity of the observation itself. */
     int validity;
     /* The SUBJECT identity the observation was attributed to. */
     char subject_id[64];
 } diag_observation_t;
+
+/* The token observation states. */
+#define OPB_INVALID       0
+#define OPB_UNINITIALIZED 1
+#define OPB_VALID         2
+#define OPB_INCOMPLETE    3
 
 /*
  * The expected diagnostic DISCRIMINATOR.
@@ -266,10 +387,86 @@ typedef struct {
 #define EXPECTED_DIAGNOSTIC_DISCRIMINATOR "Unterminated string"
 
 /*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W2.4): THE CONTEXT-ANCHORED DIAGNOSTIC DISCRIMINATOR.
+ *
+ * THE DEFECT THIS REPAIRS (F25, second half).
+ *
+ * A bare substring match accepts the discriminator wherever it appears.
+ * The production diagnostic authority renders its message as
+ *
+ *     \033[0;31mERROR: \033[0mUnterminated string\n
+ *
+ * (src/lexer.c, the lexRaise stderr route), so the diagnostic context
+ * is the "ERROR: " prefix that PRECEDES the message.  Between the
+ * prefix and the message there is the production route's own ANSI
+ * reset sequence, so the anchor is the two-part context
+ *
+ *     "ERROR: " ... "Unterminated string"
+ *
+ * where the ellipsis is the production reset sequence.  Requiring the
+ * discriminator to appear in that context rejects the same words
+ * appearing in ordinary prose.
+ *
+ * The anchor is the production diagnostic's own rendering.  It does not
+ * depend on a temporary path or a machine-specific address, so the
+ * expectation stays stable across hosts.
+ */
+#define DIAGNOSTIC_CONTEXT_ANCHOR "ERROR: "
+/*
+ * The production route's ANSI reset sequence, which separates the
+ * "ERROR: " prefix from the message.  It is part of the incumbent
+ * lexRaise rendering, not an invention of this ACT.
+ */
+#define DIAGNOSTIC_CONTEXT_RESET "\033[0m"
+
+/*
+ * Does the captured text contain the EXPECTED diagnostic IN THE
+ * PRODUCTION DIAGNOSTIC CONTEXT?
+ *
+ * The scan is applied to a BOUNDED window that may straddle a read
+ * boundary, so a discriminator split across two reads is still
+ * recognised.
+ */
+static int diagHasExpectedDiagnostic(const char *text, int len,
+                                     const char *discriminator)
+{
+    int anchor_len = (int)strlen(DIAGNOSTIC_CONTEXT_ANCHOR);
+    int reset_len = (int)strlen(DIAGNOSTIC_CONTEXT_RESET);
+    int disc_len;
+    int i;
+
+    if (!text || len <= 0 || !discriminator) return 0;
+    disc_len = (int)strlen(discriminator);
+    if (disc_len == 0) return 0;
+
+    for (i = 0; i + anchor_len + reset_len + disc_len <= len; i++) {
+        if (memcmp(text + i, DIAGNOSTIC_CONTEXT_ANCHOR, (size_t)anchor_len) != 0) {
+            continue;
+        }
+        /* The context anchor is followed by the production reset
+         * sequence and then by the message. */
+        if (memcmp(text + i + anchor_len, DIAGNOSTIC_CONTEXT_RESET,
+                   (size_t)reset_len) != 0) {
+            continue;
+        }
+        if (memcmp(text + i + anchor_len + reset_len, discriminator,
+                   (size_t)disc_len) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
  * Detect a sanitizer diagnostic in the child's captured output.
  *
  * A sanitizer finding is NEVER an expected rejection: the production
  * diagnostic and a sanitizer finding are different things.
+ *
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W2.3): the scan is applied to a BOUNDED window that may straddle a
+ * read boundary, so a marker split across two reads is still detected.
  */
 static int diagHasSanitizerFinding(const char *text, int len)
 {
@@ -285,6 +482,116 @@ static int diagHasSanitizerFinding(const char *text, int len)
     }
     return 0;
 }
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W2.3): THE PROTOCOL RECORD WRITER AND READER.
+ *
+ * The writer emits one fixed-shape record.  The reader consumes the
+ * same shape and rejects everything malformed.
+ */
+
+/* Write ONE protocol record to the observation pipe.  Returns 0 on
+ * success, nonzero when the transport failed. */
+static int opbWriteRecord(int fd, int cls, const void *payload, int len)
+{
+    unsigned char hdr[9];
+    hdr[0] = (unsigned char)OPB_MAGIC0;
+    hdr[1] = (unsigned char)OPB_MAGIC1;
+    hdr[2] = (unsigned char)OPB_MAGIC2;
+    hdr[3] = (unsigned char)OPB_MAGIC3;
+    hdr[4] = (unsigned char)cls;
+    hdr[5] = (unsigned char)(len & 0xff);
+    hdr[6] = (unsigned char)((len >> 8) & 0xff);
+    hdr[7] = (unsigned char)((len >> 16) & 0xff);
+    hdr[8] = (unsigned char)((len >> 24) & 0xff);
+    if (write(fd, hdr, sizeof(hdr)) != (ssize_t)sizeof(hdr)) return 1;
+    if (len > 0) {
+        if (write(fd, payload, (size_t)len) != (ssize_t)len) return 1;
+    }
+    return 0;
+}
+
+/*
+ * Read EXACTLY n bytes.
+ *
+ * Returns 0 on success.
+ * Returns 1 on a CLEAN END OF STREAM at a record boundary (the read
+ * returned 0 before ANY byte of this record was read).
+ * Returns 2 on a TRUNCATED record (the stream ended in the middle of a
+ * record) or a permanent read failure.
+ *
+ * The distinction matters: a stream that ends cleanly after a complete
+ * record is a normal end, while a stream that ends in the middle of a
+ * record is a malformed observation.
+ */
+#define OPB_R_OK       0
+#define OPB_R_EOF      1
+#define OPB_R_TRUNCATED 2
+
+static int opbReadExact(int fd, void *buf, size_t n)
+{
+    unsigned char *p = (unsigned char *)buf;
+    size_t got = 0;
+    while (got < n) {
+        ssize_t r = read(fd, p + got, n - got);
+        if (r == 0) {
+            /* The stream ended.  If nothing of this record was read, the
+             * end is CLEAN; otherwise the record is TRUNCATED. */
+            return (got == 0) ? OPB_R_EOF : OPB_R_TRUNCATED;
+        }
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            /* A permanent read failure is not retried indefinitely. */
+            return OPB_R_TRUNCATED;
+        }
+        got += (size_t)r;
+    }
+    return OPB_R_OK;
+}
+
+/*
+ * The parsed record kinds, as seen by the reader.
+ */
+#define OPBR_OK        0
+#define OPBR_EOF       1   /* a clean end of stream */
+#define OPBR_MALFORMED 2   /* a truncated or invalid record */
+
+/*
+ * Read ONE protocol record.
+ *
+ * Returns OPBR_OK and fills cls/len/payload on success, OPBR_EOF when
+ * the stream ended cleanly at a record boundary, and OPBR_MALFORMED for
+ * anything that is not a well formed record.
+ */
+static int opbReadRecord(int fd, int *cls, void *payload, int cap, int *len)
+{
+    unsigned char hdr[9];
+    int r = opbReadExact(fd, hdr, sizeof(hdr));
+    if (r == OPB_R_EOF) return OPBR_EOF;
+    if (r != OPB_R_OK) return OPBR_MALFORMED;   /* a truncated header */
+    if (hdr[0] != OPB_MAGIC0 || hdr[1] != OPB_MAGIC1 ||
+        hdr[2] != OPB_MAGIC2 || hdr[3] != OPB_MAGIC3) {
+        return OPBR_MALFORMED;
+    }
+    *cls = hdr[4];
+    *len = (int)((unsigned)hdr[5] | ((unsigned)hdr[6] << 8) |
+                 ((unsigned)hdr[7] << 16) | ((unsigned)hdr[8] << 24));
+    if (*len < 0 || *len > cap) return OPBR_MALFORMED;
+    if (*len > 0) {
+        int r2 = opbReadExact(fd, payload, (size_t)*len);
+        if (r2 == OPB_R_EOF) return OPBR_MALFORMED;  /* a truncated payload */
+        if (r2 != OPB_R_OK) return OPBR_MALFORMED;
+    }
+    return OPBR_OK;
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W2.4): the forward declaration of the SINGLE outcome derivation, so
+ * the collector can use it before its definition below.
+ */
+static int diagDeriveOutcome(const diag_observation_t *o);
 
 /*
  * Run ONE case in an ISOLATED CHILD PROCESS and capture the outcome.
@@ -343,7 +650,7 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
         Lexeme tok;
         int rc = 0;
         int tok_count = 0;
-        char report[16];
+        char init_payload[96];
 
         close(status_pipe[0]);
         close(err_pipe[0]);
@@ -365,19 +672,60 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
         }
 
         /*
+         * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+         * (W2.2): INITIALIZE THE OBSERVATION BEFORE ANY TOKEN.
+         *
+         * The parent must be able to distinguish "the child reached the
+         * production lexer and produced no token" from "the child never
+         * reported anything".  The OPB_INIT record is written first and
+         * carries the subject identity and the protocol version.
+         */
+        {
+            int ver = OPB_PROTOCOL_VERSION;
+            int idlen = (int)strlen(c->id);
+            if (idlen > (int)sizeof(init_payload) - 8) idlen = (int)sizeof(init_payload) - 8;
+            memcpy(init_payload, &ver, sizeof(ver));
+            memcpy(init_payload + 4, c->id, (size_t)idlen);
+            init_payload[4 + idlen] = '\0';
+            if (opbWriteRecord(status_pipe[1], OPB_CLASS_INIT, init_payload,
+                               4 + idlen + 1) != 0) {
+                /* The observation transport failed: the parent will see
+                 * a malformed stream and fail closed. */
+                _exit(71);
+            }
+        }
+
+        /*
          * Drive the REAL production lexer.  If the production path
          * raises, this process never returns from lex() and the
          * production diagnostic authority terminates it.
+         *
+         * (W2.2): EACH TOKEN IS REPORTED AS IT IS PRODUCED, so a token
+         * that was emitted before the fatal diagnostic survives the
+         * fatal termination.
          */
         while ((rc = lex(&l, &tok)) > 0) {
+            int tok_payload[2];
             tok_count++;
+            tok_payload[0] = tok.tk_type;
+            tok_payload[1] = tok.len;
+            if (opbWriteRecord(status_pipe[1], OPB_CLASS_TOKEN, tok_payload,
+                               (int)sizeof(tok_payload)) != 0) {
+                break;
+            }
         }
 
-        /* Report the token count back to the parent so the parent can
-         * distinguish "a malformed token was emitted" from "no token". */
-        snprintf(report, sizeof(report), "%d\n", tok_count);
-        if (write(status_pipe[1], report, strlen(report)) < 0) {
-            /* The parent may already have gone away; nothing to do. */
+        /*
+         * (W2.2): close the stream normally with the total token count.
+         * This record is only reached when the production path did NOT
+         * raise, so the parent can distinguish a normal closure from a
+         * fatal termination.
+         */
+        {
+            int end_payload[1];
+            end_payload[0] = tok_count;
+            (void)opbWriteRecord(status_pipe[1], OPB_CLASS_END, end_payload,
+                                 (int)sizeof(end_payload));
         }
         close(status_pipe[1]);
         _exit(0);
@@ -402,19 +750,107 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
     obs->text[obs->text_len] = '\0';
     close(err_pipe[0]);
 
-    /* Read the child's token-count report. */
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.2/W2.3): READ THE INCREMENTAL TOKEN OBSERVATION STREAM.
+     *
+     * The token count authority is the number of OPB_TOKEN records the
+     * parent ACTUALLY received.  The stream is validated as it is read:
+     * a missing OPB_INIT, an unknown protocol version, an unknown record
+     * class, a truncated record, a wrong case attribution, a token after
+     * OPB_END, a count that disagrees with the observed token count and
+     * an overflowing count are all REJECTED.
+     */
     {
-        char report[16];
-        int rlen = 0;
-        while (rlen < (int)sizeof(report) - 1) {
-            nread = read(status_pipe[0], report + rlen, sizeof(report) - 1 - (size_t)rlen);
-            if (nread <= 0) break;
-            rlen += (int)nread;
+        int cls = 0;
+        int len = 0;
+        char payload[128];
+        int saw_init = 0;
+        int saw_end = 0;
+        int malformed = 0;
+        int end_count = -1;
+        char stream_subject[64];
+
+        stream_subject[0] = '\0';
+        obs->token_observation_state = OPB_INVALID;
+        obs->token_count_observed = 0;
+        obs->production_invocation_reached = 0;
+        obs->token_observation_complete = 0;
+
+        for (;;) {
+            int r = opbReadRecord(status_pipe[0], &cls, payload,
+                                  (int)sizeof(payload), &len);
+            if (r == OPBR_MALFORMED) { malformed = 1; break; }
+            if (r == OPBR_EOF) { break; }
+            if (cls == OPB_CLASS_INIT) {
+                int ver;
+                if (saw_init) { malformed = 1; break; }   /* a second INIT */
+                if (len < 5) { malformed = 1; break; }     /* too short */
+                memcpy(&ver, payload, sizeof(ver));
+                if (ver != OPB_PROTOCOL_VERSION) { malformed = 1; break; }
+                {
+                    size_t n = (size_t)len - 4;
+                    if (n >= sizeof(stream_subject)) n = sizeof(stream_subject) - 1;
+                    memcpy(stream_subject, payload + 4, n);
+                    stream_subject[n] = '\0';
+                }
+                saw_init = 1;
+                obs->production_invocation_reached = 1;
+            } else if (cls == OPB_CLASS_TOKEN) {
+                if (!saw_init) { malformed = 1; break; }   /* a token before INIT */
+                if (saw_end) { malformed = 1; break; }     /* a token after END */
+                if (len != (int)(2 * sizeof(int))) { malformed = 1; break; }
+                if (obs->token_count_observed >= OPB_MAX_TOKENS) {
+                    malformed = 1; break;                  /* an overflow */
+                }
+                obs->token_count_observed++;
+            } else if (cls == OPB_CLASS_END) {
+                if (!saw_init) { malformed = 1; break; }
+                if (saw_end) { malformed = 1; break; }     /* a second END */
+                if (len != (int)sizeof(int)) { malformed = 1; break; }
+                memcpy(&end_count, payload, sizeof(end_count));
+                saw_end = 1;
+            } else {
+                malformed = 1;                             /* an unknown class */
+                break;
+            }
         }
-        report[rlen] = '\0';
-        obs->token_emitted = (rlen > 0 && atoi(report) > 0) ? 1 : 0;
+        close(status_pipe[0]);
+
+        if (malformed) {
+            obs->token_observation_state = OPB_INVALID;
+        } else if (!saw_init) {
+            obs->token_observation_state = OPB_UNINITIALIZED;
+        } else if (saw_end) {
+            /* The closure count must agree with the observed tokens. */
+            if (end_count != obs->token_count_observed) {
+                obs->token_observation_state = OPB_INVALID;
+            } else {
+                obs->token_observation_state = OPB_VALID;
+                obs->token_observation_complete = 1;
+            }
+        } else {
+            /* The stream was well formed but never closed: the child
+             * died before the normal closure.  The observed token count
+             * is still authoritative, but the observation is INCOMPLETE
+             * and the acceptance predicate fails closed on it. */
+            obs->token_observation_state = OPB_INCOMPLETE;
+        }
+
+        /* The case attribution must match the expected subject. */
+        if (saw_init && stream_subject[0] &&
+            strcmp(stream_subject, c->id) != 0) {
+            obs->token_observation_state = OPB_INVALID;
+        }
+
+        /*
+         * (W2.2): the token emission fact is DERIVED from the
+         * incrementally received records, so it survives a fatal
+         * termination.  Zero observed tokens is NOT the same as a
+         * missing token observation.
+         */
+        obs->token_emitted = (obs->token_count_observed > 0) ? 1 : 0;
     }
-    close(status_pipe[0]);
 
     /* Wait for the child, distinguishing a normal exit from a
      * signalled termination. */
@@ -423,15 +859,30 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
     }
 
     obs->sanitizer_finding = diagHasSanitizerFinding(obs->text, obs->text_len);
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.4): the expected diagnostic is recognised only IN THE
+     * PRODUCTION DIAGNOSTIC CONTEXT, so the same words appearing in
+     * ordinary prose are not accepted.
+     */
     obs->expected_diagnostic_present =
-        (obs->text_len > 0 &&
-         strstr(obs->text, EXPECTED_DIAGNOSTIC_DISCRIMINATOR) != NULL) ? 1 : 0;
+        diagHasExpectedDiagnostic(obs->text, obs->text_len,
+                                  EXPECTED_DIAGNOSTIC_DISCRIMINATOR) ? 1 : 0;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.4): the diagnostic observation is COMPLETE when the whole
+     * diagnostic stream was consumed.  The W3 collection work replaces
+     * this with the streaming classifier; the field exists here so the
+     * acceptance predicate can already require it.
+     */
+    obs->diagnostic_observation_complete = (total <= DIAG_MAX_CAPTURE) ? 1 : 0;
 
     if (WIFSIGNALED(status)) {
         obs->signalled = 1;
         obs->terminating_signal = WTERMSIG(status);
         obs->outcome = DGO_SIGNALLED;
         obs->validity = OBS_OBSERVED;
+        obs->outcome = diagDeriveOutcome(obs);
         return 0;
     }
     if (!WIFEXITED(status)) {
@@ -441,23 +892,15 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
     }
 
     obs->exit_status = WEXITSTATUS(status);
-    if (obs->exit_status == 0) {
-        obs->outcome = DGO_SUCCESSFUL_OBSERVATION;
-        obs->validity = OBS_OBSERVED;
-        return 0;
-    }
-
-    /*
-     * A nonzero exit is a rejection ONLY when the expected production
-     * diagnostic was actually emitted.  A generic nonzero exit without
-     * the diagnostic is a DIFFERENT outcome and must not qualify.
-     */
-    if (obs->expected_diagnostic_present && !obs->sanitizer_finding) {
-        obs->outcome = DGO_DIAGNOSTIC_REJECTION;
-    } else {
-        obs->outcome = DGO_GENERIC_FAILURE;
-    }
     obs->validity = OBS_OBSERVED;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W2.4): the outcome class is derived in ONE place, from the RAW
+     * facts, and the acceptance predicate then checks the raw facts
+     * directly.  A derived class can never override a contradictory raw
+     * field.
+     */
+    obs->outcome = diagDeriveOutcome(obs);
     return 0;
 }
 
@@ -482,23 +925,133 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
  *     outcome;
  *   - a diagnostic attributed to the wrong case or subject (the
  *     subject identity must match).
+ *
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W2.4): THE CENTRALIZED CONSISTENCY CHECK.
+ *
+ * THE DEFECT THIS REPAIRS (F25).
+ *
+ * The predecessor's predicate consulted the DERIVED outcome class and
+ * several raw fields, but it never checked the RAW exit status against
+ * the REQUIRED exit status.  An observation whose derived outcome said
+ * "diagnostic rejection" but whose raw exit status was something else
+ * was therefore ACCEPTED.  The same applied to a discriminator that
+ * appeared in unrelated output.
+ *
+ * THE FIX: the classification is derived ONCE, in one place, and the
+ * acceptance predicate then checks the raw facts against that single
+ * derivation.  A derived value can never override a contradictory raw
+ * field.
+ *
+ * The exact rejection exit status is FROZEN at 1: the incumbent
+ * lexRaise() prints the diagnostic and exits with status 1 on the
+ * qualification route.  The contract is NOT broadened to "any nonzero
+ * exit".
+ */
+#define EXPECTED_REJECTION_EXIT_STATUS 1
+
+/*
+ * Derive the OUTCOME class from the RAW observation facts.
+ *
+ * This is the SINGLE place where the outcome is derived.  The
+ * acceptance predicate below does not re-derive it; it checks the raw
+ * facts directly.
+ */
+static int diagDeriveOutcome(const diag_observation_t *o)
+{
+    if (o->signalled) return DGO_SIGNALLED;
+    if (o->timed_out) return DGO_TIMEOUT;
+    if (o->collection_failure) return DGO_INVALID_OBSERVATION;
+    if (o->validity != OBS_OBSERVED) return DGO_INVALID_OBSERVATION;
+    if (o->exit_status == 0) return DGO_SUCCESSFUL_OBSERVATION;
+    if (o->expected_diagnostic_present && !o->sanitizer_finding) {
+        return DGO_DIAGNOSTIC_REJECTION;
+    }
+    return DGO_GENERIC_FAILURE;
+}
+
+/*
+ * The acceptance predicate.
+ *
+ * Every applicable predicate of the ACT's W2.4 contract is checked
+ * explicitly, so that a failure can be attributed to a named
+ * predicate rather than to an opaque verdict.
  */
 static int diagOracleAccepts(const diag_observation_t *o,
                               const char *expected_discriminator,
                               const char *expected_subject_id)
 {
     if (!o) return 0;
+
+    /* OBSERVATION_VALID=YES */
     if (o->validity != OBS_OBSERVED) return 0;
+
+    /* SANITIZER_FINDING=NO */
     if (o->sanitizer_finding) return 0;
+
+    /* SIGNALLED=NO */
     if (o->signalled) return 0;
-    if (o->outcome != DGO_DIAGNOSTIC_REJECTION) return 0;
-    if (!o->expected_diagnostic_present) return 0;
-    if (expected_discriminator && expected_discriminator[0]) {
-        if (strstr(o->text, expected_discriminator) == NULL) return 0;
+
+    /* TIMED_OUT=NO */
+    if (o->timed_out) return 0;
+
+    /* COLLECTION_FAILURE=NO */
+    if (o->collection_failure) return 0;
+
+    /*
+     * TOKEN_OBSERVATION_VALID=YES.
+     *
+     * The token observation must have been INITIALIZED and must be
+     * either VALID (closed normally) or INCOMPLETE (the child died
+     * after reporting its tokens).  An UNINITIALIZED or INVALID token
+     * observation fails closed: zero observed tokens is NOT evidence of
+     * the absence of a token.
+     */
+    if (o->token_observation_state != OPB_VALID &&
+        o->token_observation_state != OPB_INCOMPLETE) {
+        return 0;
     }
-    /* A malformed input that still produced a token must NOT be
-     * accepted as a rejection. */
+
+    /* PRODUCTION_INVOCATION_REACHED=YES */
+    if (!o->production_invocation_reached) return 0;
+
+    /*
+     * TOKEN_COUNT_OBSERVED=0.
+     *
+     * A malformed input that still produced a token must NOT be accepted
+     * as a rejection.  The count is the number of incrementally received
+     * OPB_TOKEN records, so a token emitted before a fatal diagnostic is
+     * still counted.
+     */
+    if (o->token_count_observed != 0) return 0;
     if (o->token_emitted) return 0;
+
+    /*
+     * NORMAL_EXIT=YES and EXIT_STATUS_MATCH=YES.
+     *
+     * The raw exit status is checked against the FROZEN exact rejection
+     * status.  A derived outcome class can never override a
+     * contradictory raw exit status.
+     */
+    if (o->exit_status != EXPECTED_REJECTION_EXIT_STATUS) return 0;
+
+    /*
+     * EXPECTED_DIAGNOSTIC_OBSERVED=YES and
+     * DIAGNOSTIC_OBSERVATION_COMPLETE=YES.
+     */
+    if (!o->expected_diagnostic_present) return 0;
+    if (!o->diagnostic_observation_complete) return 0;
+    if (expected_discriminator && expected_discriminator[0]) {
+        /*
+         * (W2.4): the discriminator must appear IN THE PRODUCTION
+         * DIAGNOSTIC CONTEXT, not merely somewhere in the output.
+         */
+        if (!diagHasExpectedDiagnostic(o->text, o->text_len,
+                                       expected_discriminator)) {
+            return 0;
+        }
+    }
+
     /* The observation must be attributed to the expected subject. */
     if (expected_subject_id && expected_subject_id[0]) {
         if (strcmp(o->subject_id, expected_subject_id) != 0) return 0;

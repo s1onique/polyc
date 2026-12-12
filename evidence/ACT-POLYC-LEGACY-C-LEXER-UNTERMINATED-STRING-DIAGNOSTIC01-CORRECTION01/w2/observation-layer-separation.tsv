@@ -1,0 +1,34 @@
+# W2.5 THE OBSERVATION LAYER SEPARATION.
+# L1 = ACCEPTANCE_PREDICATE_CONTROLS, L2 = ACTUAL_COLLECTOR_EXECUTION_CONTROLS,
+# L3 = ACTUAL_PRODUCTION_WITNESSES.
+# Passing L1 cannot satisfy L2 or L3.  Passing L2 cannot satisfy L3.
+# The final authority must enforce this separation.
+LAYER	SCENARIO_ID	EXECUTED_THROUGH	WHAT_IT_PROVES	CAN_IT_SATISFY	OBSERVED
+L1	CASE_E (the predicate rejects an uninitialized token observation)	the DELIVERED diagOracleAccepts(), driven directly by build/w2probe/probe2.c	the predicate rejects a missing token observation	L1 only -- it exercises NO child, NO collector and NO production lexer	L1
+L1	CASE_F (the predicate rejects a wrong exit status)	the DELIVERED diagOracleAccepts()	the predicate rejects a contradictory raw exit status	L1 only	L1
+L1	CASE_G (the predicate rejects a prose-only discriminator)	the DELIVERED diagOracleAccepts()	the predicate requires the production diagnostic context	L1 only	L1
+L1	CASE_H (the predicate accepts the genuine expected rejection)	the DELIVERED diagOracleAccepts()	the predicate still accepts a genuine rejection (no over-rejection)	L1 only	L1
+L1	CASE_A/CASE_B/CASE_C/CASE_D (the reader's rejection paths)	the DELIVERED opbReadRecord/the collector's stream loop	a missing, unknown-class, truncated and bad-magic stream are all rejected	L1 only -- these are in-process protocol facts, not executions	L1
+L2	OBS01 (expected diagnostic, zero tokens, required exit status)	the DELIVERED collector (diagRunIsolated) forking a CONTROLLED child	a real child was forked, executed and observed	L2 only -- a CONTROLLED child is NOT evidence of production correctness	L2
+L2	OBS02 (one token before the fatal diagnostic)	the DELIVERED collector forking a CONTROLLED child	the token emission survived the fatal termination	L2 only	L2
+L2	OBS03 (multiple tokens before the fatal diagnostic)	the DELIVERED collector forking a CONTROLLED child	the token emissions survived the fatal termination	L2 only	L2
+L2	OBS04 (missing observation initialization)	the DELIVERED collector forking a CONTROLLED child	the uninitialized observation is rejected	L2 only	L2
+L2	OBS05 (sanitizer marker beyond the capture limit)	the DELIVERED collector forking a CONTROLLED child	the sanitizer evidence beyond the bound was seen	L2 only	L2
+L2	OBS06 (sanitizer marker split across stream reads)	the DELIVERED collector forking a CONTROLLED child	the split marker was seen	L2 only	L2
+L2	OBS07 (expected diagnostic and successful exit)	the DELIVERED collector forking a CONTROLLED child	a successful exit is not a rejection	L2 only	L2
+L2	OBS08 (expected diagnostic, wrong exit status)	the DELIVERED collector forking a CONTROLLED child	the exact-status contract is enforced	L2 only	L2
+L2	OBS09 (child terminated by signal)	the DELIVERED collector forking a CONTROLLED child	a signalled termination is rejected	L2 only	L2
+L2	OBS14 (wrong diagnostic with the expected rejection exit status)	the DELIVERED collector forking a CONTROLLED child	the wrong diagnostic is rejected	L2 only	L2
+L2	OBS15 (discriminator in a non-diagnostic context)	the DELIVERED collector forking a CONTROLLED child	the prose context is rejected	L2 only	L2
+L3	EOF07_unterminated_string	the DELIVERED collector forking a child that runs the REAL production lexer through the REAL public API (lex) and the REAL production diagnostic authority (lexRaise)	the REAL production diagnostic was executed and observed	L3 -- and it is the ONLY layer that can satisfy the production claim	L3
+L3	STR04_opening_quote_at_eof	the DELIVERED collector forking a REAL production child	the REAL production diagnostic was executed and observed	L3	L3
+L3	STR05_unterminated_nonempty	the DELIVERED collector forking a REAL production child	the REAL production diagnostic was executed and observed	L3	L3
+L3	STR06_incomplete_escape_at_eof	the DELIVERED collector forking a REAL production child	the REAL production diagnostic was executed and observed	L3	L3
+L3	STR08_escaped_delimiter_then_eof	the DELIVERED collector forking a REAL production child	the REAL production diagnostic was executed and observed	L3	L3
+#
+# --- the separation is enforced by the mechanism itself ---
+L1_CANNOT_SATISFY_L2	YES -- an L1 control is a pure function call on a constructed observation; it forks nothing and reads no pipe
+L1_CANNOT_SATISFY_L3	YES -- an L1 control never executes the production lexer
+L2_CANNOT_SATISFY_L3	YES -- an L2 control forks a CONTROLLED child, which is explicitly NOT evidence of production correctness
+CONTROLLED_CHILD_IS_NOT_PRODUCTION_EVIDENCE	YES -- the controlled child is authorized SOLELY for observer qualification; it is never counted as a production witness and never appears in the production case inventory
+PRODUCTION_CASES_RUN_THE_REAL_LEXER	YES -- the permanent qualification's EOF and string cases run the real lex() through the real lexInit/lexPushString and the real lexRaise()
