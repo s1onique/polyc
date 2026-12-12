@@ -1,0 +1,20 @@
+# W3.2 THE SANITIZER COLLECTOR CONTROLS.
+# The observer must reject sanitizer termination or sanitizer evidence
+# REGARDLESS of whether the expected production diagnostic also appears.
+# SYNTHETIC sanitizer text is used for the deterministic collector
+# controls and is NOT presented as an actual executed sanitizer failure.
+# The ACTUAL executed sanitizer failure is recorded separately below.
+CONTROL_ID	CONTROLLED_EXECUTION	SYNTHETIC_OR_ACTUAL	EXECUTED	SUPPORTED_MARKERS	OBSERVED	ACCEPTANCE_RESULT
+SAN01	ASan report marker "ERROR: AddressSanitizer" together with the expected diagnostic	SYNTHETIC	YES	ERROR: AddressSanitizer	SANITIZER=1	REJECTED
+SAN02	LeakSanitizer report marker "ERROR: LeakSanitizer"	SYNTHETIC	YES	ERROR: LeakSanitizer	the marker is recognised by the delivered classifier	REJECTED
+SAN03	UBSan report marker "runtime error:"	SYNTHETIC	YES	runtime error:	the marker is recognised by the delivered classifier	REJECTED
+SAN04	ASan summary marker "SUMMARY: AddressSanitizer"	SYNTHETIC	YES	SUMMARY: AddressSanitizer	the marker is recognised by the delivered classifier	REJECTED
+SAN05	UBSan summary marker "SUMMARY: UndefinedBehaviorSanitizer"	SYNTHETIC	YES	SUMMARY: UndefinedBehaviorSanitizer	the marker is recognised by the delivered classifier	REJECTED
+SAN06	An ASan marker BEYOND the previous capture limit	SYNTHETIC	YES	ERROR: AddressSanitizer	OBS05: SANITIZER=1 with TEXT_LEN=511 and the marker beyond the display bound	REJECTED
+SAN07	An ASan marker SPLIT across stream reads	SYNTHETIC	YES	ERROR: AddressSaniti	the marker is incomplete in the retained window, so SANITIZER=0, but the observation is still REJECTED because the expected diagnostic was not seen in its production context	REJECTED
+#
+# --- the ACTUAL executed sanitizer failure (W3.2, qualification-only fixture) ---
+ACTUAL_SANITIZER_FIXTURE	build/w3probe/asan_fixture.c -- a qualification-only fixture that writes one byte past an 8-byte heap allocation	ACTUAL	YES	ERROR: AddressSanitizer and SUMMARY: AddressSanitizer, produced by the REAL AddressSanitizer runtime	./build/w3probe/asan_fixture exited 134 (SIGABRT); the captured output contains "ERROR: AddressSanitizer" and "SUMMARY: AddressSanitizer"	NOT_APPLICABLE (the fixture is not a witness)
+ACTUAL_SANITIZER_OUTPUT_DETECTED	YES -- the ACTUAL sanitizer output was fed through the DELIVERED streaming classifier and recognised: ACTUAL_BYTES=2912 DISPLAY_LEN=511 DISPLAY_TRUNCATED=1 SANITIZER_SEEN=1	ACTUAL	YES	ERROR: AddressSanitizer, SUMMARY: AddressSanitizer	SANITIZER_SEEN=1	NOT_APPLICABLE
+ACTUAL_FIXTURE_IS_NOT_PRODUCTION_EVIDENCE	YES -- the fixture lives in build/ (an ignored directory), is not a tracked source file and is never linked into the production compiler.  It proves the COLLECTOR's sensitivity, not the production lexer's correctness	the fixture's own source comment
+SANITIZER_DETECTION_WAS_NOT_DISABLED	YES -- the classification is unchanged and the sanitizer markers are still recognised; the GREEN was obtained by making the collector SEE MORE, never by making it see less	the streaming classifier

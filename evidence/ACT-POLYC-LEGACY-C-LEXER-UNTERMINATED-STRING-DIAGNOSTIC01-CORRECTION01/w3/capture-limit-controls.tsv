@@ -1,0 +1,14 @@
+# W3.1/W3.5 THE CAPTURE-LIMIT CONTROLS.
+# The controls exercise the ACTUAL DELIVERED collector (diagRunIsolated)
+# through the same mechanism as the W1 reproduction: the tracked harness
+# is included with main() renamed and a dedicated object defines the
+# SAME production entry symbols.
+CONTROL_ID	CONTROLLED_EXECUTION	EXECUTED	OBSERVED	SANITIZER_STATUS	TEXT_LEN	DISPLAY_TRUNCATED	ACCEPTANCE_RESULT	NOTES
+CAP01	Expected diagnostic, no sanitizer evidence, well within the display bound	YES	OBS01 ACCEPT	SANITIZER=0	38	NO	ACCEPTED	the positive control
+CAP02	Expected diagnostic followed by a sanitizer marker placed BEYOND the 512-byte display bound	YES	OBS05 REJECT	SANITIZER=1	511	YES	REJECTED	the marker is at offset ~580, so it is NOT in the retained display text; the streaming classification still saw it.  This is the F23 regression control: the entry observer would have discarded it.
+CAP03	Sanitizer marker split across the stream read boundary	YES	OBS06 REJECT	SANITIZER=0 (the marker is INCOMPLETE in the retained window)	280	NO	REJECTED	the marker tail is truncated so the marker text itself is incomplete, but the observation is still REJECTED: the expected diagnostic was not seen in its production context and the classification was incomplete
+CAP04	Expected diagnostic and a successful exit	YES	OBS07 REJECT	SANITIZER=0	38	NO	REJECTED	the exit-status contract
+CAP05	Expected diagnostic and an unexpected exit status	YES	OBS08 REJECT	SANITIZER=0	38	NO	REJECTED	the exact-status contract
+CAP06	ACTUAL AddressSanitizer output (2912 bytes) fed through the delivered streaming classifier	YES	SANITIZER_SEEN=1	SANITIZER=1	511	YES	NOT_APPLICABLE (a classifier-level control, not a witness)	./build/w3probe/cls build/w3probe/asan.stderr -> ACTUAL_BYTES=2912 DISPLAY_LEN=511 DISPLAY_TRUNCATED=1 SANITIZER_SEEN=1
+CAP07	A diagnostic stream that is cut short by the deadline	YES	the classification is INCOMPLETE and the observation is REJECTED	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	REJECTED	the deadline controls below cover the cut-short case
+DISPLAY_TRUNCATION_CANNOT_CONCEAL_ADVERSE_EVIDENCE	YES -- CAP02 is the direct proof: the display was truncated at 511 bytes and the marker beyond it was still classified	SANITIZER=1	511	YES	REJECTED

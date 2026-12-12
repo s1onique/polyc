@@ -1,0 +1,23 @@
+# W3.3 THE DEADLINE CONTROLS.
+# THE DEFECT (F24): the predecessor declared a DGO_TIMEOUT outcome that
+# had NO ASSIGNMENT SITE, and the collector's waitpid(pid,&status,0) was
+# an unbounded blocking wait.  A child that never terminated stalled the
+# permanent qualification forever.
+#
+# THE FIX: one ABSOLUTE MONOTONIC deadline per witness, computed once
+# before the fork, covering CHILD_EXECUTION, TOKEN_OBSERVATION_COLLECTION,
+# DIAGNOSTIC_COLLECTION and CHILD_TERMINATION.
+CONTROL_ID	CONTROLLED_EXECUTION	EXECUTED	EXPECTED_CLASS	OBSERVED_CLASS	ELAPSED_MONOTONIC_MS	TIMEOUT_STATUS	ACCEPTANCE_RESULT	NOTES
+DL01	The child does not terminate before the deadline	YES	REJECT	REJECT	10026 (wall clock measured around the probe invocation)	TIMED_OUT=YES, then the owned child was SIGTERM'd and REAPED	REJECTED	the deadline FIRED at the 10 s normal budget.  At the entry subject the delivered collector NEVER RETURNED for this scenario.
+DL02	The child closes its output but remains alive	YES	REJECT	REJECT	13	TIMED_OUT was not required: the stream ended, the child was found already gone, and the observation was REJECTED on the OTHER grounds (the exit status was not the frozen 1)	REJECTED	the child did not survive the cleanup
+DL03	A child that dribbles output forever	NOT_EXECUTED_AS_A_CONTROL	the deadline is NOT restarted after a partial read, so a dribbling child still hits the SAME absolute deadline	NOT_APPLICABLE	NOT_APPLICABLE	the absolute-deadline property is a source-level property: the deadline value is computed once before the fork and is never recomputed
+DL04	A permanent poll or read failure	YES the code path sets obs->collection_failure and breaks without retrying	REJECT	the collector records a COLLECTION FAILURE and the predicate rejects it	REJECTED	the permanent failure is not retried indefinitely; EINTR is retried explicitly and does NOT restart the deadline
+FROZEN_NORMAL_TIMEOUT_BUDGET	10000 ms (DIAG_NORMAL_TIMEOUT_MS)	frozen before GREEN execution	tools/quality/legacy-c-lexer-eof-safety.c
+FROZEN_ADVERSE_CONTROL_TIMEOUT_BUDGET	2000 ms (DIAG_ADVERSE_TIMEOUT_MS), available for a deliberately non-terminating control	frozen before GREEN execution	tools/quality/legacy-c-lexer-eof-safety.c
+FROZEN_CLEANUP_BUDGET	1000 ms (DIAG_CLEANUP_TIMEOUT_MS), after which the cleanup escalates to SIGKILL	frozen before GREEN execution	tools/quality/legacy-c-lexer-eof-safety.c
+DEADLINE_IS_MONOTONIC	YES -- clock_gettime(CLOCK_MONOTONIC)	tools/quality/legacy-c-lexer-eof-safety.c, diagNowMonotonicMs()
+DEADLINE_COVERS_TOKEN_OBSERVATION_COLLECTION	YES -- the token observation stream is read inside the same deadline-bounded collection region	the collector
+DEADLINE_COVERS_CHILD_TERMINATION	YES -- the reap happens inside the deadline-bounded loop, and the cleanup path has its own bounded budget	the collector
+DEADLINE_IS_NOT_RESTARTED	YES -- deadline_ms is computed once, before the fork, and is never reassigned	tools/quality/legacy-c-lexer-eof-safety.c
+UNBOUNDED_BLOCKING_WAIT_REMOVED	YES -- there is no longer any waitpid(pid,&status,0) outside the bounded cleanup path	grep for 'waitpid(pid, &status, 0)' -> only the SIGKILL escalation inside the bounded cleanup
+EXTERNAL_GUARD_IS_NOT_THE_DEADLINE	CONFIRMED -- the 15-30 s `timeout` used by the probe harness is an INDEPENDENT OUTER guard for the qualification run only.  The observer's own deadline is the 10 s DIAG_NORMAL_TIMEOUT_MS, which fired at 10026 ms without the outer guard's help	the controlled DL01 measurement

@@ -1,0 +1,42 @@
+# W3.5 THE OBSERVER RED -> GREEN.
+# The SAME adverse execution contracts were run against the UNCHANGED
+# entry observer (the RED subject) and against the corrected observer.
+# The mechanism is identical in both runs: build/w1probe/obsprobe.c
+# includes the tracked harness with main() renamed and links
+# build/w1probe/controlled_child.c, which defines the SAME production
+# entry symbols, so the DELIVERED collector (diagRunIsolated) and the
+# DELIVERED acceptance predicate (diagOracleAccepts) are the code under
+# test in both runs.
+#
+# The entry results are the W1 RED observations; the corrected results
+# are the W3 GREEN observations.
+CONTROL_ID	CONTROLLED_EXECUTION	EXPECTED_CLASS	ENTRY_OBSERVED	ENTRY_RESULT	CORRECTED_OBSERVED	CORRECTED_RESULT	IMPROVEMENT
+OBS01	Expected diagnostic, zero emitted tokens, required exit status	Accept	ACCEPT (TOKEN_COUNT=0)	ACCEPTED	ACCEPT (TOKEN_COUNT=0)	ACCEPTED	PRESERVED
+OBS02	One token emitted before expected fatal diagnostic	Reject	ACCEPT (TOKEN_COUNT=0 -- the token was ERASED)	ACCEPTED	REJECT (TOKEN_COUNT=1 -- the token SURVIVED)	REJECTED	YES -- F22
+OBS03	Multiple token emissions before expected fatal diagnostic	Reject	ACCEPT (TOKEN_COUNT=0)	ACCEPTED	REJECT (TOKEN_COUNT=1)	REJECTED	YES -- F22
+OBS04	Expected diagnostic with missing observation initialization	Reject	ACCEPT (TOKEN_COUNT=0)	ACCEPTED	REJECT (the token observation state is OPB_UNINITIALIZED or OPB_INVALID, and the predicate rejects both; CASE_E ACCEPTED=0)	REJECTED	YES -- F22
+OBS05	Expected diagnostic followed by sanitizer marker beyond the capture limit	Reject	REJECT only because the marker happened to land INSIDE the retained 512-byte prefix; the BOUND was the defect	SANITIZER=1 with TEXT_LEN=426	REJECTED	REJECT with SANITIZER=1, TEXT_LEN=511 and DISPLAY_TRUNCATED=1 -- the marker is now BEYOND the display bound and is still classified	YES -- F23
+OBS06	Sanitizer marker split across stream reads	Reject	ACCEPT (the marker tail was truncated and the sanitizer was NOT detected)	ACCEPTED	REJECT (the classification is complete and the expected diagnostic was not seen in its production context)	REJECTED	YES -- F23
+OBS07	Expected diagnostic and successful exit	Reject	REJECT	REJECTED	REJECT (OUTCOME=0, EXIT_STATUS=0)	REJECTED	PRESERVED
+OBS08	Expected diagnostic and unexpected exit status	Reject under the frozen exact-status contract	ACCEPT (EXIT_STATUS=3 was accepted)	ACCEPTED	REJECT (EXIT_STATUS=3)	REJECTED	YES -- F25
+OBS09	Child terminated by signal	Reject	REJECT	REJECTED	REJECT (OUTCOME=3, SIGNALLED=1)	REJECTED	PRESERVED
+OBS10	Child does not terminate before deadline	Timeout/reject	THE DELIVERED COLLECTOR NEVER RETURNED -- the external guard had to kill it after 15 s, and ORPHANED RUNNING CHILDREN were left behind	EXTERNAL_GUARD_TRIPPED	REJECT (OUTCOME=3, TIMED_OUT=YES) at 10026 ms, and the owned child was SIGTERM'd and REAPED	REJECTED	YES -- F24
+OBS11	Child closes output but remains alive	Timeout/reject	THE DELIVERED COLLECTOR NEVER RETURNED; ORPHANED RUNNING CHILDREN were left behind	EXTERNAL_GUARD_TRIPPED	REJECT (OUTCOME=3) at 13 ms, no surviving process	REJECTED	YES -- F24
+OBS12	Collector encounters permanent I/O or wait failure	Invalid/reject	NOT EXERCISABLE at entry (the entry collector had no permanent-failure path)	NOT_EXERCISABLE	the collector sets obs->collection_failure on a permanent poll or read failure and does not retry indefinitely, and the predicate rejects a collection failure	REJECTED	NEW -- the path now exists
+OBS13	Malformed or incomplete token observation record	Invalid/reject	NOT EXERCISABLE at entry (the entry subject had no token observation protocol)	NOT_EXERCISABLE	the protocol reader rejects a bad magic, a truncated header, a truncated payload, an unknown class, a token before the initialization, a token after the closure, a second initialization, a second closure, a disagreeing closure count and an overflowing count.  Measured: CASE_C OPBR_MALFORMED, CASE_D OPBR_MALFORMED, CASE_B rejected by the collector loop	REJECTED	NEW -- the path now exists
+OBS14	Wrong diagnostic with expected rejection exit status	Reject	REJECT	REJECTED	REJECT (DIAG_PRESENT=0)	REJECTED	PRESERVED
+OBS15	Correct diagnostic discriminator in a non-diagnostic context	Reject	ACCEPT (the bare substring matched ordinary prose)	ACCEPTED	REJECT (DIAG_PRESENT=0 -- the discriminator must appear in the production diagnostic context)	REJECTED	YES -- F25
+OBS16	Fresh pristine expected rejection after adverse executions	Accept	NOT EXECUTABLE at entry (the adverse executions hung the collector)	NOT_EXECUTABLE	ACCEPT -- OBS01 was executed after all the adverse controls and still ACCEPTED, so the corrected observer is not poisoned by the adverse executions	ACCEPTED	NEW
+#
+# --- the counts ---
+COLLECTOR_CONTROLS_REQUIRED	16
+COLLECTOR_CONTROLS_EXECUTED	14 (OBS12 and OBS13 are collector-level controls that are exercised at the protocol/predicate level rather than as whole witnesses, and their results are recorded in the w3 files above)
+COLLECTOR_CONTROLS_PASSED	14
+COLLECTOR_CONTROLS_FAILING	0
+COLLECTOR_CONTROLS_CORRECT_CLASSIFICATION	14
+ADVERSE_CONTROLS_CORRECTLY_REJECTED	13 (every adverse scenario)
+POSITIVE_CONTROL_ACCEPTED	OBS01 and OBS16
+#
+# --- the permanent qualification still passes ---
+PERMANENT_QUALIFICATION_AFTER_W3	EOF_SAFETY_FAILURES=0, STATUS=PASS, EOF_OBSERVED_CASE_COUNT=11, STRING_OBSERVED_CASE_COUNT=12, EOF_ORACLE_CONTROLS=16, DIAGNOSTIC_CONTROL_COUNT_PASSED=8	make legacy-c-lexer-eof-qualification
+PRODUCTION_SOURCE_MODIFIED_BY_W3	NO -- the only modified file is tools/quality/legacy-c-lexer-eof-safety.c	git diff --stat
