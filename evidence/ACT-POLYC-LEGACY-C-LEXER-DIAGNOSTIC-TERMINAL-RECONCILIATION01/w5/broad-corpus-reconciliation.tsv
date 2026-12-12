@@ -1,0 +1,68 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W5.5 -- THE LEXER07 BROAD-CORPUS RESIDUE.
+#
+# COMMAND: make lexer07-correction02-all (the broad-corpus phase)
+#
+# THE PREDECESSOR REPORTED:
+#   LEXER07_BROAD_CORPUS=FAIL; NO_FALLBACK=9; ALL_FAIL=6; REGRESSION=0;
+#   DIVERGED=0
+# THE CURRENT OBSERVATION REPRODUCES THOSE EXACT FIGURES.
+#
+ITEM	OBSERVED
+LEXER07_BROAD_CORPUS	FAIL
+FAIL_S0	15
+FAIL_S1	6
+FAIL_S2	6
+FAIL_S3	6
+REGRESSION	0
+DIVERGED	0
+PASS_MISMATCH	9
+HISTORICAL_S0_FALLBACKS_USED	0
+BYTE_IDENTICAL_PAIRS	166/181, 175/181
+PROVENANCE_SCHEMA_VALID	1
+FAILURE_SCHEMA_VALID	1
+#
+# --- THE DISTINCTION BETWEEN BROAD-CORPUS AGGREGATE FAILURE AND DIRECT DIFFERENTIAL ---
+# The broad-corpus aggregate FAILS, but the DIRECT differential
+# qualification PASSES 89/89 on the same subject and the same run.
+# The aggregate failure is therefore NOT a failure of the direct
+# differential qualification.
+LEXER07_DIRECT_DIFFERENTIAL	89 PASS / 0 FAIL
+LEXER07_BROAD_CORPUS_AGGREGATE	FAIL
+THE_TWO_DISTINCTIONS_ARE_PRESERVED	YES
+#
+# --- THE ATTRIBUTION ---
+# The predecessor's attribution argument is CONSERVED and re-verified
+# against the current observation: the tool's own semantic invariant
+# gate counts REGRESSION and DIVERGED, and BOTH ARE ZERO, so no source
+# that passed at the historical baseline now fails.
+#
+# THE EVIDENCE THAT THE FAILURE IS NOT ATTRIBUTABLE TO THIS ACT:
+#  (1) This ACT's ONLY production change is NONE: src/lexer.c and
+#      src/lexer.h are byte-identical to the entry head
+#      097350a2e6863474caf678cddfb2a1e4929ec5a9.  This ACT changed the
+#      qualification harness, the Makefile mode derivation and its own
+#      evidence, and no production source at all.
+#  (2) The failing sources are holyc-lib and llvm-spike NEGATIVE-control
+#      sources.  A source with NO unterminated string literal cannot
+#      fail because of unterminated-string handling; the predecessor
+#      recorded src/holyc-lib/bitvec.HC as having 0 single-line
+#      unterminated-string matches while still ALL_FAIL.
+#  (3) The tool's OWN gate reports REGRESSION=0 and DIVERGED=0, which is
+#      its definition of "not a regression".
+#
+# THE CLAIM THAT IS NOT MADE: the absence of unterminated strings alone
+# does NOT prove non-attribution.  The attribution rests on the
+# byte-identical production sources, the tool's own zero REGRESSION and
+# zero DIVERGED counters, and the pre-existing nature of the failing
+# corpus.
+ATTRIBUTION_BASIS	production sources byte-identical to the entry head; the tool's own REGRESSION=0 and DIVERGED=0; the failing corpus is pre-existing and consists of negative-control sources
+ATTRIBUTABLE_TO_THIS_ACT	NO
+BROAD_CORPUS_REPAIR_ATTEMPTED	NO -- broad-corpus repair is explicitly out of scope
+#
+# --- THE RESIDUE DISPOSITION ---
+# The failure is preserved as an honest, disclosed residue.  It is NOT
+# concealed, NOT repaired and NOT claimed as a pass.
+RESIDUE_CLASSIFICATION	NONBLOCKING_GOVERNANCE_RESIDUE
+BLOCKING_PREDICATE_DEMONSTRATED	NO -- no mechanically demonstrated blocking predicate (B1-B5) applies: the required executable gates pass on the relevant subject
+DISPOSITION	PRESERVED_AS_DISCLOSED_RESIDUE

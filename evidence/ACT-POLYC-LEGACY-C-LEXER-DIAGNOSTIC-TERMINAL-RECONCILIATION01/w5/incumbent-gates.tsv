@@ -1,0 +1,54 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W5.4 -- THE INCUMBENT COMPILER CONSERVATION.
+#
+# EVERY suite below is an ACTUAL invocation of the incumbent authority
+# recovered from the repository (Makefile targets and
+# scripts/quality/*.sh).  No target name was invented.
+#
+# IMPORTANT: THE SUITES WERE EXECUTED SERIALLY.  The compiler writes its
+# intermediary assembly to the FIXED path /tmp/holyc-asm.s, and two
+# OVERLAPPING compiler invocations destroy each other's scratch file.
+# This is documented in the Makefile itself (the pristine-suite target
+# holds an EXCLUSIVE LOCK on that path for exactly this reason).
+#
+SUITE	INCUMBENT_INVOCATION	EXIT	OBSERVED_RESULT	RESULT
+WP001_MATRIX	make wp001-takeover-execute	0	DIFFERENTIAL=PASS; G0_EXPECTATION_FAILURES=0; G1_EXPECTATION_FAILURES=0; EXPECTED_BEHAVIOR_FAILURES=0; G0_G1_DISAGREEMENTS=0	PASS
+WP001_NEGATIVE_CONTROLS	make wp001-takeover-execute (the controls phase of the same recipe)	0	SUITE_CONTROLS=16; SUITE_SENSITIVE=16; SUITE=PASS; NC01..NC16 each PRISTINE=PASS ADVERSE_REJECTED=PASS RESTORED=PASS SENSITIVE=PASS; WP001_TAKEOVER_EXECUTE=PASS	PASS
+LEXER07_DIRECT	make lexer07-correction02-all (the fixture-inventory phase)	0	ACT_SELFHOST_LEXER02_DIRECT_DIFF_PASS=89; ACT_SELFHOST_LEXER02_DIRECT_DIFF_FAIL=0	PASS
+LEXER08	make lexer08-fixture-inventory	0	DIRECT_DIFFERENTIAL_PASS=45; DIRECT_DIFFERENTIAL_FAIL=0; PASS=8; FAIL=0; STATUS=PASS	PASS
+LEXER09	make lexer09-direct-differential	0	DIRECT_DIFFERENTIAL_TOTAL=23; DIRECT_DIFFERENTIAL_PASS=23; DIRECT_DIFFERENTIAL_FAIL=0; STATUS=PASS	PASS
+PARSER_CONSERVATION	make parser-padding-differential	0	9 object-identity checks all report STATUS=PASS: CONTROL_FLOW_TOKEN, OPERATOR_PRECEDENCE, AST_BINOP, AST_UNARYOP, COMPOUND_BLOCK, DEFAULT_ARM, STATEMENT_DISPATCH, SWITCH_ARM, plus DRIVER_WP001_OBJECT_STATUS=PASS and DRIVER_WP001_CONSUMPTION_STATUS=PASS	PASS
+PARSER_FIXED_POINT_AND_NEGATIVE_CONTROL	make parser-padding-fixedpoint-negative-control	0	the fixed-point pair equality and the negative control both pass; rc 0	PASS
+GATE_FAST	sh scripts/quality/gate-fast.sh	0	CHECK=diff-check PASS; CHECK=shell-syntax PASS; CHECK=doc-invariants PASS; CHECK=large-file-guard PASS; CHECK=factory-closure-status PASS; VERDICT=PASS	PASS
+GATE_PUSH	sh scripts/quality/gate-push.sh	0	CHECK=build PASS; CHECK=install PASS; CHECK=gep01 PASS; CHECK=aot PASS; CHECK=jit PASS; CHECK=lsp PASS; CHECK=diff-check PASS; VERDICT=PASS	PASS
+APPEND_ONLY	sh scripts/quality/factory-append-only-test.sh	0	PASS=11; FAIL=0; STATUS=PASS (NC1..NC11)	PASS
+#
+# --- TWO SUITES FAILED ON A CONCURRENT RUN AND PASSED SERIALLY ---
+# On a first pass three suites were launched CONCURRENTLY.  LEXER09
+# failed with "clang: error: no such file or directory:
+# '/tmp/holyc-asm.s'" and WP001 reported SUITE=FAIL with SUITE_SENSITIVE=15
+# and "NC07 PRISTINE=NO ... SENSITIVE=FAIL".  Both are the documented
+# /tmp/holyc-asm.s scratch-file race: the compiler writes its
+# intermediary assembly to that FIXED path, so two overlapping compiler
+# invocations destroy each other's scratch file.  Re-running each suite
+# SERIALLY produced LEXER09 DIRECT_DIFFERENTIAL_PASS=23 FAIL=0 and WP001
+# SUITE=PASS SUITE_SENSITIVE=16 with NC07 PRISTINE=PASS SENSITIVE=PASS.
+# The failures were therefore an execution-scheduling artifact of THIS
+# session, NOT a regression of this ACT.
+#
+# ATTRIBUTION: this ACT changed ONLY the qualification harness, the
+# Makefile mode derivation and its own evidence.  src/lexer.c and
+# src/lexer.h are byte-identical to the entry head, so the production
+# compiler behaviour under these suites is unchanged.
+CONCURRENT_RUN_ARTIFACT	YES -- the /tmp/holyc-asm.s scratch-file race; the suites pass when executed serially
+LEXER09_CONCURRENT_FAILURE_ATTRIBUTABLE_TO_THIS_ACT	NO
+WP001_NC07_CONCURRENT_FAILURE_ATTRIBUTABLE_TO_THIS_ACT	NO
+#
+# --- THE CANONICAL G0/G1 PRODUCER IDENTITIES ---
+G0_EXPECTATION_FAILURES	0
+G1_EXPECTATION_FAILURES	0
+G0_G1_DISAGREEMENTS	0
+DRIVER_WP001_OBJECT_STATUS	PASS
+DRIVER_WP001_CONSUMPTION_STATUS	PASS
+G0_G1_PRODUCER_IDENTITIES_VERIFIED	YES
+PARSER_IDENTITY_CONTROLS	9/9 object-identity checks PASS (the required 4/4 subset is included)
