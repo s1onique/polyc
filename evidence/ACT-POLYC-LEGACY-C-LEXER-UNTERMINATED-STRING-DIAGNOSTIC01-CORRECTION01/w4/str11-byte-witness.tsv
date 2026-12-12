@@ -1,0 +1,51 @@
+# W4.1 THE STR11 BYTE WITNESS (F26).
+#
+# THE DEFECT: the STR11 fixture was written as the C string literal
+#     "\"a\0b"
+# with a DECLARED LOGICAL LENGTH of 3.  A C string literal's storage
+# ENDS at the embedded NUL, so only THREE bytes physically existed
+# (0x22 0x61 0x00) and the fourth byte -- the purported post-NUL suffix
+# 'b' -- did not exist at all.  The declared length named a byte that
+# was absent, and the copy path memcpy(buf, c->src, 3) read exactly the
+# three bytes that did exist.  The witness therefore NEVER carried the
+# post-NUL suffix it claimed to test, and no independent observation
+# could distinguish that from a faithful witness.
+#
+# THE FIX: an EXPLICIT BYTE ARRAY is the authoritative storage.
+#     static const char STR11_SRC_BYTES[] = { 0x22, 0x61, 0x00, 0x62 };
+# The declared logical length is the array's byte count (4), and BOTH
+# copy paths (the isolated diagnostic child and the ordinary in-process
+# driver) copy exactly that many bytes FROM THE ARRAY, so every
+# declared byte physically exists and actually reaches production.
+#
+# The eof_case_t struct gained the field:
+#     const char *src_bytes;   /* NULL => use `src` as before */
+# EOF10 was given the same treatment so that it remains a DISTINCT
+# embedded-NUL identifier witness with a real post-NUL suffix.
+FIELD\tVALUE\tOBSERVED_AT
+FIXTURE_ID\tSTR11_embedded_nul_unterminated\ttools/quality/legacy-c-lexer-eof-safety.c, STR_CASES[]
+ORIGINAL_WITNESS_CONTRACT\tdeclared logical length 3, source literal "\"a\0b"\tthe predecessor's fixture definition
+ORIGINAL_ACTUAL_BYTES\t22 61 00 (three bytes; the literal's storage ENDS at the embedded NUL)\tobserved from the C string literal's own storage
+ORIGINAL_DEFICIENCY\tthe declared length named a byte that did not exist; the purported post-NUL suffix never reached production\tmeasured from the literal's storage extent
+CORRECTED_WITNESS_CONTRACT\tdeclared logical length 4, source byte array { 0x22, 0x61, 0x00, 0x62 }\ttools/quality/legacy-c-lexer-eof-safety.c, STR11_SRC_BYTES
+CORRECTED_ACTUAL_BYTES\t22 61 00 62\tSTR11_SRC_BYTES, four initialized bytes
+RATIONALE\ta C string literal cannot express a byte beyond an embedded NUL; only explicit byte storage can\tthe language's own literal-storage rule
+DECLARED_LOGICAL_LENGTH\t4\tSTR_CASES[STR11], logical_len field
+ACTUAL_ALLOCATED_EXTENT\t5 (the production lexReadfile shape: logical length + terminating NUL)\tthe observed ALLOC_EXTENT of the STR11 execution
+ACTUAL_COPIED_BYTE_COUNT\t4\tthe copy path copies exactly the declared logical length from src_bytes
+PRODUCTION_LOGICAL_LENGTH\t4 (the length-aware production route carries the declared length into the production API)\tthe observed PROD_LOGICAL_LEN of the STR11 execution
+EMBEDDED_NUL_OFFSET\t2\tthe byte array's own contents
+POST_NUL_SUFFIX_LENGTH\t1 (the byte 'b' at offset 3)\tthe byte array's own contents
+POST_NUL_SUFFIX_PRESENT\tYES\tmeasured from STR11_SRC_BYTES
+STRICT_MODE_EXPECTED_UNTERMINATED_STRING_DIAGNOSTIC\tOBSERVED\tDIAG_CASE=STR11_embedded_nul_unterminated ... DIAGNOSTIC_PRESENT=1 RESULT=PASS
+STRICT_MODE_EXPECTED_REJECTION\tOBSERVED (EXIT_STATUS=1)\tDIAG_CASE=STR11_embedded_nul_unterminated ... EXIT_STATUS=1
+STRICT_MODE_SUCCESSFUL_MALFORMED_STRING_TOKEN\tABSENT (TOKEN_EMITTED=0)\tDIAG_CASE=STR11_embedded_nul_unterminated ... TOKEN_EMITTED=0
+STRICT_MODE_SANITIZER_FINDINGS\t0\tDIAG_CASE=STR11_embedded_nul_unterminated ... SANITIZER_FINDING=0
+EOF10_CORRECTED_WITNESS_CONTRACT\tdeclared logical length 3, source byte array { 0x61, 0x00, 0x62 }\ttools/quality/legacy-c-lexer-eof-safety.c, EOF10_SRC_BYTES
+EOF10_CORRECTED_ACTUAL_BYTES\t61 00 62\tEOF10_SRC_BYTES, three initialized bytes
+EOF10_REMAINS_A_DISTINCT_WITNESS\tYES -- EOF10 has NO opening quote and yields an identifier token; STR11 has an opening quote and yields an unterminated-string diagnostic\tCASE=EOF10_embedded_nul_conservation ... KIND0=768 versus DIAG_CASE=STR11_embedded_nul_unterminated
+EOF10_POST_NUL_SUFFIX_PRESENT\tYES (the byte 'b' at offset 2)\tEOF10_SRC_BYTES
+EOF10_PRODUCTION_LOGICAL_LENGTH\t3\tCASE=EOF10_embedded_nul_conservation ... PROD_LOGICAL_LEN=3
+EOF10_RESULT\tPASS\tCASE=EOF10_embedded_nul_conservation ... RESULT=PASS
+STR11_RESULT\tPASS\tDIAG_CASE=STR11_embedded_nul_unterminated ... RESULT=PASS
+OBSERVATION_COMMAND\tmake legacy-c-lexer-eof-qualification\ttools/quality/legacy-c-lexer-eof-safety.c

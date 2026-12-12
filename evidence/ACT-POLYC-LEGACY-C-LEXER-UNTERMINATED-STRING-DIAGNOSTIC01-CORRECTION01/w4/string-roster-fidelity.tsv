@@ -1,0 +1,44 @@
+# W4.2 THE STRING WITNESS ROSTER FIDELITY (F26 / W1.3 adjudication).
+#
+# Every field below was OBSERVED from the actual execution of the
+# corrected harness, not derived from the same declared constant.
+# FIXTURE_LITERAL_STORAGE_EXTENT and ACTUAL_COPIED_BYTE_COUNT are read
+# from the fixture's own storage and the copy path respectively;
+# PRODUCTION_LOGICAL_LENGTH is read back from the production API.
+#
+# The ONLY fixture whose contract materially changed is STR11 (and the
+# distinct EOF10, which received the same byte-array treatment so that
+# it keeps a real post-NUL suffix).  Every other witness's semantic
+# intention and identity is conserved.
+CASE_ID\tFIXTURE_LITERAL_STORAGE_EXTENT\tDECLARED_LOGICAL_LENGTH\tACTUAL_ALLOCATED_EXTENT\tACTUAL_COPIED_BYTE_COUNT\tPRODUCTION_LOGICAL_LENGTH\tEMBEDDED_NUL_OFFSET\tPOST_NUL_SUFFIX_LENGTH\tEXPECTED_TOKEN_OR_DIAGNOSTIC\tOBSERVED_RESULT
+STR01_empty_valid_string\t3\t2\t3\t2\t2\tNONE\t0\tone zero-length TK_STR\tPASS
+STR02_ordinary_valid_string\t6\t5\t6\t5\t5\tNONE\t0\tone TK_STR of length 3 with body abc\tPASS
+STR03_terminator_at_eof\t6\t5\t6\t5\t5\tNONE\t0\tone TK_STR of length 3; the closing delimiter at the last byte is accepted\tPASS
+STR04_opening_quote_at_eof\t2\t1\t2\t1\t1\tNONE\t0\tunterminated-string diagnostic\tPASS
+STR05_unterminated_nonempty\t5\t4\t5\t4\t4\tNONE\t0\tunterminated-string diagnostic\tPASS
+STR06_incomplete_escape_at_eof\t3\t2\t3\t2\t2\tNONE\t0\tunterminated-string diagnostic\tPASS
+STR07_escaped_delimiter_valid\t7\t6\t7\t6\t6\tNONE\t0\tone TK_STR of length 4 with body a\\\"b\tPASS
+STR08_escaped_delimiter_then_eof\t5\t4\t5\t4\t4\tNONE\t0\tunterminated-string diagnostic\tPASS
+STR09_sentinel_free_valid_string\t5\t4\t4\t4\t4\tNONE\t0\tone TK_STR of length 2; the allocation extent EQUALS the logical length (the tight sentinel-free shape)\tPASS
+STR10_sentinel_free_unterminated\t4\t3\t3\t3\t3\tNONE\t0\tunterminated-string diagnostic; the allocation extent EQUALS the logical length\tPASS
+STR11_embedded_nul_unterminated\t4 (byte array)\t4\t5\t4\t4\t2\t1\tunterminated-string diagnostic\tPASS
+STR12_valid_string_then_token\t7\t6\t7\t6\t6\tNONE\t0\tone TK_STR of length 2 followed by one identifier of length 1; cursor 5\tPASS
+EOF10_embedded_nul_conservation\t3 (byte array)\t3\t4\t3\t3\t1\t1\tone identifier token of length 1; the cursor stops at the embedded NUL\tPASS
+# THE SPECIFIC ADJUDICATIONS REQUIRED BY W1.3.
+ADJUDICATION\tCONCLUSION\tEVIDENCE
+STR03 declared length\t5 -- CORRECT and conserved; the literal's storage extent is 6 (the terminating NUL of the literal is not a declared byte)\tCASE=STR03_terminator_at_eof ... LEN=5 ALLOC_EXTENT=6 PROD_LOGICAL_LEN=5
+STR07 escaped-delimiter length\t6 -- CORRECT and conserved; the emitted body is the four source bytes a\\\"b\tCASE=STR07_escaped_delimiter_valid ... LEN0=4 TEXT0=[a\\\"b] CURSOR=6
+STR08 incomplete-string length\t4 -- CORRECT and conserved; the escaped delimiter does not satisfy the terminator requirement\tDIAG_CASE=STR08_escaped_delimiter_then_eof ... DIAGNOSTIC_PRESENT=1 TOKEN_EMITTED=0
+STR11 embedded-NUL location and suffix\tembedded NUL at offset 2, post-NUL suffix length 1 -- CORRECTED; the predecessor's declared length 3 named a byte that did not exist\tsee w4/str11-byte-witness.tsv
+STR12 following-token cursor expectation\t5 -- CORRECT and conserved; the cursor stops AT the terminating NUL of the source buffer and does not advance past it\tCASE=STR12_valid_string_then_token ... CURSOR=5 EXPECT_CURSOR=5
+# THE FIXTURES THAT WERE MATERIAL-CHANGED.
+MATERIAL_CHANGE\tCASE_ID\tDEFICIENCY\tCORRECTION\tSEMANTIC_INTENTION_CONSERVED
+YES\tSTR11_embedded_nul_unterminated\tthe C string literal's storage ended at the embedded NUL, so the declared fourth byte did not exist\texplicit byte array { 0x22, 0x61, 0x00, 0x62 } with a declared logical length of 4\tYES -- still an embedded-NUL unterminated string that must be diagnosed
+YES\tEOF10_embedded_nul_conservation\tthe same literal-storage defect, so the declared post-NUL suffix was not independently present\texplicit byte array { 0x61, 0x00, 0x62 } with a declared logical length of 3\tYES -- still the distinct embedded-NUL identifier witness
+NO\tSTR01..STR10, STR12\tnone -- each declared length matched its literal's storage extent and its production logical length\tno change to the fixture contract\tYES
+# THE COPY PATHS.
+COPY_PATH\tSOURCE_SELECTION\tOBSERVED
+isolated diagnostic child (diagRunIsolated)\tmemcpy(buf, c->src_bytes ? c->src_bytes : c->src, n) -- exactly the declared logical length from the byte array when one is declared\tSTR11 copied 4 bytes
+ordinary in-process driver (eofRunCase)\tmemcpy(buf, c->src_bytes ? c->src_bytes : c->src, n) -- the same selection\tSTR11 copied 4 bytes
+STR11_IS_NOT_LENGTH_RECOVERED_BY_STRLEN\tCONFIRMED -- the declared length 4 is a literal field of the fixture; no strlen() is applied to the byte array\ttools/quality/legacy-c-lexer-eof-safety.c
+ROSTER_RESULT\tSTRING_CASE_COUNT_PASSED=12 of 12, STRING_CASE_FAILURES=0\tmake legacy-c-lexer-eof-qualification

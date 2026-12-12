@@ -1,0 +1,65 @@
+# W4.3 THE HEXADECIMAL GRAMMAR CONTRACT (F29).
+#
+# THE CONTRACT IS RECOVERED FROM THE POLYC PRODUCTION SOURCE, NOT FROM
+# ISO C.  The authority is src/lexer.c lexString(), the
+# `case 'x': case 'X':` branch, together with the isHex() macro:
+#
+#     #define isHex(ch) (isNum(ch) || (ch >= 'a' && ch <= 'f') \
+#                                  || (ch >= 'A' && ch <= 'F'))
+#
+#     is_bytes = 1;
+#     h1 = lexNextChar(l);
+#     if (!h1 || !isHex(h1)) goto done;
+#     h2 = lexNextChar(l);
+#     if (!h2 || !isHex(h2)) goto done;
+#     buffer[len++] = 'x';
+#     buffer[len++] = toupper(h1);
+#     buffer[len++] = toupper(h2);
+#
+# and the termination/diagnostic rule:
+#
+#     if (!terminated && !(l->flags & CCF_PERMISSIVE))
+#         lexRaise(l, "Unterminated string");
+#
+# RULE\tRECOVERED_CONTRACT\tSOURCE_AUTHORITY
+INTRODUCER\tBOTH 'x' and 'X' are accepted introducers; the switch has the two labels on one branch\tsrc/lexer.c lexString(), case 'x': case 'X':
+DIGIT_COUNT\tEXACTLY TWO hexadecimal digits are required\tsrc/lexer.c lexString(), the h1 and h2 reads
+DIGIT_ALPHABET\t0-9, a-f, A-F (isHex())\tsrc/lexer.c, the isHex macro
+NON_HEX_FIRST_DIGIT\tNOT an "Invalid escape character" diagnostic: the scan goes to `done` with terminated == 0, so the strict mode raises the SAME "Unterminated string" diagnostic as any other truncation\tsrc/lexer.c lexString(), the `if (!h1 || !isHex(h1)) goto done;` guard
+NON_HEX_SECOND_DIGIT\tNOT an "Invalid escape character" diagnostic: the scan goes to `done` with terminated == 0\tsrc/lexer.c lexString(), the `if (!h2 || !isHex(h2)) goto done;` guard
+EOF_AT_FIRST_DIGIT\tThe scan goes to `done` with terminated == 0; the strict mode raises "Unterminated string"\tsrc/lexer.c lexString(), the `!h1` guard
+EOF_AT_SECOND_DIGIT\tThe scan goes to `done` with terminated == 0; the strict mode raises "Unterminated string"\tsrc/lexer.c lexString(), the `!h2` guard
+CLOSING_DELIMITER_BEFORE_DIGITS\tThe closing quote is not a hex digit, so it is CONSUMED AS A CANDIDATE DIGIT and the scan goes to `done` with terminated == 0.  The closing delimiter therefore does NOT satisfy the terminator requirement\tsrc/lexer.c lexString(), the `!isHex(h1)` guard
+EMITTED_BODY\tThe production buffer receives the three literal bytes 'x', UPPER(h1), UPPER(h2).  The escape is NOT decoded to a byte value\tsrc/lexer.c lexString(), the three buffer[len++] stores
+TOKEN_BODY\tThe token's OBSERVED body is the raw SOURCE SPAN of the escape (the four bytes \\x41 for "\x41"), because the production lexeme records the source span\tthe observed TEXT0 of the HEX01 execution
+IS_BYTES_FLAG\tis_bytes is set for a hexadecimal escape, so `real_len` is NOT incremented at the end of lexString(); the token's real length differs from the source extent\tsrc/lexer.c lexString(), the `if (!is_bytes) real_len++;` rule
+PERMISSIVE_VARIANT\tIn the permissive mode the hexadecimal truncation is absorbed silently: the `!terminated` diagnostic is suppressed, but the hexadecimal digit guards are UNCHANGED\tsrc/lexer.c lexString(), the CCF_PERMISSIVE guard
+ISO_C_IMPORT\tNOT USED -- no ISO C string grammar was imported.  Every rule above was read from the PolyC production source\tsrc/lexer.c
+# THE PER-CASE EXPECTATION, WITH THE OBSERVED RESULT.
+CASE_ID\tSOURCE_BYTES\tCLASS\tEXPECTED_DIAGNOSTIC_OR_TOKEN\tEXPECTED_TOKEN_KIND\tEXPECTED_TOKEN_LENGTH\tEXPECTED_TOKEN_BODY\tEXPECTED_CURSOR\tOBSERVED_RESULT
+HEX01_valid_lowercase_hex\t"\\x41"\tVALID\tone TK_STR\t769\t4\t\\x41\t6\tPASS
+HEX02_valid_uppercase_introducer\t"\\X41"\tVALID\tone TK_STR\t769\t4\t\\x41\t6\tPASS
+HEX03_eof_before_first_digit\t"\\x\tMALFORMED\tunterminated-string diagnostic; no string token\tNONE\tNONE\tNONE\tNOT_APPLICABLE\tPASS
+HEX04_eof_before_second_digit\t"\\x4\tMALFORMED\tunterminated-string diagnostic; no string token\tNONE\tNONE\tNONE\tNOT_APPLICABLE\tPASS
+HEX05_nonhex_first_character\t"\\xG1"\tMALFORMED\tunterminated-string diagnostic; no string token\tNONE\tNONE\tNONE\tNOT_APPLICABLE\tPASS
+HEX06_nonhex_second_character\t"\\x4G"\tMALFORMED\tunterminated-string diagnostic; no string token\tNONE\tNONE\tNONE\tNOT_APPLICABLE\tPASS
+HEX07_closing_delimiter_before_digits\t"\\x"\tMALFORMED\tunterminated-string diagnostic; no string token\tNONE\tNONE\tNONE\tNOT_APPLICABLE\tPASS
+HEX08_valid_hex_then_token\t"\\x41"x\tVALID\tone TK_STR followed by one identifier\t769 then 768\t4 then 1\t\\x41 then x\t7\tPASS
+# THE ACTUAL OBSERVATIONS.
+OBSERVATION\tVALUE\tSOURCE
+HEX01 observed\tTOKENS=1 KIND0=769 LEN0=4 TEXT0=[\\x41] CURSOR=6 TERMINAL_RC=0 RESULT=PASS\tCASE=HEX01_valid_lowercase_hex
+HEX02 observed\tTOKENS=1 KIND0=769 LEN0=4 TEXT0=[\\x41] CURSOR=6 TERMINAL_RC=0 RESULT=PASS\tCASE=HEX02_valid_uppercase_introducer
+HEX03 observed\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tHEX_CASE=HEX03_eof_before_first_digit
+HEX04 observed\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tHEX_CASE=HEX04_eof_before_second_digit
+HEX05 observed\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tHEX_CASE=HEX05_nonhex_first_character
+HEX06 observed\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tHEX_CASE=HEX06_nonhex_second_character
+HEX07 observed\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tHEX_CASE=HEX07_closing_delimiter_before_digits
+HEX08 observed\tTOKENS=2 KIND0=769 LEN0=4 TEXT0=[\\x41] KIND1=768 LEN1=1 TEXT1=[x] CURSOR=7 TERMINAL_RC=0 RESULT=PASS\tCASE=HEX08_valid_hex_then_token
+# THE CORRECTION-INDUCED REGRESSION CHECK.
+COMPARISON\tSUBJECT\tRESULT
+PREDECESSOR_ENTRY_SUBJECT\t6f2e5f4c\tthe hexadecimal branch was already present with the two-digit guard
+CURRENT_ENTRY_SUBJECT\t966b3883\tunchanged by this ACT
+CORRECTED_SUBJECT\tthis ACT's W4 implementation commit\tunchanged in src/lexer.c; the hexadecimal grammar was NOT modified
+PRODUCTION_HEXADECIMAL_BEHAVIOUR_CHANGED_BY_THIS_ACT\tNO -- no production source was edited for the hexadecimal roster\tgit diff of src/lexer.c
+UNAUTHORIZED_BEHAVIOUR_INTRODUCED\tNONE OBSERVED -- the recovered contract is the incumbent contract, and every roster case matches it\tthe eight HEX observations above
+ESCAPE_GRAMMAR_REDESIGN\tNOT PERFORMED -- this ACT did not broaden into escape-grammar redesign\tthe scope of the src/lexer.c diff

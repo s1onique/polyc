@@ -1,0 +1,54 @@
+# W4.3 THE HEXADECIMAL RED/GREEN CONTROL (F29).
+#
+# WHAT THE RED STATE WAS.
+#
+# At the ENTRY subject (966b3883) the hexadecimal escape behaviour was
+# NOT qualified at all: there was no hexadecimal roster, so no case
+# asserted the two-digit requirement, the introducer set, the
+# non-hexadecimal routing, or the emitted body.  The reviewer's finding
+# F29 -- "modified hexadecimal escape behaviour is not adequately
+# qualified" -- was therefore CONFIRMED for the QUALIFICATION
+# dimension: the behaviour was untested, not wrong.
+#
+# The predecessor's production change (the `terminated` flag and the
+# hexadecimal digit guards in lexString()) had NO qualification
+# coverage, so a regression in that code would not have been detected
+# by the permanent target.
+#
+# WHAT THE GREEN STATE IS.
+#
+# The HEX01..HEX08 roster executes through the REAL production paths:
+# the valid cases through the ordinary in-process driver (so the exact
+# token kind, length, body and cursor are asserted from the production
+# token's own storage), and the malformed cases through the ISOLATED
+# DIAGNOSTIC EXECUTION BOUNDARY (so a real production diagnostic and
+# the absence of a string token are both required).
+#
+# A RED/GREEN PAIR IS ONLY CLAIMED WHERE AN ACTUAL ENTRY/EXIT
+# DIFFERENCE WAS OBSERVED.  Where the entry state and the corrected
+# state agree, the row says so explicitly.
+CASE_ID\tENTRY_STATE\tRED_OBSERVATION\tCORRECTION\tEXIT_STATE\tGREEN_OBSERVATION\tDIFFERENCE_KIND
+HEX01_valid_lowercase_hex\tNO COVERAGE -- no hexadecimal roster existed at the entry subject\tNOT EXECUTED (the case did not exist)\tthe case was added with its expectation recovered from src/lexer.c lexString()\tQUALIFIED\tTOKENS=1 KIND0=769 LEN0=4 TEXT0=[\\x41] CURSOR=6 TERMINAL_RC=0 RESULT=PASS\tCOVERAGE_ADDED -- the behaviour was untested at entry
+HEX02_valid_uppercase_introducer\tNO COVERAGE\tNOT EXECUTED\tthe case was added with its expectation recovered from src/lexer.c\tQUALIFIED\tTOKENS=1 KIND0=769 LEN0=4 TEXT0=[\\x41] CURSOR=6 TERMINAL_RC=0 RESULT=PASS\tCOVERAGE_ADDED
+HEX03_eof_before_first_digit\tNO COVERAGE\tNOT EXECUTED\tthe case was added; the malformed class requires a real production diagnostic\tQUALIFIED\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tCOVERAGE_ADDED
+HEX04_eof_before_second_digit\tNO COVERAGE\tNOT EXECUTED\tthe case was added\tQUALIFIED\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tCOVERAGE_ADDED
+HEX05_nonhex_first_character\tNO COVERAGE\tNOT EXECUTED\tthe case was added; the expectation (unterminated, NOT "Invalid escape character") was recovered from the `!isHex(h1)` guard\tQUALIFIED\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tCOVERAGE_ADDED
+HEX06_nonhex_second_character\tNO COVERAGE\tNOT EXECUTED\tthe case was added; the expectation was recovered from the `!isHex(h2)` guard\tQUALIFIED\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tCOVERAGE_ADDED
+HEX07_closing_delimiter_before_digits\tNO COVERAGE\tNOT EXECUTED\tthe case was added; the expectation was recovered from the `!isHex(h1)` guard, which consumes the closing quote as a candidate digit\tQUALIFIED\tOUTCOME=1 EXIT_STATUS=1 TOKEN_EMITTED=0 DIAGNOSTIC_PRESENT=1 SANITIZER_FINDING=0 RESULT=PASS\tCOVERAGE_ADDED
+HEX08_valid_hex_then_token\tNO COVERAGE\tNOT EXECUTED\tthe case was added to qualify the cursor and the following-token conservation\tQUALIFIED\tTOKENS=2 KIND0=769 LEN0=4 TEXT0=[\\x41] KIND1=768 LEN1=1 TEXT1=[x] CURSOR=7 TERMINAL_RC=0 RESULT=PASS\tCOVERAGE_ADDED
+# THE EXECUTION-ROUTE SEPARATION.
+ROUTE\tCASES\tWITNESS\tOBSERVED
+L3 actual production witness (ordinary in-process driver)\tHEX01, HEX02, HEX08\tthe production lexer and the production token storage\tthe exact token kind, length, body and cursor
+L3 actual production witness (isolated diagnostic boundary)\tHEX03..HEX07\tthe production lexer and the production diagnostic authority\tthe diagnostic, the exit status, the absence of a token, the absence of a sanitizer finding
+L1 acceptance-predicate control\tNOT APPLICABLE TO THIS ROSTER -- the hexadecimal roster contains no synthetic predicate case; every row is an actual production witness\t--\t--
+# THE OVERALL RESULT.
+MEASUREMENT\tVALUE
+HEX_CASE_COUNT_EXPECTED\t8
+HEX_CASE_COUNT_EXECUTED\t8
+HEX_CASE_COUNT_PASSED\t8
+HEX_VALID_CASE_COUNT_PASSED\t3
+HEX_MALFORMED_CASE_COUNT_PASSED\t5
+HEX_CASE_FAILURES\t0
+PRODUCTION_HEXADECIMAL_SOURCE_CHANGED_BY_THIS_ACT\tNO
+OVERALL_QUALIFICATION_STATUS\tSTATUS=PASS, EOF_SAFETY_FAILURES=0
+OBSERVATION_COMMAND\tmake legacy-c-lexer-eof-qualification

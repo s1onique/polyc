@@ -104,6 +104,25 @@ typedef struct {
     const char *id;
     const char *src;
     /*
+     * The EXPLICIT BYTE ARRAY of the input.
+     *
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W4.1): a fixture whose input contains an embedded NUL cannot be
+     * represented by a C string literal, because the literal's storage
+     * ENDS at the embedded NUL.  The declared logical length would then
+     * name bytes that do not exist, and the purported post-NUL suffix
+     * would silently never reach the production input.
+     *
+     * When `src_bytes` is non-NULL it is the authoritative input: the
+     * case's logical length bytes are copied from it, so every declared
+     * byte -- including a suffix beyond an embedded NUL -- actually
+     * exists and actually reaches production.
+     *
+     * When `src_bytes` is NULL the case uses `src` as before, which is
+     * correct for every fixture whose input contains no embedded NUL.
+     */
+    const char *src_bytes;
+    /*
      * The EXPLICIT logical length of the input.
      *
      * Using strlen() would silently remove the intended logical suffix
@@ -166,6 +185,18 @@ typedef struct {
      * EOF08, EOF09 and RED01.
      */
     int repeat_required;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W4.4): the PRODUCTION LEXER FLAGS for this case.
+     *
+     * The value is passed VERBATIM to the production lexInit(), so the
+     * permissive roster exercises the REAL production permissive route
+     * (the same CCF_PERMISSIVE flag the diagnostic renderer sets) and
+     * not a synthetic invocation with unrelated flags.
+     *
+     * A value of 0 means "the ordinary production flags".
+     */
+    int lexer_flags;
 } eof_case_t;
 
 /*
@@ -866,11 +897,21 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
         buf = (char *)malloc(extent);
         if (buf == NULL) _exit(70);
         memset(buf, 0, extent);
-        if (n > 0) memcpy(buf, c->src, n);
+        /*
+         * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+         * (W4.1): copy from the EXPLICIT BYTE ARRAY when the case
+         * declares one.  A C string literal cannot express a byte beyond
+         * an embedded NUL, so copying from `c->src` would silently drop
+         * the declared post-NUL suffix and would test a DIFFERENT input
+         * than the case declares.
+         */
+        if (n > 0) {
+            memcpy(buf, c->src_bytes ? c->src_bytes : c->src, n);
+        }
         if (extent > n) buf[n] = '\0';
 
         memset(&l, 0, sizeof(l));
-        lexInit(&l, buf, 0);
+        lexInit(&l, buf, c->lexer_flags);
         if (c->init_route == 1) {
             lexPushString(&l, (char *)"eof-qual", buf, (s64)n);
         }
@@ -1431,62 +1472,88 @@ static int diagOracleAccepts(const diag_observation_t *o,
  *     (the cursor stops AT the NUL, it does not advance past it);
  *   - `lineno` counts the newlines actually consumed.
  */
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W4.1): THE EXPLICIT BYTE ARRAYS for the embedded-NUL witnesses.
+ *
+ * A C string literal CANNOT express a byte beyond an embedded NUL: the
+ * literal's storage ends at that NUL.  A fixture written as
+ *     { "id", "\"a\0b", 4 }
+ * therefore declares FOUR logical bytes while only THREE physically
+ * exist in the literal's storage, and the fourth byte (the purported
+ * post-NUL suffix) is read out of bounds.  The declared length would
+ * then name a byte that does not exist, and the witness would test a
+ * DIFFERENT input than it declares.
+ *
+ * These arrays are the authoritative storage.  The declared logical
+ * length is the array's byte count, and the copy path copies exactly
+ * that many bytes, so every declared byte -- including the post-NUL
+ * suffix -- actually exists and actually reaches production.
+ */
+
+/*
+ * STR11: the embedded NUL is at offset 2 and the post-NUL suffix 'b' is
+ * at offset 3.  The DECLARED LOGICAL LENGTH is 4.
+ */
+static const char STR11_SRC_BYTES[] = { 0x22, 0x61, 0x00, 0x62 };
+
+/*
+ * EOF10: the embedded NUL is at offset 1 and the post-NUL suffix 'b' is
+ * at offset 2.  The DECLARED LOGICAL LENGTH is 3.  EOF10 is the
+ * DISTINCT embedded-NUL identifier witness: it has no opening quote.
+ */
+static const char EOF10_SRC_BYTES[] = { 0x61, 0x00, 0x62 };
+
 static const eof_case_t EOF_CASES[] = {
     /* EOF01: an EMPTY source. EOF is reached immediately. */
-    { "EOF01_empty", "", -1, {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF01_empty", "", NULL, -1, {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
                               {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 0, 0, 0, "no tokens; cursor at 0; EOF at once", -1, 0, 0, 1 },
+      0, 1, 0, 0, 0, "no tokens; cursor at 0; EOF at once", -1, 0, 0, 1, 0 },
 
     /* EOF02: a SINGLE-character source. The one valid character
      * must be consumed as a token, not discarded. */
-    { "EOF02_single_char", "x", -1, {{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF02_single_char", "x", NULL, -1, {{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
                                       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 1, 0, 1, "one token (identifier, length 1); cursor at 1", -1, 0, 0, 1 },
+      1, 1, 1, 0, 1, "one token (identifier, length 1); cursor at 1", -1, 0, 0, 1, 0 },
 
     /* EOF03: valid input with NO trailing newline. */
-    { "EOF03_no_trailing_nl", "int x;", -1,
-      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF03_no_trailing_nl", "int x;", NULL, -1,       {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      3, 1, 6, 0, 1, "three tokens (ident, ident, punct); cursor at 6", -1, 0, 0, 1 },
+      3, 1, 6, 0, 1, "three tokens (ident, ident, punct); cursor at 6", -1, 0, 0, 1, 0 },
 
     /* EOF04: the SAME input WITH a trailing newline. The tokenization
      * must be conserved and the cursor must advance by exactly the
      * extra byte. The incumbent lexer COUNTS the consumed newline, so
      * the final lineno is 2. */
-    { "EOF04_trailing_nl", "int x;\n", -1,
-      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF04_trailing_nl", "int x;\n", NULL, -1,       {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      3, 2, 7, 0, 1, "three tokens conserved; cursor at 7; the consumed newline is counted", -1, 0, 0, 0 },
+      3, 2, 7, 0, 1, "three tokens conserved; cursor at 7; the consumed newline is counted", -1, 0, 0, 0, 0 },
 
     /* EOF05: an existing lexical construct ENDING AT EOF (an
      * identifier whose last byte is the final input byte). */
-    { "EOF05_ident_at_eof", "abc", -1,
-      {{768,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF05_ident_at_eof", "abc", NULL, -1,       {{768,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 3, 0, 1, "identifier consumed whole (length 3); cursor at 3", -1, 0, 0, 0 },
+      1, 1, 3, 0, 1, "identifier consumed whole (length 3); cursor at 3", -1, 0, 0, 0, 0 },
 
     /* EOF06: the same construct ending at EOF with a trailing
      * newline (the conservation pair of EOF05). The consumed newline
      * is counted, so the final lineno is 2. */
-    { "EOF06_ident_at_eof_nl", "abc\n", -1,
-      {{768,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF06_ident_at_eof_nl", "abc\n", NULL, -1,       {{768,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 2, 4, 0, 1, "identifier consumed whole; cursor at 4; the consumed newline is counted", -1, 0, 0, 0 },
+      1, 2, 4, 0, 1, "identifier consumed whole; cursor at 4; the consumed newline is counted", -1, 0, 0, 0, 0 },
 
     /* EOF08: an existing VALID MULTI-TOKEN fixture, to detect a
      * behavioural regression of the correction.  The integer token
      * carries the semantic payload 1, which the predecessor never
      * asserted. */
-    { "EOF08_valid_multitoken", "int x = 1;\n", -1,
-      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,"=",0,0},{770,1,"1",1,1},{809,1,";",0,0},
+    { "EOF08_valid_multitoken", "int x = 1;\n", NULL, -1,       {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,"=",0,0},{770,1,"1",1,1},{809,1,";",0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      5, 2, 11, 0, 1, "full tokenization conserved (five tokens); cursor at 11", -1, 0, 0, 1 },
+      5, 2, 11, 0, 1, "full tokenization conserved (five tokens); cursor at 11", -1, 0, 0, 1, 0 },
 
     /* EOF09_repeated_eof -- the REPEATED EOF requirement. */
-    { "EOF09_repeated_eof", "int x;", -1,
-      {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF09_repeated_eof", "int x;", NULL, -1,       {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      3, 1, 6, 0, 1, "repeated EOF returns the terminal class again; terminal state conserved", -1, 0, 0, 1 },
+      3, 1, 6, 0, 1, "repeated EOF returns the terminal class again; terminal state conserved", -1, 0, 0, 1, 0 },
 
     /*
      * EOF10_embedded_nul_conservation.
@@ -1521,10 +1588,9 @@ static const eof_case_t EOF_CASES[] = {
      * NUL terminates lexing.  It is to PROVE that the tested input
      * actually contains a declared suffix beyond that NUL.
      */
-    { "EOF10_embedded_nul_conservation", "a\0b", 3,
-      {{768,1,"a",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "EOF10_embedded_nul_conservation", "a\0b", EOF10_SRC_BYTES, 3,       {{768,1,"a",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 1, 0, 0, "the embedded NUL is the incumbent EOF sentinel; the cursor stops at it", 4, 1, 0, 0 },
+      1, 1, 1, 0, 0, "the embedded NUL is the incumbent EOF sentinel; the cursor stops at it", 4, 1, 0, 0, 0 },
 };
 
 /*
@@ -1576,10 +1642,9 @@ static const eof_case_t EOF_CASES[] = {
  * witness is preserved.
  */
 static const eof_case_t EOF07_CASE = {
-    "EOF07_unterminated_string", "\"abc", -1,
-    {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    "EOF07_unterminated_string", "\"abc", NULL, -1,     {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
      {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-    0, 1, 4, 0, 1, "the truncated construct must be diagnosed or rejected; no string token may be emitted", -1, 0, 1, 0
+    0, 1, 4, 0, 1, "the truncated construct must be diagnosed or rejected; no string token may be emitted", -1, 0, 1, 0, 0
 };
 
 static int NUM_CASES = (int)(sizeof(EOF_CASES) / sizeof(EOF_CASES[0]));
@@ -1612,81 +1677,70 @@ static int NUM_CASES = (int)(sizeof(EOF_CASES) / sizeof(EOF_CASES[0]));
 static const eof_case_t STR_CASES[] = {
     /* STR01: the EMPTY terminated string.  An empty terminated string
      * is VALID: the defect is termination, not emptiness. */
-    { "STR01_empty_valid_string", "\"\"", 2,
-      {{769,0,"",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR01_empty_valid_string", "\"\"", NULL, 2,       {{769,0,"",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 2, 0, 1, "empty terminated string is valid: one zero-length TK_STR", -1, 0, 0, 0 },
+      1, 1, 2, 0, 1, "empty terminated string is valid: one zero-length TK_STR", -1, 0, 0, 0, 0 },
 
     /* STR02: an ordinary terminated string. */
-    { "STR02_ordinary_valid_string", "\"abc\"", 5,
-      {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR02_ordinary_valid_string", "\"abc\"", NULL, 5,       {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 5, 0, 1, "one TK_STR of length 3 with content abc", -1, 0, 0, 0 },
+      1, 1, 5, 0, 1, "one TK_STR of length 3 with content abc", -1, 0, 0, 0, 0 },
 
     /* STR03: the closing delimiter is the FINAL logical input byte. */
-    { "STR03_terminator_at_eof", "\"abc\"", 5,
-      {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR03_terminator_at_eof", "\"abc\"", NULL, 5,       {{769,3,"abc",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 5, 0, 1, "the closing delimiter at the last byte is accepted without an invalid read", -1, 0, 0, 0 },
+      1, 1, 5, 0, 1, "the closing delimiter at the last byte is accepted without an invalid read", -1, 0, 0, 0, 0 },
 
     /* STR04: the opening delimiter is immediately followed by EOF. */
-    { "STR04_opening_quote_at_eof", "\"", 1,
-      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR04_opening_quote_at_eof", "\"", NULL, 1,       {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 1, 0, 1, "an opening quote with no terminator must be diagnosed", -1, 0, 1, 0 },
+      0, 1, 1, 0, 1, "an opening quote with no terminator must be diagnosed", -1, 0, 1, 0, 0 },
 
     /* STR05: the ORIGINAL EOF07 nonempty unterminated string.  It
      * references and executes the same bytes as EOF07. */
-    { "STR05_unterminated_nonempty", "\"abc", 4,
-      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR05_unterminated_nonempty", "\"abc", NULL, 4,       {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 4, 0, 1, "the original EOF07 bytes must be diagnosed", -1, 0, 1, 0 },
+      0, 1, 4, 0, 1, "the original EOF07 bytes must be diagnosed", -1, 0, 1, 0, 0 },
 
     /* STR06: an INCOMPLETE escape sequence at EOF. */
-    { "STR06_incomplete_escape_at_eof", "\"\\", 2,
-      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR06_incomplete_escape_at_eof", "\"\\", NULL, 2,       {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 2, 0, 1, "an incomplete escape at EOF must be diagnosed", -1, 0, 1, 0 },
+      0, 1, 2, 0, 1, "an incomplete escape at EOF must be diagnosed", -1, 0, 1, 0, 0 },
 
     /* STR07: a SUPPORTED ESCAPED DELIMITER inside a valid string.  The
      * escaped '"' must NOT terminate the string early.  The incumbent
      * escape encoding for '"' is the two bytes backslash-quote. */
-    { "STR07_escaped_delimiter_valid", "\"a\\\"b\"", 6,
-      {{769,4,"a\\\"b",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR07_escaped_delimiter_valid", "\"a\\\"b\"", NULL, 6,       {{769,4,"a\\\"b",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 6, 0, 1, "the escaped delimiter is body content, not a terminator", -1, 0, 0, 0 },
+      1, 1, 6, 0, 1, "the escaped delimiter is body content, not a terminator", -1, 0, 0, 0, 0 },
 
     /* STR08: a supported escaped delimiter followed by EOF with NO
      * actual terminator. */
-    { "STR08_escaped_delimiter_then_eof", "\"a\\\"", 4,
-      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR08_escaped_delimiter_then_eof", "\"a\\\"", NULL, 4,       {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 4, 0, 1, "an escaped delimiter does not satisfy the terminator requirement", -1, 0, 1, 0 },
+      0, 1, 4, 0, 1, "an escaped delimiter does not satisfy the terminator requirement", -1, 0, 1, 0, 0 },
 
     /* STR09: a SENTINEL-FREE valid string through the length-aware
      * production route.  The allocation extent EQUALS the logical
      * length and there is NO trailing sentinel byte. */
-    { "STR09_sentinel_free_valid_string", "\"ab\"", 4,
-      {{769,2,"ab",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR09_sentinel_free_valid_string", "\"ab\"", NULL, 4,       {{769,2,"ab",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      1, 1, 4, 0, 1, "sentinel-free valid string: extent equals logical length", 0, 1, 0, 0 },
+      1, 1, 4, 0, 1, "sentinel-free valid string: extent equals logical length", 0, 1, 0, 0, 0 },
 
     /* STR10: a SENTINEL-FREE unterminated string through the same
      * length-aware production route. */
-    { "STR10_sentinel_free_unterminated", "\"ab", 3,
-      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR10_sentinel_free_unterminated", "\"ab", NULL, 3,       {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 3, 0, 1, "sentinel-free unterminated string: extent equals logical length", 0, 1, 1, 0 },
+      0, 1, 3, 0, 1, "sentinel-free unterminated string: extent equals logical length", 0, 1, 1, 0, 0 },
 
     /* STR11: an EMBEDDED NUL before the required closing delimiter.
      * The declared logical length is 3, so the whole declared extent
      * reaches production; the incumbent embedded-NUL EOF semantics make
      * the NUL the logical EOF, and the string is therefore unterminated
      * and must be diagnosed. */
-    { "STR11_embedded_nul_unterminated", "\"a\0b", 3,
-      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR11_embedded_nul_unterminated", "\"a\0b", STR11_SRC_BYTES, 4,       {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      0, 1, 3, 0, 1, "the embedded NUL is the incumbent logical EOF; the string is unterminated", 4, 1, 1, 0 },
+      0, 1, 3, 0, 1, "the embedded NUL is the incumbent logical EOF; the string is unterminated", 4, 1, 1, 0, 0 },
 
     /* STR12: a valid string FOLLOWED BY ANOTHER VALID TOKEN.  The
      * token sequence and the cursor must both be conserved.
@@ -1697,13 +1751,244 @@ static const eof_case_t STR_CASES[] = {
      * byte AFTER it, which is offset 5 in the 6-byte input (the final
      * byte being the buffer's terminating NUL).  The expected cursor is
      * therefore 5, not 6. */
-    { "STR12_valid_string_then_token", "\"ab\"x", 6,
-      {{769,2,"ab",0,0},{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+    { "STR12_valid_string_then_token", "\"ab\"x", NULL, 6,       {{769,2,"ab",0,0},{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
        {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
-      2, 1, 5, 0, 1, "the string token and the following identifier are both conserved", -1, 0, 0, 0 },
+      2, 1, 5, 0, 1, "the string token and the following identifier are both conserved", -1, 0, 0, 0, 0 },
 };
 
 static int NUM_STR_CASES = (int)(sizeof(STR_CASES) / sizeof(STR_CASES[0]));
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W4.3): THE HEXADECIMAL ESCAPE ROSTER (F29).
+ *
+ * THE EXPECTATIONS ARE RECOVERED FROM THE PRODUCTION IMPLEMENTATION,
+ * NOT FROM ISO C.
+ *
+ * The relevant production code is src/lexer.c lexString(), the
+ * `case 'x': case 'X':` branch:
+ *
+ *     is_bytes = 1;
+ *     h1 = lexNextChar(l);
+ *     if (!h1 || !isHex(h1)) goto done;     // EOF or non-hex -> done
+ *     h2 = lexNextChar(l);
+ *     if (!h2 || !isHex(h2)) goto done;     // EOF or non-hex -> done
+ *     buffer[len++] = 'x';
+ *     buffer[len++] = toupper(h1);
+ *     buffer[len++] = toupper(h2);
+ *
+ * with
+ *
+ *     #define isHex(ch) (isNum(ch) || (ch >= 'a' && ch <= 'f') \
+ *                                  || (ch >= 'A' && ch <= 'F'))
+ *
+ * THE RECOVERED CONTRACT:
+ *
+ *   - BOTH 'x' and 'X' are accepted introducers.
+ *   - EXACTLY TWO hexadecimal digits are required.
+ *   - A non-hexadecimal character at EITHER digit position does NOT
+ *     raise "Invalid escape character"; it terminates the scan through
+ *     `goto done`, which in the STRICT (non-permissive) mode raises the
+ *     SAME "Unterminated string" diagnostic as any other truncation.
+ *   - The EMITTED BODY is NOT the decoded byte: the production buffer
+ *     receives the three literal bytes 'x', UPPER(h1), UPPER(h2).
+ *   - `is_bytes` is set, so `real_len` is NOT incremented at the end.
+ *
+ * CONSEQUENCE FOR THE EXPECTATIONS: every malformed hexadecimal input
+ * is an UNTERMINATED STRING in the strict mode -- but it is an
+ * unterminated string reached through the HEXADECIMAL path, not through
+ * a plain EOF truncation.
+ */
+static const eof_case_t HEX_CASES[] = {
+    /*
+     * HEX01: the VALID lowercase hexadecimal escape.  The emitted body
+     * is the three literal bytes 'x','4','1' -- NOT the decoded 'A'.
+     */
+    { "HEX01_valid_lowercase_hex", "\"\\x41\"", NULL, 6,
+      {{769,4,"\\x41",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 6, 0, 1, "the valid lowercase hex escape emits the four source bytes \\x41", -1, 0, 0, 0, 0 },
+
+    /*
+     * HEX02: the UPPERCASE introducer 'X'.  The production switch
+     * handles 'x' and 'X' identically, so this is valid and emits the
+     * SAME literal body 'x41' (the emitted introducer is always 'x').
+     */
+    { "HEX02_valid_uppercase_introducer", "\"\\X41\"", NULL, 6,
+      {{769,4,"\\x41",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 6, 0, 1, "the uppercase introducer is accepted and emits the same four source bytes \\x41", -1, 0, 0, 0, 0 },
+
+    /*
+     * HEX03: EOF BEFORE THE FIRST DIGIT.  lexNextChar returns '\0' at
+     * the logical end, so `!h1` is true and the scan goes to `done`
+     * with `terminated == 0`: the string is UNTERMINATED and is
+     * diagnosed.  No string token may be emitted.
+     */
+    { "HEX03_eof_before_first_digit", "\"\\x", NULL, 3,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 3, 0, 1, "EOF before the first hex digit: the string is unterminated and diagnosed", -1, 0, 1, 0, 0 },
+
+    /*
+     * HEX04: EOF BEFORE THE SECOND DIGIT.  h1 is the valid digit '4',
+     * h2 is '\0' at the logical end, so `!h2` is true and the scan
+     * goes to `done` with `terminated == 0`: the string is
+     * UNTERMINATED and is diagnosed.
+     */
+    { "HEX04_eof_before_second_digit", "\"\\x4", NULL, 4,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 4, 0, 1, "EOF before the second hex digit: the string is unterminated and diagnosed", -1, 0, 1, 0, 0 },
+
+    /*
+     * HEX05: a NON-HEXADECIMAL FIRST CHARACTER.  'G' is not a hex
+     * digit, so `!isHex(h1)` is true and the scan goes to `done` with
+     * `terminated == 0`.  This is NOT an "Invalid escape character"
+     * diagnostic: the recovered production contract routes it to the
+     * unterminated-string diagnostic.
+     */
+    { "HEX05_nonhex_first_character", "\"\\xG1\"", NULL, 6,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 5, 0, 1, "a non-hex first character terminates the scan: the string is unterminated", -1, 0, 1, 0, 0 },
+
+    /*
+     * HEX06: a NON-HEXADECIMAL SECOND CHARACTER.  h1 is the valid
+     * digit '4', h2 is 'G' which is not a hex digit, so `!isHex(h2)`
+     * is true and the scan goes to `done` with `terminated == 0`.
+     */
+    { "HEX06_nonhex_second_character", "\"\\x4G\"", NULL, 6,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 5, 0, 1, "a non-hex second character terminates the scan: the string is unterminated", -1, 0, 1, 0, 0 },
+
+    /*
+     * HEX07: the CLOSING DELIMITER BEFORE THE REQUIRED DIGITS.  The
+     * closing quote is NOT a hex digit, so the first digit check fails
+     * and the scan goes to `done` with `terminated == 0`.  The closing
+     * delimiter does NOT satisfy the terminator requirement, because
+     * it was consumed as a candidate hex digit and never as the
+     * terminator.
+     */
+    { "HEX07_closing_delimiter_before_digits", "\"\\x\"", NULL, 4,
+      {{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      0, 1, 4, 0, 1, "the closing delimiter is consumed as a candidate digit: the string is unterminated", -1, 0, 1, 0, 0 },
+
+    /*
+     * HEX08: a VALID HEX ESCAPE FOLLOWED BY ANOTHER TOKEN.  Both the
+     * string token and the following identifier must be conserved, and
+     * the cursor must advance past both.
+     */
+    { "HEX08_valid_hex_then_token", "\"\\x41\"x", NULL, 7,
+      {{769,4,"\\x41",0,0},{768,1,"x",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      2, 1, 7, 0, 1, "the valid hex escape and the following identifier are both conserved", -1, 0, 0, 0, 0 },
+};
+
+static int NUM_HEX_CASES = (int)(sizeof(HEX_CASES) / sizeof(HEX_CASES[0]));
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W4.4): THE PERMISSIVE-MODE CONSERVATION ROSTER (F30).
+ *
+ * THE ACTUAL PRODUCTION CONSUMER OF CCF_PERMISSIVE.
+ *
+ * src/cctrl.c, the diagnostic renderer's per-line re-lexer, sets:
+ *
+ *     int safer_lexer_flags =
+ *         CCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS|CCF_PERMISSIVE;
+ *     lexInit(&l, (char *)line_buffer, safer_lexer_flags|current_lexer_flags);
+ *
+ * and then re-lexes the offending source LINE to produce a
+ * syntax-coloured echo.  The flag is REQUIRED there: the renderer only
+ * wants to colourise, not to validate, so a malformed escape such as
+ * `"\q"` must not make the renderer call lexRaise and abort.
+ *
+ * THE CONSERVATION CONTRACT.
+ *
+ * In the permissive mode the production lexString():
+ *
+ *   - does NOT raise "Unterminated string" for a truncated scan
+ *     (`if (!terminated && !(l->flags & CCF_PERMISSIVE))`), and
+ *   - absorbs an unrecognised escape LITERALLY
+ *     (`buffer[len++] = (char)ch;`) instead of raising
+ *     "Invalid escape character".
+ *
+ * So a permissive-mode scan of a truncated or malformed string must
+ * TERMINATE and must produce a token, and it must NOT terminate the
+ * process.
+ *
+ * THE ROUTER BELOW QUALIFIES THE REAL ROUTE: the flags are passed
+ * VERBATIM to the production lexInit(), so CCF_PERMISSIVE is exercised
+ * exactly as the diagnostic renderer sets it, with the same
+ * CCF_ACCEPT_WHITESPACE|CCF_ACCEPT_COMMENTS companions.
+ */
+#define PERMISSIVE_ROUTE_FLAGS \
+    (CCF_ACCEPT_WHITESPACE | CCF_ACCEPT_COMMENTS | CCF_PERMISSIVE)
+
+static const eof_case_t PERM_CASES[] = {
+    /*
+     * PERM01: a VALID TERMINATED STRING.  The permissive route must
+     * conserve the ordinary token: one TK_STR of length 2 with body
+     * "ab".  The permissive mode must not change the VALID outcome.
+     */
+    { "PERM01_valid_terminated_string", "\"ab\"", NULL, 4,
+      {{769,2,"ab",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 4, 0, 1, "the permissive route conserves the valid string token", -1, 0, 0, 0, PERMISSIVE_ROUTE_FLAGS },
+
+    /*
+     * PERM02: an UNTERMINATED LINE FRAGMENT.  In the strict mode this
+     * is the "Unterminated string" diagnostic; in the permissive mode
+     * the production lexer must NOT raise, must terminate, and must
+     * emit the truncated body as a string token.
+     */
+    { "PERM02_unterminated_line_fragment", "\"ab", NULL, 3,
+      {{769,2,"ab",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 3, 0, 1, "the permissive route absorbs an unterminated fragment without raising", -1, 0, 0, 0, PERMISSIVE_ROUTE_FLAGS },
+
+    /*
+     * PERM03: an INCOMPLETE ESCAPE LINE FRAGMENT.  The production
+     * lexString() reaches `if (!ch) goto done;` for a NUL second
+     * byte.  In the permissive mode that is a truncated scan, not a
+     * diagnostic, so the fragment is absorbed.
+     */
+    { "PERM03_incomplete_escape_fragment", "\"\\", NULL, 2,
+      {{769,0,"",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 2, 0, 1, "the permissive route absorbs an incomplete escape without raising", -1, 0, 0, 0, PERMISSIVE_ROUTE_FLAGS },
+
+    /*
+     * PERM04: a TRUNCATED HEX ESCAPE LINE FRAGMENT.  This is the
+     * hexadecimal path reached through the permissive route: the
+     * production `!h1 || !isHex(h1)` check goes to `done` with
+     * `terminated == 0`, and the permissive mode suppresses the
+     * unterminated-string diagnostic.  The `is_bytes` flag was already
+     * set, so `real_len` is not incremented at the end.
+     */
+    { "PERM04_truncated_hex_escape_fragment", "\"\\x4", NULL, 4,
+      {{769,1,"\\",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 4, 0, 1, "the permissive route absorbs a truncated hex escape without raising", -1, 0, 0, 0, PERMISSIVE_ROUTE_FLAGS },
+
+    /*
+     * PERM05: the ACTUAL DIAGNOSTIC-RENDERING ROUTE.  This is the
+     * malformed escape the renderer must survive: the production
+     * lexString() default branch would raise "Invalid escape
+     * character", but the permissive branch absorbs the character
+     * LITERALLY.  The body is therefore the backslash and the absorbed
+     * character.
+     */
+    { "PERM05_diagnostic_rendering_route", "\"\\q\"", NULL, 4,
+      {{769,2,"\\q",0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},
+       {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
+      1, 1, 4, 0, 1, "the renderer route absorbs an unknown escape literally without raising", -1, 0, 0, 0, PERMISSIVE_ROUTE_FLAGS },
+};
+
+static int NUM_PERM_CASES = (int)(sizeof(PERM_CASES) / sizeof(PERM_CASES[0]));
 
 /*
  * RED01 -- the durable sentinel-free regression witness.
@@ -2044,7 +2329,14 @@ static int eofRunCase(const eof_case_t *c, eof_capture_t *cap, eof_observation_t
         return 2;
     }
     memset(buf, 0, extent);
-    if (n > 0) memcpy(buf, c->src, n);
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W4.1): copy from the EXPLICIT BYTE ARRAY when the case declares
+     * one, so that a declared post-NUL suffix actually reaches production.
+     */
+    if (n > 0) {
+        memcpy(buf, c->src_bytes ? c->src_bytes : c->src, n);
+    }
     /*
      * The terminating NUL is written ONLY when the allocation extent
      * provides room for it (the production lexReadfile shape).  The
@@ -2058,7 +2350,7 @@ static int eofRunCase(const eof_case_t *c, eof_capture_t *cap, eof_observation_t
 
     Lexer l;
     memset(&l, 0, sizeof(l));
-    lexInit(&l, buf, 0);
+    lexInit(&l, buf, c->lexer_flags);
 
     /*
      * The initialization ROUTE.  The lexPushString route pushes the
@@ -2678,6 +2970,126 @@ int main(void)
     }
 
     /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W4.3, W4.4): THE HEXADECIMAL AND PERMISSIVE ROSTER DRIVERS.
+     *
+     * Both rosters reuse the ORDINARY in-process driver and the
+     * ORDINARY oracle, so the exact token kind, token bytes, token
+     * length, source position and cursor conservation are all asserted
+     * from the production token's own storage.
+     *
+     * The MALFORMED hexadecimal cases are executed through the
+     * ISOLATED DIAGNOSTIC EXECUTION BOUNDARY and judged by the
+     * OUTCOME-AWARE oracle, exactly as the malformed string cases are:
+     * a malformed hexadecimal input must produce a real production
+     * diagnostic and must NOT produce a string token.
+     *
+     * The PERMISSIVE roster is executed through the ordinary driver
+     * with the REAL production permissive flags, so a permissive case
+     * that raised a diagnostic would terminate the process and fail
+     * the whole qualification -- which is exactly the conservation
+     * property under test.
+     */
+    {
+        int hex_pass = 0;
+        int hex_fail = 0;
+        int hex_valid_executed = 0;
+        int hex_valid_passed = 0;
+        int hex_malformed_executed = 0;
+        int hex_malformed_passed = 0;
+
+        for (i = 0; i < NUM_HEX_CASES; i++) {
+            const eof_case_t *c = &HEX_CASES[i];
+            int ok = 0;
+            if (c->diagnostic_required) {
+                diag_observation_t dob;
+                int rc = diagRunIsolated(c, &dob);
+                if (rc != 0) {
+                    printf("HEX_CASE=%s RESULT=FAIL REASON=ISOLATED_EXECUTION_FAILED\n",
+                           c->id);
+                } else {
+                    ok = diagOracleAccepts(&dob, EXPECTED_DIAGNOSTIC_DISCRIMINATOR,
+                                           c->id);
+                    printf("HEX_CASE=%s CLASS=MALFORMED OUTCOME=%d EXIT_STATUS=%d "
+                           "SIGNALLED=%d SIGNAL=%d TOKEN_EMITTED=%d "
+                           "SANITIZER_FINDING=%d DIAGNOSTIC_PRESENT=%d "
+                           "OBS_VALIDITY=%d RESULT=%s\n",
+                           c->id, dob.outcome, dob.exit_status, dob.signalled,
+                           dob.terminating_signal, dob.token_emitted,
+                           dob.sanitizer_finding, dob.expected_diagnostic_present,
+                           dob.validity, ok ? "PASS" : "FAIL");
+                    hex_malformed_executed++;
+                    if (ok) hex_malformed_passed++;
+                }
+            } else {
+                eof_capture_t cap;
+                eof_observation_t obs;
+                int rc = eofRunCase(c, &cap, &obs);
+                if (rc != 0) {
+                    printf("HEX_CASE=%s RESULT=FAIL REASON=DRIVER_FAILED\n", c->id);
+                } else {
+                    ok = eofOracleAccepts(c, &obs);
+                    printCase(c, &obs, ok);
+                    hex_valid_executed++;
+                    if (ok) hex_valid_passed++;
+                }
+            }
+            if (ok) {
+                hex_pass++;
+            } else {
+                hex_fail++;
+                failures++;
+                printf("HEX_CASE=%s REASON=%s\n", c->id,
+                       c->diagnostic_required ? "DIAGNOSTIC_CONTRACT_VIOLATED"
+                                              : "EXPECTATION_MISMATCH");
+            }
+        }
+
+        printf("HEX_CASE_COUNT_EXPECTED=%d\n", NUM_HEX_CASES);
+        printf("HEX_CASE_COUNT_EXECUTED=%d\n",
+               hex_valid_executed + hex_malformed_executed);
+        printf("HEX_CASE_COUNT_PASSED=%d\n", hex_pass);
+        printf("HEX_VALID_CASE_COUNT_EXPECTED=%d\n", hex_valid_executed);
+        printf("HEX_VALID_CASE_COUNT_PASSED=%d\n", hex_valid_passed);
+        printf("HEX_MALFORMED_CASE_COUNT_EXPECTED=%d\n", hex_malformed_executed);
+        printf("HEX_MALFORMED_CASE_COUNT_PASSED=%d\n", hex_malformed_passed);
+        printf("HEX_CASE_FAILURES=%d\n", hex_fail);
+    }
+
+    {
+        int perm_pass = 0;
+        int perm_fail = 0;
+        int perm_executed = 0;
+
+        for (i = 0; i < NUM_PERM_CASES; i++) {
+            const eof_case_t *c = &PERM_CASES[i];
+            eof_capture_t cap;
+            eof_observation_t obs;
+            int rc = eofRunCase(c, &cap, &obs);
+            int ok = 0;
+            if (rc != 0) {
+                printf("PERM_CASE=%s RESULT=FAIL REASON=DRIVER_FAILED\n", c->id);
+            } else {
+                ok = eofOracleAccepts(c, &obs);
+                printCase(c, &obs, ok);
+                perm_executed++;
+            }
+            if (ok) {
+                perm_pass++;
+            } else {
+                perm_fail++;
+                failures++;
+                printf("PERM_CASE=%s REASON=EXPECTATION_MISMATCH\n", c->id);
+            }
+        }
+
+        printf("PERM_CASE_COUNT_EXPECTED=%d\n", NUM_PERM_CASES);
+        printf("PERM_CASE_COUNT_EXECUTED=%d\n", perm_executed);
+        printf("PERM_CASE_COUNT_PASSED=%d\n", perm_pass);
+        printf("PERM_CASE_FAILURES=%d\n", perm_fail);
+    }
+
+    /*
      * RED01 -- the durable sentinel-free regression witness, executed
      * through the SAME driver and judged by the SAME oracle.
      *
@@ -2685,7 +3097,7 @@ int main(void)
      */
     {
         const eof_case_t red01 = {
-            "RED01_sentinel_free_input", RED01_INPUT, RED01_INPUT_LEN,
+            "RED01_sentinel_free_input", RED01_INPUT, NULL, RED01_INPUT_LEN,
             {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},
              {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
             RED01_EXPECT_TOKENS, 1, RED01_INPUT_LEN, 0, 1,
@@ -2693,7 +3105,8 @@ int main(void)
             0,      /* exact allocation extent: the tight shape */
             1,      /* init route: lexPushString */
             0,      /* no diagnostic requirement */
-            1       /* the repeated post-EOF invocations are REQUIRED */
+            1,      /* the repeated post-EOF invocations are REQUIRED */
+            0       /* the ordinary production lexer flags */
         };
         eof_capture_t cap;
         eof_observation_t obs;
@@ -2985,13 +3398,12 @@ int main(void)
          */
         {
             const eof_case_t red01_ctrl = {
-                "RED01_sentinel_free_input", RED01_INPUT, RED01_INPUT_LEN,
+                "RED01_sentinel_free_input", RED01_INPUT, NULL, RED01_INPUT_LEN,
                 {{768,3,"int",0,0},{768,1,"x",0,0},{809,1,";",0,0},
                  {0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0},{0,0,NULL,0,0}},
                 RED01_EXPECT_TOKENS, 1, RED01_INPUT_LEN, 0, 1,
                 "sentinel-free input; omission control",
-                0, 1, 0, 1
-            };
+                0, 1, 0, 1, 0 };
             eof_capture_t ocap;
             eof_observation_t normal_obs;
             eof_observation_t omitted_obs;
