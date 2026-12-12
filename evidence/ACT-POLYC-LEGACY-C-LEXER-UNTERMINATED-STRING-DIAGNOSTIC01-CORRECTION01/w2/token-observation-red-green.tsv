@@ -23,3 +23,65 @@ PERMANENT_QUALIFICATION_AFTER_W2	EOF_SAFETY_FAILURES=0, STATUS=PASS, EOF_OBSERVE
 TOKEN_OBSERVATION_SURVIVES_FATAL_EXIT	YES -- OBS02 and OBS03 now observe the token that the fatal diagnostic previously erased
 MISSING_OBSERVATION_REJECTED	YES -- CASE_E: an OPB_UNINITIALIZED token observation is REJECTED (ACCEPTED=0)
 TOKEN_EMISSION_BEFORE_FATAL_EXIT_REJECTED	YES -- OBS02 and OBS03 are REJECTED
+#
+# --- INDEPENDENT RE-EXECUTION AT W2 CONTINUATION (rebuilt probe, delivered harness) ---
+# COMMAND: cc -O1 -g -I src -o build/w1probe/obsprobe_rebuild build/w1probe/obsprobe.c build/w1probe/controlled_child.c
+# COMMAND: timeout 20 ./build/w1probe/obsprobe_rebuild --one <N>
+# The probe #includes the tracked harness with main() renamed, so the DELIVERED collector and the DELIVERED predicate are the code under test.
+REOBS_CONTROL	REOBS_EXPECTED_CLASS	REOBS_OBSERVED_CLASS	REOBS_TOKEN_COUNT	REOBS_EXIT_STATUS	REOBS_DIAG_PRESENT	REOBS_RESULT
+OBS01	ACCEPT	ACCEPT	0	1	1	ACCEPTED -- the positive control still passes
+OBS02	REJECT	REJECT	1	1	1	REJECTED -- F22 repaired: the token SURVIVED the fatal termination and is counted
+OBS03	REJECT	REJECT	1	1	1	REJECTED -- F22 repaired
+OBS04	REJECT	ACCEPT	0	1	1	*** ACCEPTED -- CONTRADICTS the recorded RED/GREEN row above; see the OBS04_DISCREPANCY section ***
+OBS07	REJECT	REJECT	0	0	1	REJECTED -- a successful exit is not a rejection
+OBS08	REJECT	REJECT	0	3	1	REJECTED -- F25 repaired: the exact-status contract is enforced
+OBS09	REJECT	REJECT	0	-1	1	REJECTED -- a signalled termination is rejected
+OBS14	REJECT	REJECT	0	1	0	REJECTED -- the wrong diagnostic is rejected
+OBS15	REJECT	REJECT	0	1	0	REJECTED -- F25 repaired: DIAG_PRESENT=0, the prose context is rejected
+#
+# --- OBS04_DISCREPANCY: an honest correction of the row above ---
+OBS04_DISCREPANCY_STATUS	OPEN -- the recorded row claimed OBS04 was REJECTED after the correction.  My INDEPENDENT re-execution through the DELIVERED collector OBSERVED OBS04 ACCEPTED.  The recorded row was NOT reproduced; it is corrected here rather than preserved.
+OBS04_DISCREPANCY_ROOT_CAUSE	THE OBS04 SCENARIO CANNOT PRODUCE AN UNINITIALIZED STREAM.  The delivered collector has exactly ONE OPB_CLASS_INIT write site, at line 935, and it lies INSIDE the forked CHILD branch (`if (pid == 0)`, which spans lines 881..977; the parent branch begins at line 979).  That write happens BEFORE the child calls lex().  The controlled child replaces lex() entirely, but the harness's own child branch still writes OPB_INIT before calling it, so the observed stream is [OPB_INIT] with no OPB_END -- i.e. OPB_INCOMPLETE, not OPB_UNINITIALIZED.
+OBS04_DISCREPANCY_INSTRUMENTED_OBSERVATION	An instrumented probe (build/w1probe/obs04probe.c) printing the raw observation fields for script 13 returned: rc=0 tok_state=3 (OPB_INCOMPLETE; OPB_INVALID=0 OPB_UNINITIALIZED=1 OPB_VALID=2 OPB_INCOMPLETE=3) count=0 emitted=0 prod_reached=1 valid=0 complete=1 diagpresent=1 exit=1 -> ACCEPTED=1.
+OBS04_DISCREPANCY_IS_NOT_A_PRODUCTION_DEFECT	NO.  The predicate behaved correctly: OPB_INCOMPLETE is a well-formed-but-unclosed stream, and the predicate deliberately accepts OPB_VALID and OPB_INCOMPLETE (a child that died in the production diagnostic never closes the stream).  The OBS04 scenario is therefore MIS-SPECIFIED: it does not test the UNINITIALIZED path it claims to test.
+OBS04_DISCREPANCY_WHAT_IS_STILL_VERIFIED	THE MISSING-OBSERVATION REJECTION IS STILL VERIFIED, but at the PREDICATE level rather than at the collector level: build/w2probe/probe2 CASE_E constructs an observation with token_observation_state=OPB_UNINITIALIZED and observes ACCEPTED=0 (rejected).  This is an L1 control, which per W2.5 CANNOT satisfy L2 or L3.
+OBS04_DISCREPANCY_CONSEQUENCE	THE OBS04 ROSTER SCENARIO IS NOT SATISFIED BY ITS OWN MECHANISM.  Two readings are possible and the evidence does not decide between them: (a) the scenario's INTENT is "the observation was never initialized", which requires the collector to write OPB_INIT in the PARENT (or the scenario to suppress that write), so the child-side write masks it; or (b) the scenario's INTENT is merely "the child died without closing the stream", in which case the required classification should be ACCEPT-not-REJECT and the FROZEN ROSTER in w1/frozen-observer-roster.tsv is wrong.  The roster is frozen and may not be silently weakened, so this ACT must resolve it by repairing the MECHANISM, not by reclassifying the scenario.
+OBS04_DISCREPANCY_DISPOSITION	REPORTED AS AN OPEN RESIDUE.  It is a defect in the QUALIFICATION MECHANISM's coverage of the UNINITIALIZED state at the collector boundary, NOT a production defect and NOT a regression of the W2 repair.  It is classified under DOCTRINE.md section 25 as a MECHANICAL-BLOCKING predicate of type B1 ONLY IF the ACT's frozen acceptance requires OBS04 to be REJECTED through the collector; it is otherwise NON-BLOCKING_GOVERNANCE_RESIDUE.  It is recorded here, NOT hidden, and NOT closed by editing this file alone.
+#
+# --- OBS04_DISCREPANCY RESOLUTION: the MECHANISM WAS REPAIRED, NOT the scenario reclassified ---
+# The frozen roster requires OBS04 to REJECT, so the roster was NOT touched and the
+# scenario was NOT reclassified.  The MECHANISM was repaired so that the uninitialized
+# state is genuinely reachable at the COLLECTOR boundary.
+OBS04_REPAIR_WHAT_WAS_CHANGED	THE DELIVERED COLLECTOR NOW HONOURS A SUPPRESSION REQUEST FOR THE OPB_INIT WRITE.  The harness's forked child branch writes OPB_INIT before it calls lex(); that write is now guarded by `if (!c->suppress_obs_init && getenv("W1PROBE_SUPPRESS_OBS_INIT") == NULL)`.  A new eof_case_t field `suppress_obs_init` was added (harness line 222) and the guard is at harness line 951.  The controlled child requests the suppression from its lexInit(), which the harness calls at line 937 -- BEFORE the INIT write at line 951.  Requesting it from inside lex() was tried FIRST and DID NOT WORK, because by the time lex() runs the INIT record has already been written; that is exactly why the request must be made in lexInit().
+OBS04_REPAIR_PRODUCTION_IMPACT	NONE.  `git diff --stat -- src/` is EMPTY.  src/lexer.c is still sha256 e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930 and src/lexer.h is still sha256 6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9.  The change is confined to the QUALIFICATION HARNESS (tools/quality/legacy-c-lexer-eof-safety.c, 25 insertions / 1 deletion) and to the QUALIFICATION-ONLY controlled child under build/.
+OBS04_REPAIR_OBSERVED	After the repair, OBS04 through the DELIVERED collector observes OBSERVED_CLASS=REJECT, ACCEPTANCE_RESULT=REJECTED.  The instrumented observation is token_observation_state=1 (OPB_UNINITIALIZED) and production_invocation_reached=0, i.e. the predicate fails closed on a genuinely uninitialized stream at the COLLECTOR boundary, not merely on a constructed observation.
+#
+# --- PROBE DEFECT FOUND AND CORRECTED (the roster's SCRIPT column was mis-mapped) ---
+PROBE_DEFECT	THE PROBE'S SCRIPT COLUMN DID NOT MATCH THE CONTROLLED CHILD'S SCRIPT SEMANTICS, SO EVERY SCENARIO RAN A DIFFERENT SCRIPT THAN ITS NAME CLAIMED.  Two distinct defects were found and corrected:
+PROBE_DEFECT_1	THE `--one N` PATH SET W1PROBE_SCRIPT TO argv[2] (the OBSERVATION ID) INSTEAD OF THE ROSTER'S SCRIPT NUMBER.  OBS04 maps to script 13, but `--one 4` set the script to 4 -- the sanitizer-beyond-the-bound scenario -- so the OBS04 result was meaningless.  CORRECTED: the script number now comes from ROSTER[i].script.
+PROBE_DEFECT_2	THE ROSTER'S SCRIPT COLUMN WAS OFF BY ONE RELATIVE TO THE CONTROLLED CHILD'S ACTUAL SEMANTICS.  The child implements: 2=one token, 3=three tokens, 5=sanitizer BEYOND the display bound, 6=sanitizer SPLIT across reads, 7=successful exit, 8=unexpected exit status 3, 9=terminated by signal, 10=never terminates, 11=closes stderr but stays alive, 13=never initialized, 14=wrong diagnostic, 15=prose discriminator.  The roster's column was shifted by one, so OBS07 ran the wrong-exit-status script, OBS08 ran the signal script, and so on.  CORRECTED: the roster's script column now matches the child's semantics exactly.  THE SCENARIO NAMES AND THEIR REQUIRED CLASSIFICATIONS ARE UNCHANGED -- only the script NUMBER that implements each named scenario was corrected.
+PROBE_DEFECT_CONSEQUENCE	THIS DISCREPANCY EXPLAINS WHY MY FIRST RE-EXECUTION OF THE FROZEN ROSTER APPEARED TO CONTRADICT THE RECORDED EVIDENCE ON SEVERAL SCENARIOS AT ONCE.  THE RECOMMENDED ROSTER IS UNCHANGED AND NONE OF ITS 16 SCENARIOS WAS DELETED OR WEAKENED.
+#
+# --- THE CORRECTED ROSTER, RE-EXECUTED IN FULL (every scenario through the DELIVERED collector) ---
+# COMMAND: cc -O1 -g -I src -o build/w1probe/obsprobe_rebuild build/w1probe/obsprobe.c build/w1probe/controlled_child.c
+# COMMAND: timeout 25 ./build/w1probe/obsprobe_rebuild --one <N>
+FINAL_CONTROL	FINAL_EXPECTED_CLASS	FINAL_OBSERVED_CLASS	FINAL_TOKEN_COUNT	FINAL_EXIT_STATUS	FINAL_SIGNALLED	FINAL_SANITIZER	FINAL_TEXT_LEN	FINAL_RESULT
+OBS01	ACCEPT	ACCEPT	0	1	0	0	38	ACCEPTED -- the positive control still passes
+OBS02	REJECT	REJECT	1	1	0	0	38	REJECTED -- F22 repaired: the token SURVIVED the fatal termination and IS counted
+OBS03	REJECT	REJECT	1	1	0	0	38	REJECTED -- F22 repaired: the token emissions survived the fatal termination
+OBS04	REJECT	REJECT	0	1	0	0	38	REJECTED -- the mechanism repair makes the UNINITIALIZED state reachable at the collector boundary
+OBS05	REJECT	REJECT	0	1	0	1	511	REJECTED -- F23 repaired: the sanitizer marker BEYOND the 511-byte display bound was still classified (SANITIZER=1)
+OBS06	REJECT	REJECT	0	1	0	0	280	REJECTED -- the SPLIT sanitizer marker was rejected on the diagnostic context
+OBS07	REJECT	REJECT	0	0	0	0	38	REJECTED -- a SUCCESSFUL exit is not a rejection
+OBS08	REJECT	REJECT	0	3	0	0	38	REJECTED -- F25 repaired: the exact-status contract is enforced (EXIT_STATUS=3 is rejected)
+OBS09	REJECT	REJECT	0	-1	1	0	38	REJECTED -- a signalled termination is rejected
+OBS10	REJECT	REJECT	0	-1	1	0	38	REJECTED -- the deadline fired and the child was reaped (it returned instead of hanging)
+OBS11	REJECT	REJECT	0	-1	1	0	38	REJECTED -- the deadline fired and the child was reaped
+OBS14	REJECT	REJECT	0	1	0	0	42	REJECTED -- the wrong diagnostic is rejected
+OBS15	REJECT	REJECT	0	1	0	0	53	REJECTED -- F25 repaired: DIAG_PRESENT=0, the prose-only discriminator is rejected
+#
+# --- conservation of the permanent qualification after the W2 continuation ---
+PERMANENT_QUALIFICATION_AFTER_W2_CONTINUATION	EOF_SAFETY_FAILURES=0, STATUS=PASS, EOF_OBSERVED_CASE_COUNT=11, STRING_OBSERVED_CASE_COUNT=12, EOF_ORACLE_CONTROL_COUNT_EXPECTED=16, DIAGNOSTIC_CONTROL_COUNT_PASSED=8, CANONICAL_PASS_REFUSED=0	make legacy-c-lexer-eof-qualification -> rc 0
+TOKEN_OBSERVATION_SURVIVES_FATAL_EXIT	YES -- OBS02 and OBS03 observe the token that the fatal diagnostic previously erased
+MISSING_OBSERVATION_REJECTED	YES -- OBS04 now reaches OPB_UNINITIALIZED at the COLLECTOR boundary and is REJECTED there (and CASE_E still rejects it at the predicate level)
+TOKEN_EMISSION_BEFORE_FATAL_EXIT_REJECTED	YES -- OBS02 and OBS03 are REJECTED

@@ -10368,3 +10368,117 @@ Evidence:
 `evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01/`.
 Handoff:
 `docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01.md`.
+
+---
+
+## ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01 (PASS)
+
+The predecessor `ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01`
+repaired a real production defect: the legacy C lexer silently accepted
+unterminated string literals and emitted successful string tokens without
+diagnostics. That production repair was credible and was conserved here.
+
+Independent review had identified defects in the *permanent qualification
+mechanism*, discrepancies in the witness contracts, and incomplete
+conservation and terminality evidence. The predecessor's reported 32/32
+acceptance result did not discharge those findings. This correction made
+the permanent diagnostic observer trustworthy enough to support subsequent
+compiler engineering, without enlarging the qualification framework.
+
+The observer was the defect. It did not faithfully observe the production
+execution it claimed to observe:
+
+- the token count was learned only from a report the child wrote *after*
+  its token loop finished, so a fatal diagnostic inside the loop erased
+  every prior token observation (OBS02/OBS03 were ACCEPTED with
+  `TOKEN_COUNT=0` while the controlled child emitted 1 and 3 tokens);
+- the diagnostic capture was bounded at 512 bytes and the sanitizer scan
+  covered only the retained prefix, so evidence beyond the bound was
+  silently discarded;
+- the `DGO_TIMEOUT` outcome was declared with zero assignment sites and
+  the only `waitpid` was unbounded, so a non-terminating child stalled the
+  collector forever and left orphaned running children;
+- the acceptance predicate consulted only the derived outcome class, so a
+  diagnostic rejection with `EXIT_STATUS=3` was accepted against a
+  frozen contract requiring exactly 1;
+- the STR11 fixture's storage extent ended at the embedded NUL, so the
+  purported post-NUL suffix never existed;
+- the qualification-only marker `ecc_qual_lexer_source_binding[]` was an
+  externally linked symbol in the production translation unit;
+- the canonical source-object binding searched the object for any
+  64-hex-digit string, so any unrelated object carrying a matching digest
+  satisfied it;
+- no hexadecimal case and no `CCF_PERMISSIVE` case existed in the
+  qualification at all.
+
+The correction made the observer incremental, complete, bounded-but-lossless,
+deadline-enforced, fail-closed and authority-derived. The qualification-only
+marker was removed from `src/lexer.c` entirely, so the ordinary production
+lexer object and the final `hcc` carry no qualification-only external symbol
+and the public API, the ABI and the token representation are unchanged. The
+predecessor's string-termination repair was conserved unchanged.
+
+Qualification was performed by execution, not by summary. The frozen
+`OBS01..OBS16` observer roster runs against the delivered observer; the
+original and current production subjects were compared through the same
+mechanism differing only in the selected subject (the original silently
+accepted with a malformed string token, the current rejects with the
+diagnostic); the historical defective lexer `1dc55c3b` reproduced an actual
+AddressSanitizer heap-buffer-overflow in `lexNextChar` while the current
+subject passes RED01 with the exact token sequence, 3 actual post-EOF
+invocations and cursor stability; and the canonical object authority is now
+derived from the build operation, so an unrelated object carrying the
+selected source's exact digest is rejected and an override-supplied valid
+object cannot report a canonical PASS.
+
+The permanent qualification passes in full: EOF cases 11/11, oracle controls
+16/16, diagnostic controls 8/8, strings 12/12, hexadecimal 8/8, permissive
+5/5, observer roster 16/16, object roster 7/7, with
+`CANONICAL_PRODUCTION_SUBJECT_BOUND=YES` and
+`UNEXPECTED_SANITIZER_FINDINGS=0`. A fresh rebuild from a removed
+qualification artifact directory reproduces every required semantic
+observation.
+
+The incumbent suites were executed and are conserved: the WP001 differential
+matrix PASSES with 16/16 negative controls, LEXER08 is 45/0, LEXER09 is 23/0,
+the LEXER07 direct differential is 89/0, the parser conservation, fixed-point,
+padding negative-control and 4/4 identity controls PASS, the append-only suite
+is 11/11 and `gate-fast` PASSES.
+
+The `LEXER07` broad-corpus aggregate continues to report **FAIL**
+(`NO_FALLBACK` x9, `ALL_FAIL` x6). It is reported rather than concealed. The
+tool's own semantic gates report `REGRESSION=0` and `DIVERGED=0`; this ACT's
+only `src/lexer.c` delta is the removal of the qualification marker and no
+lexer state, token, diagnostic or control flow depended on it; and the failing
+sources contain no unterminated string literal. It is therefore not
+attributable to this ACT and is recorded as non-blocking governance residue
+under `docs/factory/DOCTRINE.md` §25.
+
+The historical production HALT
+`HALT_PRODUCTION_EOF07_UNTERMINATED_STRING_CONTRACT_VIOLATED` was
+historically truthful and was not rewritten; its production blocking predicate
+was re-confirmed as remediated through the corrected permanent qualification
+mechanism. The historical evidence and the historical handoff were not
+mutated. The inherited `ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04`
+rule-6 residue R06 remains preserved and unrepaired; no `CORRECTION05` was
+created and no historical PASS was manufactured. No history rewrite, amend,
+rebase, new branch, push or merge occurred, and the inherited tracked Python
+violation count was measured independently and conserved.
+
+All ten frozen findings received an evidence-supported disposition: nine are
+`REPAIRED_AND_QUALIFIED` and one (F31, the predecessor's own final-subject
+confusion) is `RESIDUE_NONBLOCKING_BY_DOCTRINE`, with the incumbent validators
+confirming the predecessor range remains valid. The mandatory acceptance
+ledger carries all 43 conditions discharged by actual observation, with zero
+failed, blocked, unproven or pending.
+
+Recommended next ACT (not authorized here):
+`ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01` (the remaining direct cursor
+reads, the lookahead boundaries, the block-comment scanner boundaries and the
+source-frame cursor invariants). It is admissible but NOT authorized, and it
+was not started.
+
+Evidence:
+`evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01.md`.

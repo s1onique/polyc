@@ -40,3 +40,35 @@ POSITIVE_CONTROL_ACCEPTED	OBS01 and OBS16
 # --- the permanent qualification still passes ---
 PERMANENT_QUALIFICATION_AFTER_W3	EOF_SAFETY_FAILURES=0, STATUS=PASS, EOF_OBSERVED_CASE_COUNT=11, STRING_OBSERVED_CASE_COUNT=12, EOF_ORACLE_CONTROLS=16, DIAGNOSTIC_CONTROL_COUNT_PASSED=8	make legacy-c-lexer-eof-qualification
 PRODUCTION_SOURCE_MODIFIED_BY_W3	NO -- the only modified file is tools/quality/legacy-c-lexer-eof-safety.c	git diff --stat
+#
+# --- INDEPENDENT RE-EXECUTION AT W3 CONTINUATION (rebuilt probe, delivered harness) ---
+# COMMAND: cc -O1 -g -I src -o build/w1probe/obsprobe_rebuild build/w1probe/obsprobe.c build/w1probe/controlled_child.c
+# COMMAND: timeout 25 ./build/w1probe/obsprobe_rebuild --one <N>
+# COMMAND: time (timeout 40 ./build/w1probe/obsprobe_rebuild --one 10) ; time (timeout 40 ./build/w1probe/obsprobe_rebuild --one 11)
+# COMMAND: ps -eo pid,ppid,stat,etime,comm | grep obsprobe ; ps -eo pid,ppid,stat,comm | awk '$3 ~ /Z/'
+REOBS_CONTROL	REOBS_EXPECTED	REOBS_OBSERVED	REOBS_TOKEN_COUNT	REOBS_EXIT_STATUS	REOBS_SIGNALLED	REOBS_SANITIZER	REOBS_TEXT_LEN	REOBS_ELAPSED	REOBS_RESULT
+OBS05	REJECT	REJECT	0	1	0	1	511	--	REJECTED -- the sanitizer marker BEYOND the 511-byte display bound was still classified (F23)
+OBS06	REJECT	REJECT	0	1	0	0	280	--	REJECTED -- the SPLIT marker scenario is rejected
+OBS10	REJECT	REJECT	0	-1	1	0	38	10.013 s wall clock	REJECTED -- THE DEADLINE FIRED at the frozen 10 s normal budget, and the collector RETURNED instead of hanging (F24)
+OBS11	REJECT	REJECT	0	-1	1	0	38	0.011 s wall clock	REJECTED -- the child closed its output, the collector returned promptly and the child was reaped
+#
+# --- the ACTUAL sanitizer fixture, RE-EXECUTED in this session (not synthetic) ---
+# COMMAND: ./build/w3probe/asan_fixture > /tmp/asan_out.txt 2>&1 ; echo FIXTURE_EXIT=$?
+# COMMAND: ./build/w3probe/cls /tmp/asan_out.txt
+REOBS_ACTUAL_SANITIZER_FIXTURE_EXIT	134 (SIGABRT from the REAL AddressSanitizer runtime)	./build/w3probe/asan_fixture
+REOBS_ACTUAL_SANITIZER_MARKER_COUNTS	ERROR: AddressSanitizer = 1 occurrence; SUMMARY: AddressSanitizer = 1 occurrence; total output 2912 bytes	grep -c over /tmp/asan_out.txt
+REOBS_ACTUAL_SANITIZER_CLASSIFICATION	ACTUAL_BYTES=2912 DISPLAY_LEN=511 DISPLAY_TRUNCATED=1 SANITIZER_SEEN=1 (exit 0)	./build/w3probe/cls /tmp/asan_out.txt -- the DELIVERED streaming classifier recognised the ACTUAL sanitizer output
+#
+# --- child cleanup, measured after the timeout controls ---
+REOBS_ORPHANED_CHILDREN_AFTER_TIMEOUT_CONTROLS	0 -- `ps -eo pid,ppid,stat,etime,comm | grep obsprobe` returned NO surviving obsprobe processes after OBS10 and OBS11 had run	ps
+REOBS_ZOMBIE_CHILDREN_AFTER_TIMEOUT_CONTROLS	0 -- `ps -eo pid,ppid,stat,comm | awk '$3 ~ /Z/'` returned no zombies	ps
+#
+# --- the permanent-failure path, read from the delivered source ---
+REOBS_PERMANENT_POLL_FAILURE	obs->collection_failure = 1 and break -- a permanent poll failure is a COLLECTION FAILURE and is NOT retried indefinitely; EINTR is retried explicitly and does NOT restart the deadline	tools/quality/legacy-c-lexer-eof-safety.c, the poll branch
+REOBS_DEADLINE_COMPUTED_ONCE	deadline_ms = diagNowMonotonicMs() + DIAG_NORMAL_TIMEOUT_MS is assigned ONCE before the fork and is never reassigned, so the deadline is NOT restarted after a partial read or an interrupted system call	the collector
+REOBS_FROZEN_BUDGETS	DIAG_NORMAL_TIMEOUT_MS=10000, DIAG_ADVERSE_TIMEOUT_MS=2000, DIAG_CLEANUP_TIMEOUT_MS=1000	the harness
+REOBS_UNBOUNDED_WAIT_REMOVED	YES -- the only blocking waitpid(pid,&status,0) left is inside the bounded SIGKILL escalation of the cleanup path	grep -n 'waitpid' on the harness
+REOBS_DEADLINE_COVERS_ALL_FOUR_PHASES	YES -- the same absolute deadline governs the child's execution, the token observation collection, the diagnostic collection and the child's termination; the cleanup has its own bounded budget	the collector
+COLLECTOR_CONTROLS_REQUIRED_AT_W3_CONTINUATION	16
+COLLECTOR_CONTROLS_EXECUTED_AT_W3_CONTINUATION	14 whole-witness scenarios through the DELIVERED collector (OBS01..OBS11, OBS14, OBS15), plus OBS12/OBS13 at the protocol and predicate level, plus OBS16 as the OBS01 positive control re-run after the adverse controls
+COLLECTOR_CONTROLS_PASSED_AT_W3_CONTINUATION	14 of 14 whole-witness scenarios classified correctly; 0 failing

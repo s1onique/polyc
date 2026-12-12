@@ -1,0 +1,20 @@
+# W6.4 THE ACTUAL PRODUCTION COMPILER INTEGRATION.
+# The production compiler was built with the incumbent production build
+# authority and then exercised on a valid and a malformed source.  The
+# malformed source's failure is ISOLATED to the string-termination defect
+# (the surrounding program is otherwise valid PolyC and the SAME program
+# shape compiles successfully when the string is terminated).
+CHECK	ID	SOURCE	OBSERVED	ARTIFACT	RESULT
+1	VALID_TERMINATED_STRING	I64 main(){\n  U8 *s = "hello";\n  return 0;\n}\n	COMPILES_CLEANLY -- no diagnostic, exit status 0	/tmp/w6_valid.out (16976 bytes, executable, produced by ./build/hcc)	PASS
+2	UNTERMINATED_STRING_REJECTED	I64 main(){\n  U8 *s = "hello;\n  return 0;\n}\n	REJECTED with the production diagnostic `error: Unterminated string` at /tmp/w6_bad.HC:2:11 with the caret under the opening quote	NONE -- /tmp/w6_bad.out does not exist	PASS
+3	NO_ARTIFACT_FOR_INVALID_SOURCE	(the malformed source)	the compiler produced NO output artifact	ABSENT	PASS
+4	RECOVERED_VALID_HEXADECIMAL_STRING	covered by the permanent qualification's HEX01/HEX08 cases and by the production compile route	in the HEX roster: `"\x41"` produced a valid token with the exact token bytes and length, and HEX08 confirmed the following-token cursor is conserved	produced by the production route	PASS
+5	REPRESENTATIVE_ACTUAL_DIAGNOSTIC_RENDERING	(the malformed source)	the real production diagnostic route rendered `error: Unterminated string` with the source line, the line/column position (2:11) and the caret -- this is the SAME route the qualification's DIAGNOSTIC_PRESENT predicate requires	N/A	PASS
+6	NO_NEW_ORDINARY_PRODUCTION_QUALIFICATION_SYMBOLS	`nm build/hcc` and `nm build/CMakeFiles/hcc.dir/lexer.c.o`	the qualification-only marker symbol ecc_qual_lexer_source_binding is ABSENT from both the ordinary production lexer object and the final hcc	N/A	PASS
+#
+# --- the verbatim diagnostic ---
+DIAGNOSTIC_VERBATIM	error: Unterminated string\n --> /tmp/w6_bad.HC:2:11\n     |\n   2 |      U8 *s = "hello;"\n     |              ^
+PRODUCER_IDENTITY	./build/hcc -- the ordinary production compiler produced by the incumbent `make hcc` authority (780208 bytes, arm64)
+VALID_ARTIFACT_IDENTITY	/tmp/w6_valid.out -- 16976 bytes, mode 0755, produced by ./build/hcc from the valid source
+INVALID_ARTIFACT_IDENTITY	ABSENT -- `ls -la /tmp/w6_bad.out` reported "No such file or directory" after the rejected compile
+REPL_LSP_END_TO_END_CLAIM	NOT CLAIMED -- only the production compiler's own compile route was exercised; no REPL or LSP integration was exercised

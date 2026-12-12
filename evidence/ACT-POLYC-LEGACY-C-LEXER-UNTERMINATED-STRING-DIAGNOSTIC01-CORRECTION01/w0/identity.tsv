@@ -12,3 +12,28 @@ TREE_MATCHES_EXPECTED	YES
 WORKTREE_CLEAN_AT_ENTRY	YES
 REPLACE_REFS	0
 WORKTREE_MUTATED_BY_THIS_ACT	NO
+#
+# --- Independent re-observation at W0 continuation (this ACT's own range already committed) ---
+# COMMAND: git rev-parse HEAD / git rev-parse HEAD^{tree} / git branch --show-current / git status --porcelain=v1 --untracked-files=all / git replace -l / git merge-base --is-ancestor 966b3883 HEAD / git log --first-parent --format='%H %P %s' 966b3883..HEAD
+KEY	VALUE
+OBSERVED_HEAD_AT_W0_CONTINUATION	359650f41da02e787772e144efe2bfb196d9a236
+OBSERVED_TREE_AT_W0_CONTINUATION	3be1af30c1c154e063c4882ef281ae266cba427b
+OBSERVED_BRANCH_AT_W0_CONTINUATION	main
+WORKTREE_CLEAN_AT_W0_CONTINUATION	YES
+REPLACE_REFS_AT_W0_CONTINUATION	0
+EXPECTED_ENTRY_HEAD_IS_ANCESTOR_OF_OBSERVED_HEAD	YES
+EXPECTED_ENTRY_HEAD_RELATIONSHIP	THE EXPECTED ENTRY SUBJECT 966b3883 IS AN ANCESTOR OF THE OBSERVED HEAD 359650f4.  THE DIFFERENCE IS THIS ACT'S OWN COMMITTED FIRST-PARENT RANGE (497444cd RED, 562900f2 RED, 9d83d855 IMPL, 3e183d19 IMPL, 5c0a0811 IMPL, 359650f4 IMPL).  NO OPERATOR WORK WAS DISCARDED, RESET, CHECKED OUT, CLEANED OR OVERWRITTEN; THE WORKTREE WAS ALREADY CLEAN AT W0 CONTINUATION.
+EXPECTED_ENTRY_TREE	 d95d2d90287a8db8ec48f1c3606cde258e4960bf
+OBSERVED_ENTRY_TREE_REVERIFIED	d95d2d90287a8db8ec48f1c3606cde258e4960bf
+ENTRY_TREE_REVERIFIED_MATCHES	YES
+#
+# --- Observed duplicate RED commit (recorded as residue; not rewritten) ---
+DUPLICATE_RED_COMMIT_A	497444cd84b0610aae05581f7619a2e3ccb1ac9d
+DUPLICATE_RED_COMMIT_B	562900f2f70d0795df25d2ad479c62a0cf799d69
+DUPLICATE_RED_COMMIT_A_TREE	01caada721b01cfb6ad4e7ad2020c1f3764552bd
+DUPLICATE_RED_COMMIT_B_TREE	ee1c46a65bb1b8834369fa0f49f89da6a5d3d63f
+DUPLICATE_RED_SUBJECT	RED: freeze the observer, fixture and string contracts and reproduce the qualification deficiencies
+DUPLICATE_RED_DIFFSTAT	evidence/.../w1/observer-red.tsv | 38 ++++++++++++++++++++++
+DUPLICATE_RED_TREES_IDENTICAL	NO
+DUPLICATE_RED_DISPOSITION	PRESERVED.  Both commits carry ACT-Phase: RED, so the contiguous backwards run of the ACT starts at 497444cd and the range validator's FIRST is therefore 497444cd.  The two commits are NOT byte-identical: 562900f2 adds 38 lines to w1/observer-red.tsv.  History is append-only; neither commit may be amended, rebase'd or dropped.  Recorded as NON-BLOCKING_GOVERNANCE_RESIDUE under F-MECHANICAL-BLOCKING (DOCTRINE.md section 25): the duplication is a bookkeeping/individually-meaningfulness defect, not a mechanically demonstrated blocking predicate (B1-B5).
+DUPLICATE_RED_BLOCKS_NEXT	NO
