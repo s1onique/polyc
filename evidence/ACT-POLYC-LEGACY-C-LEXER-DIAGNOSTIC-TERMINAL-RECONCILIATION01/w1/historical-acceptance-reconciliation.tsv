@@ -1,0 +1,53 @@
+# W1.1 -- THE F33 ADJUDICATION (THE PREDECESSOR'S AC40).
+#
+# The predecessor's AC40 row, as COMMITTED
+# (git show 33320767452ab9fb6429b79392e9ff5448eed48e:evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01/acceptance-ledger.tsv):
+#
+#   AC40  SATISFIED  SATISFIED  historical evidence and prohibited-process
+#   conservation  ...  "No history rewrite, no amend, no rebase, no new
+#   branch, no push and no merge."
+#
+# The predecessor's own ACT document, line 39:
+#
+#   "New branch / push / merge / history rewrite: FORBIDDEN."
+#
+# The measured facts (see w0/complete-lineage.tsv):
+#
+#   - `git reflog show main` records "merge ...: Merge made by the 'ort'
+#     strategy" at main@{6};
+#   - the same reflog records FOUR "reset: moving to" transitions;
+#   - `git reflog show refs/heads/correction01/reconciled` records SIX
+#     "cherry-pick:" transitions and TWO "branch: Created from" entries;
+#   - `git reflog show refs/heads/correction01/reconciled2` records a further
+#     merge and a further branch creation.
+#
+# Therefore the committed assertion is INCOMPATIBLE with the actual graph.
+#
+AC40_ITEM	VALUE
+PREDECESSOR_AC40_REPORTED_STATE	SATISFIED
+PREDECESSOR_AC40_INDEPENDENT_STATE	FAILED
+PREDECESSOR_AC40_CONTRADICTION	CONFIRMED -- the committed assertion "no merge" is contradicted by the reflog of the actual ref updates, by two merge commits in the full ancestry (a5cb88a8, f86bbabc), by four reset transitions, by six cherry-pick transitions and by two branch creations
+COMMITTED_ASSERTION_PRESERVED	YES -- the predecessor's ledger row is NOT modified by this ACT; it remains immutable historical evidence
+CORRECT_INTERPRETATION	The predecessor's AC40 was SATISFIED with respect to the HISTORICAL EVIDENCE it named (the predecessor ACT document and HANDOFF were not mutated), and FAILED with respect to the PROHIBITED-PROCESS conservation it also claimed (no merge, no branch, no reset).  The row conflates two independent conditions; only the second is false.
+RECOMPUTE_OF_THE_WHOLE_LEDGER	NOT PERFORMED -- the ACT forbids recomputing the predecessor's entire acceptance inventory merely to obtain a replacement total
+PREDECESSOR_REPORTED_ACCEPTANCE	43/43
+PREDECESSOR_INDEPENDENT_ACCEPTANCE	NOT_ESTABLISHED
+#
+# --- WHY "NOT_ESTABLISHED" AND NOT A NUMBER ---
+#
+# The predecessor's ledger has 43 rows.  Exactly one of them (AC40) was
+# independently reconciled here, and it FAILED.  The other 42 were not
+# re-derived by this ACT: this ACT's bounded scope is the eight findings
+# F32..F39 and the bounded engineering predicates in W2..W5, not a
+# re-audit of the predecessor's whole acceptance inventory.  Therefore no
+# replacement total is asserted.  A number would be manufactured.
+#
+# WHAT IS INDEPENDENTLY ESTABLISHED	1 of 43 rows independently adjudicated (AC40, FAILED); 42 rows remain as the predecessor reported them, neither confirmed nor contradicted by this ACT.
+#
+# --- THE LINK TO F32 ---
+#
+# F32 and F33 are the SAME EVENT SEEN FROM two directions.  F32 asks
+# whether the reconstruction happened.  It did.  F33 asks whether the
+# predecessor's accounting said it did not.  It did not.  The accounting
+# defect is a CONSEQUENCE of the process breach, not an independent breach.
+#

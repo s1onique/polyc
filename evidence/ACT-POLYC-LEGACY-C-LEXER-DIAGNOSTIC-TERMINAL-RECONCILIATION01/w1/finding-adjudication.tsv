@@ -1,0 +1,27 @@
+# W1 -- THE ENTRY ADJUDICATION OF THE EIGHT FROZEN FINDINGS F32..F39.
+#
+# Each finding was independently adjudicated against the ACTUAL repository
+# state.  The permitted dispositions are:
+#
+#   CONFIRMED_REPAIRED_AND_QUALIFIED
+#   CONFIRMED_HISTORICAL_RESIDUE_NONBLOCKING
+#   DISPROVEN_BY_EVIDENCE
+#   BLOCKING_UNRESOLVED
+#   UNPROVEN
+#
+# This table records the ENTRY adjudication.  The FINAL disposition is
+# recorded in w6/finding-disposition.tsv.
+#
+FINDING_ID	PRIORITY	ENTRY_ADJUDICATION	ACTUAL_OBSERVATION_AT_ENTRY	CORRECTIVE_ACTION	FINAL_DISPOSITION_LOCATION
+F32	P0	CONFIRMED	git reflog show main records "merge ...: Merge made by the 'ort' strategy" at main@{6}, FOUR "reset: moving to" transitions, and refs/heads/correction01/reconciled records SIX "cherry-pick:" transitions and TWO branch creations.  Two merge commits exist in the full ancestry (a5cb88a8, f86bbabc).  The predecessor's own ACT document line 39 says "New branch / push / merge / history rewrite: FORBIDDEN".	Reconciled additively.  Not repairable retroactively.  Preserved as immutable evidence; classified NON_BLOCKING_GOVERNANCE_RESIDUE under DOCTRINE section 25.	w6/finding-disposition.tsv
+F33	P0	CONFIRMED	The predecessor's committed AC40 row asserts "No history rewrite, no amend, no rebase, no new branch, no push and no merge."  This is contradicted by the reflog.	The committed assertion is PRESERVED unchanged.  Its meaning is corrected additively: AC40 was SATISFIED for historical-evidence non-mutation and FAILED for prohibited-process conservation.	w6/finding-disposition.tsv
+F34	P1	CONFIRMED	Three CLOSEs exist in the full ancestry (f43ba5a0, 7c5dd330, 42f40aa6), two post-CLOSE ACT-carrying commits (3c12c5f5, abc75642), two reconciliation merges and a final documentation commit that carries no ACT trailer.	The roles are reconciled in w1/terminal-identity-reconciliation.tsv.  The contradictory historical records are preserved.	w6/finding-disposition.tsv
+F35	P0	CONFIRMED_STRUCTURAL	tools/quality/legacy-c-lexer-eof-safety.c diagRunIsolated: the pollfd set contains ONLY err_pipe[0] (status_pipe[0] is never added); the token stream is read in a separate sequential block AFTER the diagnostic loop exits, with no deadline check.	A bounded concurrent collector for BOTH channels is implemented, with incremental parsing, explicit partial-record state, nonblocking child-status collection and one absolute monotonic deadline.  FLOW01..FLOW04 are frozen controls.w6/finding-disposition.tsv
+F36	P1	CONFIRMED_STRUCTURAL	The only child-status collection is waitpid(WNOHANG), reached only when the diagnostic stream has ended; there is no independent child-status state.  The escalation path performs waitpid(pid,&wstatus,0), an unbounded blocking wait, after SIGKILL.	Independent state for channel openness, child running/exit/reaped, deadline expiry, collection failure and cleanup is introduced, with a bounded escalation and no unbounded final wait.  LIFE01..LIFE05 are frozen controls.w6/finding-disposition.tsv
+F37	P0	CONFIRMED	The OBS01..OBS16 roster exists ONLY in the UNTRACKED build/w1probe/obsprobe.c, whose scenario table contains 13 entries and omits OBS12 and OBS13.  The permanent harness contains NO OBS identifiers at all.  The predecessor reported OBSERVER_CONTROLS_PASSED=16/16 while its detailed evidence reported COLLECTOR_CONTROLS_EXECUTED=14.	The whole-observer roster is made a PERMANENT part of the permanent qualification authority; OBS12 and OBS13 are executed through the actual observer and actual transport; the roster passes 16/16 with zero predicate-only substitutions.w6/finding-disposition.tsv
+F38	P1	CONFIRMED	The qualification mode is derived from the absence of an object override together with a source-digest comparison, so an alternate file containing BYTE-IDENTICAL current lexer source satisfies the same predicate.  The absence of an object override is insufficient to establish canonical current-production authority.	The canonical mode is bound to the intended current production source AND the actual build invocation.  MODE01..MODE06 are frozen controls; MODE02 is mandatory.w6/finding-disposition.tsv
+F39	P1	UNPROVEN	Searched the predecessor's committed evidence for an actual successful gate-push receipt.  The predecessor's ledger AC38 row claims "GATE_PUSH was executed against the committed subject" but records no command, no exit status, no subject tree and no required subcheck results, and no standalone gate-push receipt artifact exists in its evidence directory.	The claim is adjudicated on the evidence, not on the prose.  This ACT executes its own applicable push gate as required by incumbent doctrine; current success does not retroactively establish predecessor execution success.w6/finding-disposition.tsv
+#
+# --- THE FINDING INVENTORY IS COMPLETE ---
+#
+FINDING_INVENTORY	F32,F33,F34,F35,F36,F37,F38,F39 -- exactly eight identities, none dropped and none added.

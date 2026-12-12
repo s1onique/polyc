@@ -1,0 +1,47 @@
+# W1.3 -- THE UNCHANGED ENTRY BASELINE.
+#
+#   COMMAND: make legacy-c-lexer-eof-qualification
+#   SUBJECT: 097350a2e6863474caf678cddfb2a1e4929ec5a9 (the entry head)
+#   EXIT: 0
+#
+# This run was executed at the ENTRY subject BEFORE any correction by
+# this ACT.  It is a re-observation, not a copy of the predecessor's
+# reported result.
+#
+# A passing entry qualification is explicitly NOT treated as evidence
+# that the observer is sound.
+#
+BASELINE_ITEM	OBSERVED
+EOF_CASES	11/11 -- EOF_OBSERVED_CASE_COUNT=11 EOF_REQUIRED_CASE_COUNT=11 EOF_CASE_COUNT_MATCH=YES EOF_CASE_INVENTORY_RESULT=PASS
+QRED_CONTROLS	16/16 -- EOF_ORACLE_CONTROL_COUNT_EXPECTED=16 EOF_ORACLE_CONTROLS=16 EOF_ORACLE_CONTROLS_REJECTED=16 EOF_ORACLE_CONTROLS_RESTORED=16 EOF_ORACLE_CONTROLS_RESULT=PASS EOF_ORACLE_INVALID_OBSERVATIONS=0
+DNEG_CONTROLS	8/8 -- DIAGNOSTIC_CONTROL_COUNT_EXPECTED=8 DIAGNOSTIC_CONTROL_COUNT_EXECUTED=8 DIAGNOSTIC_CONTROL_COUNT_PASSED=8 DIAGNOSTIC_CONTROL_COUNT_FAILED=0 DIAGNOSTIC_CONTROL_RESTORED_ACCEPTED=8 DIAGNOSTIC_CONTROLS_RESULT=PASS
+STRING_CASES	12/12 -- STRING_OBSERVED_CASE_COUNT=12 STRING_REQUIRED_CASE_COUNT=12 STRING_CASE_COUNT_MATCH=YES STRING_CASE_IDENTITY_SET_MATCH=YES STRING_CASE_INVENTORY_RESULT=PASS
+HEX_CASES	8/8 -- HEX_CASE_COUNT_EXPECTED=8 HEX_CASE_COUNT_EXECUTED=8 HEX_CASE_COUNT_PASSED=8 HEX_VALID_CASE_COUNT_PASSED=3 HEX_MALFORMED_CASE_COUNT_PASSED=5 HEX_CASE_FAILURES=0
+PERMISSIVE_CASES	5/5 -- PERM_CASE_COUNT_EXPECTED=5 PERM_CASE_COUNT_EXECUTED=5 PERM_CASE_COUNT_PASSED=5 PERM_CASE_FAILURES=0
+OBSERVER_CONTROLS	NOT PRESENT IN THE PERMANENT QUALIFICATION -- see w1/frozen-controls.tsv.  The OBS01..OBS16 roster exists only in the UNTRACKED probe harness build/w1probe/obsprobe.c and build/w1probe/controlled_child.c; `git ls-files build/` is empty and build/ is gitignored.  The delivered permanent harness tools/quality/legacy-c-lexer-eof-safety.c contains NO OBS01..OBS16 identifiers at all.
+OBJECT_CONTROLS	See the OBJ01..OBJ07 roster; the entry run reports CANONICAL_PASS_REFUSED=0 for the canonical path and the mode machinery is exercised by the object-authority controls
+CANONICAL_SOURCE_IDENTITY	QUALIFICATION_MODE=CANONICAL_QUALIFICATION at the entry subject; the dedicated instrumented object is recompiled by the canonical build authority in the same invocation
+UNEXPECTED_SANITIZER_FINDINGS	0 -- EOF_SAFETY_FAILURES=0 and CANONICAL_PASS_REFUSED=0
+TOTAL_CONTROL_COUNT	24 observed vs 24 required (16 QRED + 8 DNEG) -- EOF_OBSERVED_CONTROL_COUNT=24 EOF_REQUIRED_CONTROL_COUNT=24 EOF_CONTROL_COUNT_MATCH=YES EOF_CONTROL_IDENTITY_SET_MATCH=YES
+STATUS	PASS
+#
+# --- THE FROZEN PRODUCTION DIGESTS AT ENTRY ---
+#
+#   COMMAND: shasum -a 256 src/lexer.c src/lexer.h tools/quality/legacy-c-lexer-eof-safety.c
+#
+FILE	SHA256	LINES
+src/lexer.c	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930	2864
+src/lexer.h	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	280
+tools/quality/legacy-c-lexer-eof-safety.c	130d2f2d54bc198399589e44adba7cfc40387a34ef15aa41b1dd027def27a8da	3841
+#
+# The first two digests are the PRODUCTION conservation baseline and MUST be
+# byte-identical at the final subject (W5.3).  The third is the QUALIFICATION
+# HARNESS and is the authorized implementation surface (W2..W4); its digest
+# is expected to CHANGE and is tracked as the implementation delta.
+#
+# --- WHAT THE ENTRY BASELINE DOES NOT ESTABLISH ---
+#
+NOT_ESTABLISHED_BY_THIS_BASELINE_1	That the observer collects both communication channels concurrently.  The delivered collector polls ONLY err_pipe[0]; status_pipe[0] is never in the pollfd set.
+NOT_ESTABLISHED_BY_THIS_BASELINE_2	That the token stream is collected under the deadline.  The token stream is read in a separate sequential block AFTER the diagnostic loop exits, with no deadline check.
+NOT_ESTABLISHED_BY_THIS_BASELINE_3	That OBS12 and OBS13 are whole-observer executions.  They are absent from the roster that exists.
+NOT_ESTABLISHED_BY_THIS_BASELINE_4	That the cleanup path is bounded.  The escalation path uses waitpid(pid,&wstatus,0), an unbounded blocking wait, after SIGKILL.

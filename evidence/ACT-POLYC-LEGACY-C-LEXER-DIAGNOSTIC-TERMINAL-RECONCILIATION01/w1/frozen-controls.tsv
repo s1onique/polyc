@@ -1,0 +1,83 @@
+# W1.4 -- THE FROZEN EXECUTABLE CONTRACTS.
+#
+# These are FROZEN BEFORE any correction.  They specify the required
+# behaviour of the observer, the transport-failure handling and the
+# source-mode authority.  They are NOT yet satisfied by the entry code;
+# see the ENTRY_STATE column.
+#
+# The predecessor's F35/F36 findings were STRUCTURAL observations.  An
+# executable reproduction is claimed only where an actual entry execution
+# establishes it.  The four-state vocabulary is used:
+#
+#   ENTRY_DEFECT_REPRODUCED
+#   ENTRY_CONTRACT_ALREADY_SATISFIED
+#   ENTRY_EXECUTION_UNAVAILABLE
+#   ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED
+#
+# --- THE WHOLE-OBSERVER ROSTER (L2 = ACTUAL COLLECTOR EXECUTION) ---
+#
+# The original OBS01..OBS16 identity set MUST remain intact.  Every one of
+# the sixteen must traverse the ACTUAL delivered observer.
+#
+OBS_ID	SCENARIO	REQUIRED_OBSERVATION	ENTRY_STATE
+OBS01	expected diagnostic, zero tokens before it	diagnostic present, token count 0, ACCEPT	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS02	one token before the fatal diagnostic	token survives the fatal exit, REJECT	ENTRY_CONTRACT_ALREADY_SATISFIED (the W2 token-stream repair made it parent-observable)
+OBS03	multiple tokens before the fatal diagnostic	tokens survive the fatal exit, REJECT	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS04	missing observation initialization	missing observation REJECTED	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS05	sanitizer marker beyond the capture limit	sanitizer evidence classified, REJECT	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS06	sanitizer marker split across reads	sanitizer evidence classified, REJECT	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS07	expected diagnostic and a successful exit	contradictory exit status REJECTED	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS08	expected diagnostic and an unexpected exit status	contradictory exit status REJECTED	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS09	child terminated by signal	signal termination REJECTED	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS10	child does not terminate before the deadline	actual TIMEOUT observed by the observer's own deadline	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS11	child closes stderr but stays alive	timeout observed, not a premature success	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS12	a PERMANENT collection failure through the ACTUAL observer	failure OBSERVED, CLASSIFIED, cleanup EXECUTED, acceptance REFUSED	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- there is no fault-injection seam in the delivered observer; the roster in build/w1probe/obsprobe.c does not contain OBS12 at all
+OBS13	malformed or incomplete token protocol data through the ACTUAL transport	malformed record OBSERVED, observation INVALID, canonical acceptance REFUSED	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- build/w1probe/obsprobe.c does not contain OBS13 at all
+OBS14	wrong diagnostic	REJECTED	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS15	discriminator in a non-diagnostic context	REJECTED	ENTRY_CONTRACT_ALREADY_SATISFIED
+OBS16	reserved in the original roster	as frozen in the original identity set	as frozen
+#
+# --- THE FLOW CONTROLS (F35 BACKPRESSURE) ---
+#
+FLOW_ID	CONTROLLED_EXECUTION	REQUIRED_OBSERVATION	ENTRY_STATE
+FLOW01	Finite token stream larger than the observed pipe capacity	Complete normal collection, NO observer-induced timeout	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the parent polls only err_pipe[0]; a child that fills the status pipe blocks in opbWriteRecord while the parent reads stderr, so the parent's deadline expires and the observer reports TIMEOUT for a child blocked by observer-induced backpressure
+FLOW02	Large diagnostic stream with concurrent token activity	Both channels collected without starvation	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the two channels are consumed by two sequential loops; the token loop does not run until the diagnostic loop has exited
+FLOW03	Token record split across multiple writes and reads	Exact valid reconstruction	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the token stream is read only after the diagnostic loop exits, and one read is not one protocol record
+FLOW04	Stream ends with an incomplete token record	Invalid observation, NEVER PASS	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- same sequential-consumption cause
+#
+# PIPE_CAPACITY_MEASUREMENT_NOTE	The applicable pipe capacity is NOT assumed.  It is MEASURED at execution time and the generated token traffic is asserted to exceed that measured value.  An independent expected token count is used; the control does not rely on a universal capacity constant.
+FLOW_CONTROL_SEMANTIC_NOTE	A controlled execution need not satisfy the malformed-string rejection predicate.  Its COLLECTOR outcome must accurately reflect the actual terminating execution.  For every control, SUCCESSFUL COLLECTION is distinguished from SUCCESSFUL SEMANTIC QUALIFICATION.
+#
+# --- THE LIFE CONTROLS (F36 TERMINATION AND CLEANUP) ---
+#
+LIFE_ID	CONTROLLED_EXECUTION	REQUIRED_OBSERVATION	ENTRY_STATE
+LIFE01	Child closes stderr, delays briefly, then exits normally	Normal completion; NO premature SIGTERM	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the parent treats diagnostic EOF as the trigger for the only waitpid(WNOHANG); a child that closes stderr and is still running is indistinguishable from one that exited, and the observation is closed out on the diagnostic EOF rather than on the child's actual termination
+LIFE02	Child exits with buffered data remaining	All applicable observations collected	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the child-status collection is reached only when !err_open, so buffered data and the child's exit are not observed under one bounded lifecycle
+LIFE03	Child closes both streams but remains alive beyond the deadline	Timeout, followed by cleanup	ENTRY_CONTRACT_ALREADY_SATISFIED (the observer's own deadline fires) but the cleanup path is unbounded -- see LIFE04
+LIFE04	Child requires forced termination after ignoring graceful termination	Escalation observed; child reaped	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the escalation path performs waitpid(pid,&wstatus,0), an UNBOUNDED blocking wait, after SIGKILL
+LIFE05	Permanent child-status collection failure	Invalid/failure classification; no infinite retry	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- a permanent waitpid error sets collection_failure and breaks, but the failure is only reachable through the diagnostic-EOF path
+#
+# DEADLINE_NOTE	The observer's own deadline must be LOAD-BEARING.  An outer test guard is permitted as an independent safety mechanism but CANNOT satisfy the observer deadline condition.  Intentional timeout controls use short bounded deadlines.
+CLEANUP_NOTE	Separate execution and cleanup budgets.  A canonical PASS is refused on incomplete cleanup.  No unconditional hard real-time guarantee is claimed against uninterruptible kernel states.
+#
+# --- THE SOURCE-MODE CONTROLS (F38 CANONICAL AUTHORITY) ---
+#
+MODE_ID	SELECTED_SUBJECT	REQUIRED_CANONICAL_DECISION	ENTRY_STATE
+MODE01	Default current production source	Eligible (CANONICAL_PASS_ELIGIBLE)	ENTRY_CONTRACT_ALREADY_SATISFIED (the entry run reported QUALIFICATION_MODE=CANONICAL_QUALIFICATION)
+MODE02	An alternate file containing BYTE-IDENTICAL current lexer source	Noncanonical or explicitly refused	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- the mode is derived from the absence of an object override and from a digest comparison, so a byte-identical alternate satisfies the same digest predicate
+MODE03	Historical defective lexer source	NOT eligible	ENTRY_CONTRACT_ALREADY_SATISFIED
+MODE04	A different source whose behaviour satisfies the witness roster	NOT eligible	ENTRY_STRUCTURAL_DEFICIENCY_CONFIRMED -- same cause as MODE02
+MODE05	A valid canonical object supplied through the override	NOT eligible	ENTRY_CONTRACT_ALREADY_SATISFIED (the entry run reports CANONICAL_PASS_REFUSED=0 on the canonical path, and the object-authority controls exercise the override)
+MODE06	Restored fresh current production build	Eligible	ENTRY_CONTRACT_ALREADY_SATISFIED
+#
+# MODE02_IS_MANDATORY	Because a historical source that happens to FAIL the roster is not sufficient to establish mode discrimination: failure could be caused by the source's behaviour rather than by the mode decision.  MODE02 isolates the mode decision from the source's behaviour by varying ONLY the source's LOCATION while keeping its CONTENT byte-identical.
+MODE04_MAY_SHARE_A_CONTROL_WITH_MODE02	ONLY IF both distinct required predicates are explicitly demonstrated; otherwise separate executions.
+OBJECT_ROSTER_PRESERVED	OBJ01..OBJ07 remain intact.
+#
+# --- THE LAYER SEPARATION (L1 / L2 / L3) ---
+#
+LAYER	MEANING	MUST_NOT_BE_SATISFIED_BY
+L1	ACCEPTANCE_PREDICATE_CONTROLS -- the predicate is asked whether an observation is acceptable	L2 or L3
+L2	ACTUAL_COLLECTOR_EXECUTION_CONTROLS -- the observation is produced by the ACTUAL delivered observer through the ACTUAL transport	L3
+L3	ACTUAL_PRODUCTION_WITNESSES -- the observation is produced by the ACTUAL production lexer subject	L1 or L2
+PREDICATE_ONLY_SUBSTITUTIONS	0 -- a control that directly constructs an observation (for example by assigning collection_failure=1) is an L1 control, NOT an L2 control

@@ -1,0 +1,38 @@
+# W1.2 -- THE F34 TERMINAL IDENTITY RECONCILIATION.
+#
+# Every role below is assigned from the ACTUAL commit objects and the
+# ACTUAL reflog, not from the previous review's conceptual graph.  A
+# commit may hold more than one role only where that is mechanically
+# justified, and the justification is stated.
+#
+ROLE	COMMIT	ACTUAL_TRAILERS	MECHANICAL_JUSTIFICATION
+ORIGINAL_OBSERVED_SUBJECT	966b38834fdde117f4be2a62d81da6c19a766f2e	NONE	Subject: "evidence: reconcile the terminal acceptance observations of the legacy C lexer string diagnostic repair".  It carries no ACT-like trailer, so the incumbent parser classifies it MODE=NON_ACT -- an ordinary evidence commit, not a lifecycle commit.
+ORIGINAL_OBSERVATION_CARRIER	e0ffb591ed9066d493256a6e38ac2403f0425549	NONE	Subject: "docs: external terminality receipt for the legacy C lexer unterminated-string diagnostic repair".  It CARRIED the observation recorded in 966b3883; it is not itself a self-attesting final commit.
+ORIGINAL_CLOSE	76da21749a481959ed0a5f85698cdf4f3ba88301	ACT: ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 / ACT-Phase: CLOSE / ACT-Verdict: PASS	The terminal CLOSE of the ORIGINAL unterminated-string diagnostic ACT.  The range authority reports ENTRY=6f2e5f4c FIRST=607a62f6 COMMITS=5 VERDICT=PASS STATUS=PASS.
+ORIGINAL_ILLEGAL_CONTINUATION	3c12c5f5f8bd64f8ec193389311816a1c7752f78	ACT: ...-CORRECTION01 / ACT-Phase: EVIDENCE	Subject: "EVIDENCE: discharge the three post-CLOSE acceptance conditions with actual observations".  It carries the ACT trailer and is a FORWARD DESCENDANT of the first CLOSE.  The range authority rejects it: "commit 3c12c5f5... after CLOSE still carries ACT: ...; ACT must not continue past CLOSE".
+ORIGINAL_CLOSE_ATTEMPT_1	f43ba5a051160002f16a58d752c9d993efbf9a66	ACT: ...-CORRECTION01 / ACT-Phase: CLOSE / ACT-Verdict: PASS	Subject: "CLOSE: the diagnostic observation authority is source-qualified".  This is the FIRST closure attempt.  It is superseded; the range authority FAILS at it because of its descendant 3c12c5f5.  It is preserved under refs/archive/correction01-postclose-3c12c5f5/CLOSE.
+RECONSTRUCTED_CLOSE	7c5dd33086498dfe4bbeb9ac215100c8cbb5665e	ACT: ...-CORRECTION01 / ACT-Phase: CLOSE / ACT-Verdict: PASS	The SECOND closure attempt, in the reconstructed branch.  The range authority FAILS at it because of its descendant abc75642.  It is preserved under refs/archive/correction01-postclose-3c12c5f5/3c12c5f5's sibling anchors.
+RECONCILIATION_MERGE_1	a5cb88a83695913674c5231606fde8ecb9891a52	NONE	parents=[7c5dd330 3c12c5f5].  Subject: "docs: reconcile the duplicated post-CLOSE lineage without erasing the breach".  It carries NO ACT trailer, so it does not continue the ACT.
+RECONCILIATION_MERGE_2	f86bbabc9803d60b2d5a02ef24883969b82335e7	NONE	parents=[42f40aa6 abc75642].  The SAME subject, reconstructed onto the main first-parent line.  It carries NO ACT trailer.
+RECONSTRUCTED_CLOSE_ON_MAIN	42f40aa6bdfa99eeaed5726f2c36b36fb36a0b94	ACT: ...-CORRECTION01 / ACT-Phase: CLOSE / ACT-Verdict: PASS	The DESIGNATED CLOSE of the range authority on the reconciled first-parent lineage.  factory-v2-range-check.sh reports ENTRY=497444cd FIRST=562900f2 CLOSE=42f40aa6 COMMITS=10 VERDICT=PASS STATUS=PASS.
+FINAL_OBSERVATION_CARRIER	097350a2e6863474caf678cddfb2a1e4929ec5a9	NONE	Subject: "docs: record the final reconciled identities of the forward-only repair".  It records the final measured identities.  It is NOT a self-attesting final commit: it carries no ACT trailer and asserts no verdict.  It IS the current ACT's entry.
+CURRENT_ACT_ENTRY	097350a2e6863474caf678cddfb2a1e4929ec5a9	NONE	Same commit as FINAL_OBSERVATION_CARRIER.  The two roles coincide because the predecessor's last act was a documentation commit, which is exactly the entry point of this ACT.  The tree dd07f2799d72705a0ad7c6d94f46541d309b8867 is therefore both the predecessor's final tree and this ACT's entry tree.
+#
+# --- THE IDENTITY MEASUREMENTS THAT MAKE THESE ASSIGNMENTS MECHANICAL ---
+#
+MEASUREMENT	VALUE
+TREE_OF_42f40aa6	1b7a505305c9c5e2fbf2888e3ba3d35631f0ae0b
+TREE_OF_f86bbabc	1b7a505305c9c5e2fbf2888e3ba3d35631f0ae0b -- identical, so the reconciliation merge changed NO production or evidence content
+TREE_OF_a5cb88a8	c4117f341575dcd0948dff3c2a668d7e233db0c2
+TREE_OF_7c5dd330	c4117f341575dcd0948dff3c2a668d7e233db0c2 -- identical to a5cb88a8
+TREE_OF_f43ba5a0	89b3f92ed135804d786e9e7c7cae1937fedde15f
+TREE_OF_33320767	89b3f92ed135804d786e9e7c7cae1937fedde15f -- identical to f43ba5a0, so the first CLOSE changed no content either
+PRODUCTION_SUBJECT_UNCHANGED_BY_RECONCILIATION	`git diff --stat 42f40aa6 f86bbabc -- src/ tools/ Makefile` -> EMPTY
+PRODUCTION_SUBJECT_UNCHANGED_BY_FIRST_RECONSTRUCTION	`git diff --stat 7c5dd330 a5cb88a8 -- src/ tools/ Makefile` -> EMPTY
+#
+# --- THE PRESERVED CONTRADICTIONS ---
+#
+CONTRADICTION	PRESERVED_AS
+The predecessor's CLOSE commit message states "No history rewrite, no amend, no rebase, no new branch, no push and no merge occurred."	The commit message is UNCHANGED.  The reflog contradicts it.  Both are preserved; the contradiction is recorded here and resolved in interpretation only.
+The predecessor's w7/postclose-reconciliation.tsv names the reconciled range as "ENTRY=497444cd FIRST=562900f2 CLOSE=42f40aa6 ... COMMITS=10" while the same file's PRODUCTION_SUBJECT_UNCHANGED row measures `git diff 7c5dd330 a5cb88a8`.	The file is UNCHANGED.  The two rows describe two DIFFERENT reconciliation merges (a5cb88a8 and f86bbabc) that were built in sequence; this ACT reconciles them as distinct commits with distinct parents.
+The predecessor's acceptance ledger reports SATISFIED_COUNT=43 while AC40 asserts no merge occurred	The ledger is UNCHANGED.  Its arithmetic is internally consistent; its AC40 row is factually wrong.  See w1/historical-acceptance-reconciliation.tsv.

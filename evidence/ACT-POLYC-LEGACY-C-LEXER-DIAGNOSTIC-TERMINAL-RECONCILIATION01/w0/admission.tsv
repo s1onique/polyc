@@ -1,0 +1,51 @@
+# W0.5 -- THE MECHANICAL ADMISSION DECISION.
+#
+# The question: can PREDECESSOR_PROCESS_CONSERVATION=FAIL coexist legally
+# with PREDECESSOR_RANGE_STATUS=PASS and
+# CURRENT_ENGINEERING_DEPENDENCY_REPAIR_AUTHORIZED=YES?
+#
+# The authority consulted is the INCUMBENT doctrine, not this ACT's
+# interpretation:
+#
+#   - docs/factory/DOCTRINE.md section 25 (F-MECHANICAL-BLOCKING): the
+#     CLOSED enumeration of blocking predicates B1..B5, and the
+#     NON-BLOCKING DEFAULT list.
+#   - AGENTS.md "F-MECHANICAL-BLOCKING pointer": a halt verdict that
+#     records HALT_CLASS=GOVERNANCE and BLOCKS_NEXT=NO is, by
+#     definition, the documented board signal that the roadmap may
+#     proceed; no additional authorization artifact is required for a
+#     same-scope successor ACT to open.
+#   - AGENTS.md "Factory version pointer": Git owns execution identity
+#     and topology; the ACT document owns authorization only.
+#
+ADMISSION_ITEM	VALUE
+CURRENT_ACT_ADMISSION	LEGAL
+ADMISSION_AUTHORITY	docs/factory/DOCTRINE.md section 25 (F-MECHANICAL-BLOCKING, blocking predicates B1..B5 and the NON-BLOCKING DEFAULT list) together with the AGENTS.md F-MECHANICAL-BLOCKING pointer (HALT_CLASS=GOVERNANCE + BLOCKS_NEXT=NO == documented board signal that the roadmap may proceed; no additional authorization artifact required for a same-scope successor) and the AGENTS.md Factory version pointer (Git owns execution identity; the ACT document owns authorization)
+HISTORICAL_BREACH_CLASSIFICATION	NON_BLOCKING_GOVERNANCE_RESIDUE
+GOVERNANCE_EXCEPTION_CREATED	NO
+HISTORY_REPAIR_ATTEMPTED	NO
+PREDECESSOR_PROCESS_CONSERVATION	FAIL
+PREDECESSOR_RANGE_STATUS	PASS -- measured at the designated CLOSE 42f40aa6
+CURRENT_ENGINEERING_DEPENDENCY_REPAIR_AUTHORIZED	YES
+#
+# --- THE B1..B5 PREDICATE EVALUATION, EACH MECHANICALLY ---
+#
+# A board transition may be BLOCKED only by a mechanically demonstrable
+# blocking predicate.  Each is evaluated here against an actual
+# observation, not against prose.
+#
+PREDICATE	RESULT	EVIDENCE
+B1 -- a required executable gate actually fails on the relevant subject and the failure is attributable to that subject	NO	Every required executable gate PASSES on the relevant subject: factory-v2-range-check.sh at the designated CLOSE 42f40aa6 -> STATUS=PASS exit 0; gate-fast.sh -> VERDICT=PASS exit 0; factory-closure-status-check.sh -> PAIR_OK=79 PAIR_FAIL=0 STATUS=PASS; factory-append-only-test.sh -> PASS=11 FAIL=0 STATUS=PASS.  The rule-6 finding (rows 2, 3 and 8 of w0/validator-results.tsv) is a TRAILER-PLACEMENT finding about commit topology in immutable ancestor commits, not a failing executable gate on the production subject, and it is not attributable to any subject this ACT changes.
+B2 -- a reproducible semantic/runtime/compiler defect exists in the production subject	NO	The predecessor's production repair is conserved and re-qualifies GREEN.  The entry qualification executed at the entry subject reports STATUS=PASS with EOF_SAFETY_FAILURES=0 (w1/entry-baseline.tsv).  No production defect was found in src/lexer.c or src/lexer.h by this ACT.
+B3 -- a mechanically demonstrated safety, integrity, corruption, security, or destructive-operation invariant is violated	NO	The breach is a process/bookkeeping violation in immutable commits.  The append-only authority reports PASS=11 FAIL=0 (NC1..NC11), i.e. the three graph-property invariants (no replace refs, no ref deletions, fast-forward only) hold for the current tree.  No corruption, safety or destructive-operation invariant was demonstrated.
+B4 -- the requested implementation requires production changes outside the currently authorized scope	NO	This ACT requires NO production change at all.  The authorized changeset is limited to: tools/quality/legacy-c-lexer-eof-safety.c; the EXISTING Makefile legacy-c-lexer-eof-qualification target (narrowly required control integration only); EOF-specific qualification fixtures where required for frozen controls; this ACT's document under docs/acts/; this ACT's HANDOFF and an additive handoff-map registration under docs/factory/; an additive docs/ROADMAP.md entry; and this ACT's evidence directory only.  src/lexer.c, src/lexer.h, the parser, the assembler, the JIT and the bootstrap implementation are all out of scope and unchanged.
+B5 -- a mechanically required predecessor capability is absent and the successor ACT actually depends on that capability	NO	The successor ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01 depends on the DIAGNOSTIC OBSERVATION dependency -- the permanent qualification authority that observes the production lexer's rejection.  That dependency is exactly what this ACT qualifies (W2..W5).  The successor does NOT depend on the predecessor's process bookkeeping, on the number of CLOSEs in the predecessor's full ancestry, or on the existence of the reconstruction merges.
+#
+# --- WHAT THE ADMISSION DOES AND DOES NOT SAY ---
+#
+ADMISSION_SCOPE_ITEM	VALUE
+ADMISSION_ESTABLISHES	That the CURRENT diagnostic-observation dependency may be repaired and qualified by this ACT, and that a same-scope successor may be admitted afterwards.
+ADMISSION_DOES_NOT_ESTABLISH	That the predecessor's process conservation was PASS.  It is FAIL, and it remains FAIL.
+RETROACTIVE_AUTHORIZATION	NO -- this ACT's operator authorization does not retroactively authorize the predecessor's merge, resets, cherry-picks or branch creations.
+HISTORICAL_BREACH_ERASED	NO -- the breach, its reflog evidence and the two rule-6 validator failures are preserved as immutable evidence in w0/complete-lineage.tsv and w0/validator-results.tsv.
+SUCCESSOR_NOT_STARTED	YES -- the successor ACT was NOT opened, authorized or started by this ACT.
