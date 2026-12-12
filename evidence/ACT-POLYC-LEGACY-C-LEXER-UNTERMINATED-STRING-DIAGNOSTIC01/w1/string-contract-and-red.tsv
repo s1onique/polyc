@@ -1,0 +1,80 @@
+KEY	VALUE	EVIDENCE
+# --- W1.1 ACTUAL PRODUCTION CONTROL FLOW (src/lexer.c) ---
+PRINCIPAL_FUNCTION	lexString(Lexer *l, char terminator, s64 *_real_len, int *_buffer_len)	src/lexer.c:1066
+STRING_TERMINATOR_PARAMETER	terminator (caller-supplied)	src/lexer.c:1066
+CALL_SITE_1	lexCore case '\"' -> lexString(l,'\"',&le->i64,&le->len) -> le->tk_type = TK_STR	src/lexer.c:1735-1736
+OTHER_CALL_SITES_OF_LEXSTRING	NONE	grep -n 'lexString' src/lexer.c yields only the definition (1066), the TK_STR dispatch (1735) and a comment (1639)
+SUPPORTED_STRING_DELIMITERS	only '"' is dispatched to lexString in production (the "'" route uses lexCharConst)	src/lexer.c:1735 vs 1740-1747
+SUPPORTED_ESCAPE_RULES	\\ \' \0 ` " n r t b f v x/X ; default -> lexRaise "Invalid escape character" unless CCF_PERMISSIVE	src/lexer.c:1089-1125
+MULTILINE_STRINGS	supported (ch=='\n' increments lineno and updates line_start_ptr inside the string)	src/lexer.c:1077-1080
+VALID_TERMINATION_PATH	loop condition (ch = lexNextChar(l)) != terminator becomes false when the closing '"' is consumed; the terminator is CONSUMED by lexNextChar	src/lexer.c:1075
+EOF_TERMINATION_PATH	lexNextChar returns '\0' at logical end of input; the loop body then hits `if (!ch || ch == terminator) goto done;` and falls into the done label WITHOUT consuming a terminator	src/lexer.c:1087-1088
+OTHER_PATHS_TO_DONE_LABEL	two: (a) the !ch / ch==terminator guard at 1087-1088, reached by EOF (!ch); (b) the normal loop exit when (ch = lexNextChar(l)) == terminator, which falls out of the while into done.	done is reached by BOTH a successful termination and by EOF	src/lexer.c:1075-1159
+DONE_LABEL_MARKER	"XXX: Should raise exception if we run out of tokens as it is an unterminated string."	src/lexer.c:1160-1161
+IS_BYTES_FLAG	set only by the \x / \X escape branch; controls whether real_len is incremented at done	src/lexer.c:1110-1116, 1162-1164
+# --- W1.2 DIAGNOSTIC AUTHORITY ---
+ACTUAL_DIAGNOSTIC_FUNCTION	lexRaise(Lexer *l, const char *fmt, ...)	__noreturn static void, src/lexer.c:254
+DIAGNOSTIC_FUNCTION_NON_RETURNING	YES	declared __noreturn (src/lexer.c:254); the standalone path ends in exit(EXIT_FAILURE) (src/lexer.c:289)
+EXPECTED_DIAGNOSTIC_CHANNEL	stdout/stderr of the invoking process; when l->cc is set the diagnostic is pushed into the Cctrl diagnostic accumulator and cctrlTerminate is called	src/lexer.c:256-283
+EXPECTED_PROCESS_TERMINATION_CLASS	non-returning invocation of lexRaise: the process either exits through exit(EXIT_FAILURE) (standalone lexer, l->cc == NULL) or terminates through the Cctrl diagnostic path (l->cc != NULL)	src/lexer.c:256-289
+SIBLING_MALFORMED_CONSTRUCTS_THAT_RAISE	"Unterminated char const" (src/lexer.c:1226, 1301); "Unterminated #link <...>" (src/lexer.c:2130); "Unterminated #if" (src/lexer.c:2607, 2624); "invalid preprocessor directive" (1399); "Run out of tokens" (2312)	grep -n 'lexRaise' src/lexer.c
+LEXSTRING_ESCAPE_DIAGNOSTIC	"Invalid escape character: '\%c'" (src/lexer.c:1124) - the incumbent precedent INSIDE lexString itself	grep -n 'Invalid escape' src/lexer.c
+CCF_PERMISSIVE_FLAG	permissive mode suppresses the invalid-escape raise (absorb literally); used by the diagnostic renderer's per-line re-lexer	src/lexer.h:161-166, src/lexer.c:1118-1122
+# --- W1.3 FROZEN CONTRACT ---
+REQUIRED_STRING_TERMINATOR_CONSUMED	a '"' byte was consumed by lexNextChar inside lexString, ending the while loop via the loop condition
+LOGICAL_EOF_BEFORE_TERMINATOR	lexNextChar returned '\0' (the production logical end of input) while lexString was still scanning
+OTHER_DEFINED_MALFORMED_INPUT	an unsupported escape character (incumbent: lexRaise "Invalid escape character")
+VALID_TERMINATED_STRING	exactly one TK_STR token whose content is the escape-decoded body
+MALFORMED_UNTERMINATED_STRING	logical EOF before the required closing delimiter => incumbent diagnostic or rejection; NO TK_STR token may be emitted
+EMPTY_TERMINATED_STRING	"" is VALID (an empty terminated string must not be rejected; the defect is termination, not emptiness)
+# --- W1.6 ACTUAL PRODUCTION RED (executed against the UNCHANGED entry subject) ---
+RED_COMMAND	make legacy-c-lexer-eof-qualification	run from the entry worktree
+PRODUCTION_SOURCE_SHA256	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c (UNCHANGED entry subject)
+PRODUCTION_HEADER_SHA256	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 src/lexer.h
+INPUT_BYTES	"abc	EOF07_CASE.src = "\"abc" (tools/quality/legacy-c-lexer-eof-safety.c:345)
+PRODUCTION_INPUT_ROUTE	lexInit (INIT_ROUTE=0), sentinel-terminated source buffer, logical length 4, allocation extent 5	build/legacy-c-lexer-eof-qualification/eof-qualification.out CASE=EOF07_unterminated_string
+REQUIRED_BEHAVIOR	DIAGNOSE_OR_REJECT
+ACTUAL_BEHAVIOR	SUCCESSFUL_MALFORMED_STRING_TOKEN_EMISSION
+ACTUAL_TOKEN_KIND	769 (TK_STR)	CASE=EOF07_unterminated_string KIND0=769
+ACTUAL_TOKEN_LENGTH	3	CASE=EOF07_unterminated_string LEN0=3
+ACTUAL_TOKEN_CONTENT	abc	CASE=EOF07_unterminated_string TEXT0=[abc]
+ACTUAL_TERMINAL_CLASS	TERMINAL_RC_0 (clean return, no rejection)	CASE=EOF07_unterminated_string TERMINAL_RC=0; EOF07_ACTUAL_TERMINAL_CLASS=TERMINAL_RC_0
+ACTUAL_DIAGNOSTIC	NONE	EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=NO
+ACTUAL_REJECTION	NONE	EOF07_ACTUAL_REJECTION_OBSERVED=NO
+SANITIZER_RESULT	no sanitizer finding on this input	build/legacy-c-lexer-eof-qualification/eof-qualification.err contains no ASan/UBSan report
+EOF07_CASE_RESULT	FAIL	CASE=EOF07_unterminated_string ... RESULT=FAIL; CASE=EOF07_unterminated_string REASON=DIAGNOSTIC_CONTRACT_VIOLATED
+HARNESS_OVERALL_STATUS	FAIL	EOF_SAFETY_FAILURES=1; STATUS=FAIL; make target exited 1
+OTHER_ROSTER_CASES_AT_ENTRY	10 of 11 PASS; the single FAIL is EOF07	EOF_OBSERVED_CASE_COUNT=11; EOF_REQUIRED_CASE_COUNT=11; EOF_CASE_INVENTORY_RESULT=PASS
+EOF07_DEFECT_REPRODUCED	YES	independently reproduced in this session (not merely read from the predecessor's report)
+RED_IS_SILENT_ACCEPTANCE_NOT_A_CRASH	CONFIRMED	the malformed string produced a successful TK_STR emission and a clean rc 0; no sanitizer finding and no crash was substituted for the reproduction
+# --- W1.7 OBSERVER DEFICIENCY (F15-F19) ---
+F15_CURRENT_BEHAVIOUR	CONFIRMED_REPRODUCED	the harness observes a diagnostic ONLY by the absence of return (tools/quality/legacy-c-lexer-eof-safety.c:806-826): when c->diagnostic_required is set and the production path did NOT raise, the harness sets OBS_NOT_OBSERVED. A case that REQUIRES a diagnostic and DOES raise never reaches this code, because lexRaise does not return; the harness has no child-process boundary and therefore cannot capture the diagnostic text or the termination class.
+F15_CONSEQUENCE	CONFIRMED	a correct production repair that calls lexRaise() from lexString() will terminate the witness process before the observation is recorded, so the permanent qualification would observe nothing and could not report the required diagnostic.
+F16	CONFIRMED	EOF07_CONTRACT=VIOLATED, EOF07_ACTUAL_DIAGNOSTIC_OBSERVED=NO, EOF07_ACTUAL_REJECTION_OBSERVED=NO, EOF07_PRODUCTION_DEFECT_REPRODUCED=YES are PRINTED UNCONDITIONALLY (tools/quality/legacy-c-lexer-eof-safety.c:1122-1129), independent of the actual current execution.
+F17	CONFIRMED_STRUCTURALLY	the final control-inventory validation compares counts (EOF_REQUIRED_CONTROL_COUNT vs EOF_OBSERVED_CONTROL_COUNT) rather than an exact identity-set predicate; the case inventory has an explicit identity check (EOF_CASE_INVENTORY_REASON=OK) while the control inventory prints only a count-based result.
+F18	CONFIRMED_STRUCTURALLY	the inventory-control counters (EOF_ORACLE_CONTROLS_REJECTED / _RESTORED) are aggregate counters incremented by the control loop rather than derived from an independent per-control predicate evaluation of the restoration step.
+F19	CONFIRMED_STRUCTURALLY	the Makefile EOF_QUAL_LEXER_OBJ_OVERRIDE seam copies a PRESENTED object into the dedicated object slot and the subsequent instrumentation checks then validate the PRESENTED object; the presented object's SOURCE identity is not bound to the selected source, so an object unrelated to src/lexer.c can pass the structural instrumentation checks.
+# --- W1.8 VALID-STRING BASELINE (executed against the UNCHANGED entry subject) ---
+BASELINE_COMMAND	make legacy-c-lexer-eof-qualification (entry subject)	build/legacy-c-lexer-eof-qualification/eof-qualification.out
+VALID_STRING_EXISTING_EVIDENCE	the entry roster contains NO valid-string case (EOF08_valid_multitoken is int x = 1;, not a string), so the valid-string baseline must be established by this ACT's own STR01-STR12 roster	grep 'CASE=' build/legacy-c-lexer-eof-qualification/eof-qualification.out
+VALID_STRING_BASELINE_STATUS	TO_BE_FROZEN_BY_W2_STR_ROSTER	the STR roster is executed against the unchanged entry subject before the production repair, in the same durable mechanism
+# --- W1.4 FROZEN STRING WITNESS ROSTER (STR01-STR12) ---
+STR01	Empty valid string; route lexInit; logical length 2; alloc extent 3; bytes ""	VALID_TERMINATED_STRING; exactly one TK_STR, length 0, content empty, first_col 1
+STR02	Ordinary terminated string; route lexInit; logical length 5; alloc extent 6; bytes "abc"	VALID_TERMINATED_STRING; exactly one TK_STR, length 3, content abc, first_col 1
+STR03	Closing delimiter at final logical input byte; route lexInit; logical length 4; alloc extent 5; bytes "abc"	VALID_TERMINATED_STRING; the '"' is the last byte; no read past the logical extent
+STR04	Opening delimiter immediately followed by EOF; route lexInit; logical length 1; alloc extent 2; bytes "	MALFORMED_UNTERMINATED_STRING; required diagnostic or rejection
+STR05	Original EOF07 nonempty unterminated string; route lexInit; logical length 4; alloc extent 5; bytes "abc	MALFORMED_UNTERMINATED_STRING; required diagnostic or rejection (references and executes EOF07)
+STR06	Incomplete escape sequence at EOF; route lexInit; logical length 2; alloc extent 3; bytes "\	MALFORMED_UNTERMINATED_STRING; required diagnostic or rejection
+STR07	Supported escaped delimiter inside a valid string; route lexInit; logical length 5; alloc extent 6; bytes "a\"b"	VALID_TERMINATED_STRING; exactly one TK_STR with the incumbent escape-decoded content; the escaped '"' must NOT terminate the string early
+STR08	Supported escaped delimiter followed by EOF without an actual terminator; route lexInit; logical length 3; alloc extent 4; bytes "a\"	MALFORMED_UNTERMINATED_STRING; required diagnostic or rejection
+STR09	Sentinel-free valid string ending exactly at logical EOF; route lexPushString; logical length 4; alloc extent 4 (tight, no sentinel); bytes "ab"	VALID_TERMINATED_STRING; require ASAN_FINDINGS=0 and UBSAN_FINDINGS=0
+STR10	Sentinel-free unterminated string; route lexPushString; logical length 3; alloc extent 3 (tight, no sentinel); bytes "ab	MALFORMED_UNTERMINATED_STRING; required diagnostic or rejection with ASAN_FINDINGS=0
+STR11	Embedded NUL before the required closing delimiter; route lexPushString; logical length 3; alloc extent 4; bytes "a\0b	MALFORMED_UNTERMINATED_STRING; the incumbent embedded-NUL EOF semantics apply (the NUL is logical EOF) and the required rejection must occur; the declared suffix must reach production
+STR12	Valid string followed by another valid token; route lexInit; logical length 7; alloc extent 8; bytes "ab" x	VALID_TERMINATED_STRING plus a following token; exact token sequence and cursor conservation
+MATERIAL_DIFFERENT_TERMINATION_BRANCHES	one only (the '"' terminator); the "'" route is lexCharConst and is out of this ACT's scope	src/lexer.c:1735 vs 1740-1747
+ESCAPE_GRAMMAR_SOURCE_BASIS	the escape set is the incumbent one in lexString (src/lexer.c:1089-1125); no external C grammar is imported
+# --- W1.5 INPUT STORAGE CONTRACTS ---
+SENTINEL_TERMINATED_INPUT	lexInit route; the harness allocates logical_length+1 bytes and NUL-terminates; the trailing sentinel is incidental, not relied upon
+EXPLICIT_LENGTH_SENTINEL_FREE_INPUT	lexPushString route; the harness allocates EXACTLY logical_length bytes (tight); ALLOCATION_EXTENT=LOGICAL_LENGTH; TRAILING_SENTINEL_STORAGE=ABSENT
+EMBEDDED_NUL_WITH_DECLARED_SUFFIX	lexPushString route with a logical length spanning the suffix; the harness must NOT use strlen() to discard the suffix; the declared logical length is read back from the PRODUCTION lexer state (cur_file->src->len)
+PRODUCTION_LOGICAL_LENGTH_SOURCE	l->cur_file->src->len (the production's own view), never a harness-local variable	eofProductionLogicalLength(), tools/quality/legacy-c-lexer-eof-safety.c:624-631

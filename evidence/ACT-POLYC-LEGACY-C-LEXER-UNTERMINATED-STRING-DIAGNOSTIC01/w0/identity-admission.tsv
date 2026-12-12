@@ -1,0 +1,37 @@
+KEY	VALUE	EVIDENCE
+REPOSITORY	/Volumes/UserData/Users/chistyakov/Projects/SPbNIX/polyc	git rev-parse --show-toplevel
+REPOSITORY_MATCH	YES	git rev-parse --show-toplevel
+BRANCH	main	git branch --show-current
+ENTRY_HEAD	6f2e5f4c52b4f31a3921cffcd291aeaa55458b58	git rev-parse HEAD
+ENTRY_HEAD_MATCH	YES	git rev-parse HEAD
+ENTRY_TREE	ce88d1b701a5e450ca3024dc012c634fb99d5ad5	git rev-parse HEAD^{tree}
+ENTRY_TREE_MATCH	YES	git rev-parse HEAD^{tree}
+WORKTREE_CLEAN	YES	git status --porcelain=v1 --untracked-files=all (empty)
+REPLACE_REFS	0	git replace -l (empty)
+PRODUCTION_SOURCE_SHA256_ENTRY	bbd7eb471bdb89ca33e678cba4c3100fedcb66766ca9579d62a072c79058801b	shasum -a 256 src/lexer.c
+PRODUCTION_HEADER_SHA256_ENTRY	6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9	shasum -a 256 src/lexer.h
+PREDECESSOR_ACT	ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION02	ACT text
+PREDECESSOR_CLOSE	22e5a885e7a2b1fcfb18d7af86da89335e55debc	git rev-parse
+PREDECESSOR_EXTERNAL_RECEIPT	6f2e5f4c52b4f31a3921cffcd291aeaa55458b58	git rev-parse
+PREDECESSOR_ENGINEERING_HALT	HALT_PRODUCTION_EOF07_UNTERMINATED_STRING_CONTRACT_VIOLATED	factory-v2-range-check.sh VERDICT= (actual trailer value)
+PREDECESSOR_HALT_CLASS	PRODUCTION	factory-halt-classification-check.sh HALT_CLASS=PRODUCTION
+PREDECESSOR_BLOCKS_NEXT	YES	factory-halt-classification-check.sh BLOCKS_NEXT=YES
+PREDECESSOR_FACTORY_RANGE_STATUS	PASS	factory-v2-range-check.sh STATUS=PASS (COMMITS=7, ENTRY=1178b3120bbfe4ddd99bc43d04c6527d1e2577c8, FIRST=8163079e119b43901fe22dd0d892670b7ed0a263)
+CORRECTION01_RANGE_STATUS	PASS	factory-v2-range-check.sh ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01-CORRECTION01 8de1f66c16105671deffc15725f953f4159e5544 STATUS=PASS
+ORIGINAL_EOF_ACT_RANGE_STATUS	PASS	factory-v2-range-check.sh ACT-POLYC-LEGACY-C-LEXER-EOF-SAFETY01 31c325c36c1eac9ff89771ecdfab7f97bd9c052d STATUS=PASS
+CORRECTION04_RANGE_STATUS	FAIL_RULE6	factory-v2-range-check.sh STATUS=FAIL REASON=commit 09009b921b8bdbd5afbe5894fb4cf8c9cf571501 after CLOSE still carries ACT: ACT-POLYC-SELFHOST-WP001-DRIVER-TAKEOVER01-CORRECTION04
+CORRECTION04_FAILURE_RULE	6	factory-v2-range-check.sh REASON names the offending commit
+CORRECTION04_FAILURE_COMMIT	09009b921b8bdbd5afbe5894fb4cf8c9cf571501	factory-v2-range-check.sh REASON
+R06_PRESERVED	YES	no CORRECTION05 created; no repair attempted
+EXTERNAL_RECEIPT_LEGALITY	LEGAL	factory-halt-classification-check.sh MODE=NON_ACT STATUS=PASS; factory-v2-commit-msg-check.sh MODE=NON_ACT STATUS=PASS (no ACT/ACT-Phase/ACT-Verdict trailer)
+PREDECESSOR_BLOCKING_PREDICATE	REQUIRED_MALFORMED_INPUT_CONTRACT_VIOLATED	predecessor CLOSE prose: EOF07_CONTRACT=VIOLATED; PRODUCTION_DEFECT_REPRODUCED=YES
+CURRENT_ACT_RELATION	REMEDIATION_SUCCESSOR	predecessor CLOSE "NEXT ACT (recommended, not authorized): ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01"; operator explicitly authorizes production remediation
+ADMISSION_AUTHORITY	DOCTRINE-25-B2-B5-F-MECHANICAL-BLOCKING + GIT-METADATA-2.3 + operator execution directive	docs/factory/DOCTRINE.md §25 B2 (reproducible semantic/runtime/compiler defect in the production subject) and the CORRECTIONS clause; docs/factory/GIT-METADATA.md §2.3 supersession trailers; AGENTS.md F-CONVERGENCE
+ADMISSION_CONDITION	This ACT must REPAIR the identified production defect (B2) and mechanically demonstrate the repaired subject satisfies the required malformed-input contract; the predecessor HALT_CLASS/BLOCKS_NEXT metadata stays immutable and is discharged by the CURRENT executable qualification, not by rewriting the predecessor verdict	docs/factory/DOCTRINE.md §25 "a historical HALT whose underlying production dependency is mechanically GREEN" is NON-BLOCKING
+ADMISSION_RESULT	LEGAL	NO CORRECTION03 and NO CORRECTION05 created; no governance exception invented; the predecessor's blocking predicate is B2-class and is within this ACT's operator-authorized production scope
+SUPERSESSION_TRAILER_PLAN	NONE	The predecessor's HALT was truthful and must NOT be rewritten; GIT-METADATA §2.3 ACT-Supersedes/ACT-Corrected-Verdict are therefore deliberately NOT used (they would falsify the historical verdict). Discharge is additive and recorded in this ACT's own evidence + CLOSE prose.
+INHERITED_PYTHON_VIOLATIONS	12	./build/factory-no-python-check on git ls-files -z: POLYC_TOOLS_TRACKED_PYTHON=12
+NEW_TRACKED_PYTHON_STATE	12	no new tracked Python added by this ACT
+AUTHORIZED_CHANGESET	src/lexer.c; tools/quality/legacy-c-lexer-eof-safety.c; Makefile (EOF qualification target only); EOF-specific fixtures/expectations; EOF-specific PolyC verification code if mechanically necessary; new ACT doc; new HANDOFF doc; docs/factory/act-handoff-map.tsv (additive); docs/ROADMAP.md (additive); new ACT evidence dir	ACT §3.1
+HISTORICAL_EVIDENCE_CONSERVATION	PRESERVED	no file under any closed ACT evidence dir is modified
+GOVERNANCE_IMPLEMENTATION_DELTA	0	no changes to scripts/quality/ or tools/factory/
