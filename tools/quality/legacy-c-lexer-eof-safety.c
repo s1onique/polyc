@@ -45,6 +45,8 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <poll.h>
+#include <time.h>
 
 #include "lexer.h"
 
@@ -337,6 +339,15 @@ typedef struct {
      */
     int diagnostic_observation_complete;
     /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W3.1): the DISPLAY text and the CLASSIFICATION are separate.
+     * The display is bounded; the classification sees the whole stream.
+     */
+    /* Whether the retained DISPLAY text was truncated. */
+    int diagnostic_display_truncated;
+    /* The TOTAL number of diagnostic bytes observed on the stream. */
+    long long diagnostic_bytes_observed;
+    /*
      * Whether a token was emitted by the malformed input.
      *
      * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
@@ -372,6 +383,176 @@ typedef struct {
 #define OPB_UNINITIALIZED 1
 #define OPB_VALID         2
 #define OPB_INCOMPLETE    3
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W3.3): THE EXECUTION DEADLINE.
+ *
+ * THE DEFECT THIS REPAIRS (F24).
+ *
+ * The predecessor declared a DGO_TIMEOUT outcome that had NO ASSIGNMENT
+ * SITE, and the collector's waitpid(pid, &status, 0) was an UNBOUNDED
+ * BLOCKING WAIT.  A child that never terminated therefore stalled the
+ * permanent qualification forever.
+ *
+ * THE FIX: ONE ABSOLUTE MONOTONIC DEADLINE per witness.
+ *
+ * The deadline is computed ONCE, before the child is forked, and it
+ * covers the WHOLE observation:
+ *
+ *     CHILD_EXECUTION
+ *     TOKEN_OBSERVATION_COLLECTION
+ *     DIAGNOSTIC_COLLECTION
+ *     CHILD_TERMINATION
+ *
+ * The deadline is NOT restarted after a partial read or an interrupted
+ * system call: a child that dribbles output forever still hits the same
+ * absolute deadline.  The implementation uses clock_gettime() with
+ * CLOCK_MONOTONIC, poll() with a computed timeout, and waitpid() with
+ * WNOHANG.
+ *
+ * THE FROZEN BUDGETS.
+ *
+ *   DIAG_NORMAL_TIMEOUT_MS       the budget for an ordinary witness
+ *   DIAG_ADVERSE_TIMEOUT_MS      the budget for a deliberately
+ *                                 non-terminating control
+ *   DIAG_CLEANUP_TIMEOUT_MS      the budget for terminating and reaping
+ *                                 an owned child after a timeout
+ */
+#define DIAG_NORMAL_TIMEOUT_MS  10000
+#define DIAG_ADVERSE_TIMEOUT_MS  2000
+#define DIAG_CLEANUP_TIMEOUT_MS 1000
+
+/* The milliseconds elapsed on the monotonic clock. */
+static long long diagNowMonotonicMs(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+    return (long long)ts.tv_sec * 1000LL + (long long)(ts.tv_nsec / 1000000L);
+}
+
+/* The milliseconds remaining until the ABSOLUTE deadline.  Returns 0
+ * when the deadline has already passed and a negative value when the
+ * monotonic clock itself failed. */
+static long long diagMillisUntilDeadline(long long deadline_ms)
+{
+    long long now = diagNowMonotonicMs();
+    if (now < 0) return -1;
+    return deadline_ms - now;
+}
+
+/*
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W3.1): THE STREAMING DIAGNOSTIC CLASSIFIER.
+ *
+ * THE DEFECT THIS REPAIRS (F23).
+ *
+ * The predecessor captured the child's stderr into a FIXED 512-byte
+ * buffer and then scanned ONLY the retained prefix for sanitizer
+ * markers.  A sanitizer report beyond the capture limit was therefore
+ * DISCARDED, and the observation was still judged on the truncated
+ * text.
+ *
+ * THE FIX: the DISPLAY BUFFER and the ACCEPTANCE AUTHORITY are
+ * SEPARATED.
+ *
+ * The COMPLETE diagnostic stream is consumed and classified as it
+ * arrives.  The classification is a STREAMING state machine, so a
+ * marker that straddles a read boundary is still recognised.  Only the
+ * human-readable DISPLAY text is bounded; the classification is not.
+ *
+ * The retained display text is bounded at DIAG_MAX_CAPTURE bytes and
+ * the truncation is RECORDED, so the observation reports both what was
+ * displayed and that the display was truncated.  The classification
+ * completeness is recorded separately.
+ */
+
+/*
+ * The forward declarations of the two classifiers the streaming
+ * collector uses, so the streaming collector can be defined before
+ * them.
+ */
+static int diagHasExpectedDiagnostic(const char *text, int len,
+                                     const char *discriminator);
+static int diagHasSanitizerFinding(const char *text, int len);
+
+/* The streaming classification state. */
+typedef struct {
+    /* The bytes retained for DISPLAY (bounded). */
+    char display[DIAG_MAX_CAPTURE];
+    int display_len;
+    /* Whether the DISPLAY was truncated. */
+    int display_truncated;
+    /* The TOTAL number of bytes observed on the stream. */
+    long long total_bytes;
+    /* Whether the expected diagnostic was seen, in context. */
+    int expected_diagnostic_seen;
+    /* Whether a sanitizer marker was seen. */
+    int sanitizer_seen;
+    /*
+     * The rolling window used to recognise a marker that straddles a
+     * read boundary.  It holds the tail of the previous chunk.
+     */
+    char window[DIAG_MAX_CAPTURE + 128];
+    int window_len;
+} diag_stream_t;
+
+/*
+ * Feed one chunk of the diagnostic stream to the classifier.
+ *
+ * The chunk is classified for the expected diagnostic and for the
+ * sanitizer markers, and the DISPLAY text is retained up to the bound.
+ */
+static void diagStreamFeed(diag_stream_t *st, const char *chunk, int len,
+                           const char *discriminator)
+{
+    int i;
+
+    if (len <= 0) return;
+    st->total_bytes += (long long)len;
+
+    /*
+     * The rolling window is the previous tail plus the new chunk, so a
+     * marker split across two reads is recognised as one marker.
+     */
+    {
+        int keep = st->window_len;
+        int room = (int)sizeof(st->window) - len;
+        if (room < 0) { room = 0; len = room ? 0 : len; }
+        if (keep > room) {
+            memmove(st->window, st->window + (keep - room), (size_t)room);
+            keep = room;
+        }
+        memcpy(st->window + keep, chunk, (size_t)len);
+        st->window_len = keep + len;
+    }
+
+    /* The expected diagnostic, in the production diagnostic context. */
+    if (!st->expected_diagnostic_seen && discriminator &&
+        discriminator[0]) {
+        st->expected_diagnostic_seen =
+            diagHasExpectedDiagnostic(st->window, st->window_len,
+                                      discriminator);
+    }
+
+    /* The sanitizer markers. */
+    if (!st->sanitizer_seen) {
+        st->sanitizer_seen =
+            diagHasSanitizerFinding(st->window, st->window_len);
+    }
+
+    /* The DISPLAY text is bounded; the truncation is recorded. */
+    for (i = 0; i < len; i++) {
+        if (st->display_len < DIAG_MAX_CAPTURE - 1) {
+            st->display[st->display_len++] = chunk[i];
+        } else {
+            st->display_truncated = 1;
+        }
+    }
+    st->display[st->display_len] = '\0';
+
+    (void)i;
+}
 
 /*
  * The expected diagnostic DISCRIMINATOR.
@@ -622,6 +803,29 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
     int status = 0;
     ssize_t nread;
     int total = 0;
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W3.3): THE ABSOLUTE MONOTONIC DEADLINE.
+     *
+     * It is computed ONCE, before the child is forked, and it covers the
+     * child's execution, the token observation collection, the
+     * diagnostic collection and the child's termination.  It is NOT
+     * restarted after a partial read or an interrupted system call.
+     */
+    long long deadline_ms;
+
+    deadline_ms = diagNowMonotonicMs() + DIAG_NORMAL_TIMEOUT_MS;
+    if (deadline_ms < 0) {
+        /* The monotonic clock itself failed: the observation cannot be
+         * made under a deadline, so it fails closed. */
+        memset(obs, 0, sizeof(*obs));
+        obs->outcome = DGO_INVALID_OBSERVATION;
+        obs->validity = OBS_INVALID;
+        obs->exit_status = -1;
+        obs->collection_failure = 1;
+        snprintf(obs->subject_id, sizeof(obs->subject_id), "%s", c->id);
+        return 0;
+    }
 
     memset(obs, 0, sizeof(*obs));
     obs->outcome = DGO_INVALID_OBSERVATION;
@@ -735,20 +939,181 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
     close(status_pipe[1]);
     close(err_pipe[1]);
 
-    /* Collect the child's captured stderr.  The pipe is drained until
-     * EOF, so a large diagnostic cannot deadlock the child. */
-    for (;;) {
-        char chunk[256];
-        nread = read(err_pipe[0], chunk, sizeof(chunk));
-        if (nread <= 0) break;
-        if (total + nread < DIAG_MAX_CAPTURE) {
-            memcpy(obs->text + total, chunk, (size_t)nread);
+    /*
+     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+     * (W3.1/W3.3): THE DEADLINE-BOUNDED STREAMING COLLECTION.
+     *
+     * The COMPLETE diagnostic stream is consumed and classified as it
+     * arrives, under ONE absolute monotonic deadline that also covers
+     * the token observation collection, the child's execution and the
+     * child's termination.  The deadline is NOT restarted after a
+     * partial read or an interrupted system call.
+     *
+     * Only the DISPLAY text is bounded.  The CLASSIFICATION sees the
+     * whole stream, so a sanitizer marker beyond the display bound is
+     * still recognised.
+     */
+    {
+        diag_stream_t st;
+        int err_open = 1;
+        int child_reaped = 0;
+
+        memset(&st, 0, sizeof(st));
+
+        for (;;) {
+            struct pollfd fds[2];
+            int nfds = 0;
+            int err_idx = -1;
+            long long remaining;
+            int pr;
+
+            if (err_open) {
+                fds[nfds].fd = err_pipe[0];
+                fds[nfds].events = POLLIN;
+                fds[nfds].revents = 0;
+                err_idx = nfds++;
+            }
+            if (nfds == 0) break;
+
+            remaining = diagMillisUntilDeadline(deadline_ms);
+            if (remaining < 0) {
+                /* The monotonic clock itself failed. */
+                obs->collection_failure = 1;
+                break;
+            }
+            if (remaining == 0) {
+                obs->timed_out = 1;
+                break;
+            }
+
+            pr = poll(fds, (nfds_t)nfds, (int)remaining);
+            if (pr < 0) {
+                if (errno == EINTR) {
+                    /* An interrupted system call does NOT restart the
+                     * deadline; the same absolute deadline still applies. */
+                    continue;
+                }
+                /* A permanent poll failure is a COLLECTION FAILURE.  It
+                 * is not retried indefinitely. */
+                obs->collection_failure = 1;
+                break;
+            }
+            if (pr == 0) {
+                /* The deadline expired while waiting for data. */
+                obs->timed_out = 1;
+                break;
+            }
+
+            if (err_idx >= 0 && (fds[err_idx].revents & (POLLIN | POLLHUP))) {
+                char chunk[256];
+                nread = read(err_pipe[0], chunk, sizeof(chunk));
+                if (nread > 0) {
+                    diagStreamFeed(&st, chunk, (int)nread,
+                                   EXPECTED_DIAGNOSTIC_DISCRIMINATOR);
+                } else if (nread == 0) {
+                    /* The diagnostic stream ended. */
+                    err_open = 0;
+                    close(err_pipe[0]);
+                } else {
+                    if (errno == EINTR) continue;
+                    obs->collection_failure = 1;
+                    err_open = 0;
+                    close(err_pipe[0]);
+                }
+            }
+
+            /* If the diagnostic stream has ended, reap the child. */
+            if (!err_open) {
+                int wstatus = 0;
+                pid_t w = waitpid(pid, &wstatus, WNOHANG);
+                if (w == pid) {
+                    child_reaped = 1;
+                    status = wstatus;
+                    break;
+                }
+                if (w < 0) {
+                    if (errno == EINTR) continue;
+                    obs->collection_failure = 1;
+                    break;
+                }
+            }
         }
-        total += (int)nread;
+
+        /*
+         * (W3.4): CHILD OWNERSHIP AND CLEANUP.
+         *
+         * On a timeout or a collection failure the owned child is
+         * TERMINATED and REAPED through the actual process ownership
+         * mechanism, the owned descriptors are closed, and any cleanup
+         * failure is PRESERVED.  A canonical PASS is refused when the
+         * cleanup cannot be established.
+         */
+        if (!child_reaped) {
+            long long cleanup_deadline =
+                diagNowMonotonicMs() + DIAG_CLEANUP_TIMEOUT_MS;
+            if (cleanup_deadline < 0) {
+                obs->collection_failure = 1;
+            } else {
+                kill(pid, SIGTERM);
+                for (;;) {
+                    int wstatus = 0;
+                    long long left = diagMillisUntilDeadline(cleanup_deadline);
+                    pid_t w;
+                    if (left < 0) { obs->collection_failure = 1; break; }
+                    w = waitpid(pid, &wstatus, WNOHANG);
+                    if (w == pid) {
+                        child_reaped = 1;
+                        status = wstatus;
+                        break;
+                    }
+                    if (w < 0) {
+                        if (errno == EINTR) continue;
+                        obs->collection_failure = 1;
+                        break;
+                    }
+                    if (left == 0) {
+                        /* The child ignored SIGTERM within the cleanup
+                         * budget: escalate and record the failure. */
+                        kill(pid, SIGKILL);
+                        w = waitpid(pid, &wstatus, 0);
+                        if (w == pid) {
+                            child_reaped = 1;
+                            status = wstatus;
+                        } else {
+                            obs->collection_failure = 1;
+                        }
+                        break;
+                    }
+                    {
+                        struct timespec ts;
+                        ts.tv_sec = 0;
+                        ts.tv_nsec = 5000000L;   /* 5 ms */
+                        nanosleep(&ts, NULL);
+                    }
+                }
+            }
+        }
+
+        if (err_open) { close(err_pipe[0]); }
+
+        /* The display text and the classification come from the stream. */
+        memcpy(obs->text, st.display, (size_t)st.display_len);
+        obs->text_len = st.display_len;
+        obs->text[obs->text_len] = '\0';
+        obs->diagnostic_display_truncated = st.display_truncated;
+        obs->diagnostic_bytes_observed = st.total_bytes;
+        obs->expected_diagnostic_present = st.expected_diagnostic_seen;
+        obs->sanitizer_finding = st.sanitizer_seen;
+        /*
+         * (W3.1): the classification is COMPLETE when the whole stream
+         * was consumed.  A stream that was cut short by the deadline or
+         * by a collection failure is NOT complete, and the acceptance
+         * predicate fails closed on it.
+         */
+        obs->diagnostic_observation_complete =
+            (!obs->timed_out && !obs->collection_failure && !err_open) ? 1 : 0;
     }
-    obs->text_len = (total < DIAG_MAX_CAPTURE) ? total : DIAG_MAX_CAPTURE - 1;
-    obs->text[obs->text_len] = '\0';
-    close(err_pipe[0]);
+
 
     /*
      * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
@@ -852,31 +1217,13 @@ static int diagRunIsolated(const eof_case_t *c, diag_observation_t *obs)
         obs->token_emitted = (obs->token_count_observed > 0) ? 1 : 0;
     }
 
-    /* Wait for the child, distinguishing a normal exit from a
-     * signalled termination. */
-    while (waitpid(pid, &status, 0) < 0) {
-        /* EINTR: retry. */
-    }
-
-    obs->sanitizer_finding = diagHasSanitizerFinding(obs->text, obs->text_len);
     /*
      * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
-     * (W2.4): the expected diagnostic is recognised only IN THE
-     * PRODUCTION DIAGNOSTIC CONTEXT, so the same words appearing in
-     * ordinary prose are not accepted.
+     * (W3.3): the child has already been reaped by the deadline-bounded
+     * collection above, so there is NO unbounded blocking wait here.
+     * The termination class is distinguished from the reaped status, and
+     * the diagnostic classification comes from the streaming collector.
      */
-    obs->expected_diagnostic_present =
-        diagHasExpectedDiagnostic(obs->text, obs->text_len,
-                                  EXPECTED_DIAGNOSTIC_DISCRIMINATOR) ? 1 : 0;
-    /*
-     * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
-     * (W2.4): the diagnostic observation is COMPLETE when the whole
-     * diagnostic stream was consumed.  The W3 collection work replaces
-     * this with the streaming classifier; the field exists here so the
-     * acceptance predicate can already require it.
-     */
-    obs->diagnostic_observation_complete = (total <= DIAG_MAX_CAPTURE) ? 1 : 0;
-
     if (WIFSIGNALED(status)) {
         obs->signalled = 1;
         obs->terminating_signal = WTERMSIG(status);

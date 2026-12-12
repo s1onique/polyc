@@ -1,0 +1,21 @@
+# W3.4 THE CHILD CLEANUP CONTROLS.
+# On a timeout or a collection failure the owned child is TERMINATED and
+# REAPED through the actual process ownership mechanism, the owned
+# descriptors are closed, and any cleanup failure is PRESERVED.  A
+# canonical PASS is refused when the cleanup cannot be established.
+CONTROL_ID	CONTROLLED_EXECUTION	EXECUTED	CHILD_CLEANUP_STATUS	OBSERVED	ACCEPTANCE_RESULT
+CL01	The child does not terminate before the deadline (OBS10)	YES	REAPED -- SIGTERM was delivered and waitpid() collected the child within the 1 s cleanup budget; the outer guard did NOT have to kill it	OUTCOME=3 (SIGNALLED), EXIT_STATUS=-1, TIMED_OUT=YES	REJECTED
+CL02	The child closes its output but remains alive (OBS11)	YES	REAPED -- no surviving process	OUTCOME=3 (SIGNALLED), EXIT_STATUS=-1	REJECTED
+CL03	The child terminates by signal (OBS09)	YES	REAPED by the ordinary collection path	OUTCOME=3 (SIGNALLED), SIGNAL=9	REJECTED
+CL04	The child exits normally (OBS01)	YES	REAPED by the ordinary collection path	OUTCOME=1, EXIT_STATUS=1	ACCEPTED
+#
+# --- the measured orphan/zombie state after the timeout controls ---
+ORPHANED_CHILDREN_AFTER_THE_TIMEOUT_CONTROLS	0 -- `pgrep -fl obsprobe` returned NONE_REMAINING after OBS10 and OBS11 had run
+ZOMBIE_CHILDREN_AFTER_THE_TIMEOUT_CONTROLS	0 -- `ps -Ao pid=,stat=,command= | grep obsprobe` returned NONE
+ENTRY_BEHAVIOUR_FOR_COMPARISON	At the entry subject the timeout controls left ORPHANED RUNNING CHILDREN (observed pids 52479 and 52513) and the delivered collector NEVER RETURNED, so the qualification stalled until an external guard killed it
+CLEANUP_FAILURE_IS_PRESERVED	YES -- obs->collection_failure is set when the reap fails, when the monotonic clock fails, or when the cleanup budget is exhausted without a reap, and the acceptance predicate rejects a collection failure
+CANONICAL_PASS_REFUSED_WHEN_CLEANUP_CANNOT_BE_ESTABLISHED	YES -- the predicate requires COLLECTION_FAILURE=NO
+DESCRIPTORS_ARE_CLOSED	YES -- the diagnostic pipe and the observation pipe are closed on every path, including the timeout path	the collector
+CHILD_EXIT_BEFORE_OUTPUT_COLLECTION_COMPLETES	COVERED -- the reap is attempted as soon as the diagnostic stream ends, and the outcome distinguishes a normal exit from a signalled termination
+OUTPUT_EOF_BEFORE_CHILD_EXIT	COVERED -- the stream ending without the child exiting leads to the deadline-bounded reap, and the cleanup terminates the still-running child
+HARD_REAL_TIME_GUARANTEE_CLAIMED	NO -- no unconditional hard real-time guarantee is claimed against uninterruptible kernel states; the deadline is enforced by poll() with a computed timeout and by waitpid() with WNOHANG

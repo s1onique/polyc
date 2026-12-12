@@ -1,0 +1,16 @@
+# W3.1 THE DIAGNOSTIC COLLECTION CONTRACT.
+# THE DISPLAY BUFFER AND THE ACCEPTANCE AUTHORITY ARE SEPARATED.
+# The DISPLAY text is bounded; the CLASSIFICATION sees the whole stream.
+CONTRACT_ITEM	OBSERVED	COMMAND_OR_INSPECTION
+COLLECTION_OPTION	Option A -- STREAMING CLASSIFICATION (the whole diagnostic stream is consumed and classified as it arrives)	tools/quality/legacy-c-lexer-eof-safety.c, diagStreamFeed()
+DISPLAY_BOUND	DIAG_MAX_CAPTURE = 512 bytes of retained human-readable text	tools/quality/legacy-c-lexer-eof-safety.c
+DISPLAY_TRUNCATION_RECORDED	YES -- obs->diagnostic_display_truncated is set when the display bound is reached, and the total observed byte count is recorded in obs->diagnostic_bytes_observed	the streaming collector
+CLASSIFICATION_IS_UNBOUNDED	YES -- the classifier's rolling window scans the WHOLE stream, so a sanitizer marker beyond the display bound is still recognised.  Measured: the ACTUAL AddressSanitizer output (2912 bytes) was classified with SANITIZER_SEEN=1 while DISPLAY_LEN=511 and DISPLAY_TRUNCATED=1	./build/w3probe/cls build/w3probe/asan.stderr -> ACTUAL_BYTES=2912 DISPLAY_LEN=511 DISPLAY_TRUNCATED=1 SANITIZER_SEEN=1
+MARKER_ACROSS_READ_BOUNDARY	RECOGNISED -- the classifier keeps a rolling window of the previous chunk's tail, so a marker split across two reads is seen as one marker.  Measured: OBS06 (the marker split across the 256-byte read boundary) is REJECTED with the marker recognised	the controlled OBS06 scenario
+DIAGNOSTIC_DISPLAY_TRUNCATION_OBSERVED	YES -- recorded per observation (OBS05: TEXT_LEN=511 with the marker beyond it, still SANITIZER=1)
+DIAGNOSTIC_CLASSIFICATION_COMPLETE	YES when the whole stream was consumed; NO when the deadline or a collection failure cut it short	obs->diagnostic_observation_complete
+SANITIZER_CLASSIFICATION_COMPLETE	YES when the whole stream was consumed; NO otherwise	obs->diagnostic_observation_complete
+DISCRIMINATOR_IS_CONTEXT_ANCHORED	YES -- the expected diagnostic is recognised only in the production diagnostic context (the incumbent "ERROR: " prefix plus the incumbent ANSI reset sequence), so ordinary prose containing the same words is rejected.  Measured: OBS15 (the discriminator in prose) is REJECTED	the controlled OBS15 scenario
+DISCRIMINATOR_DEPENDS_ON_TEMPORARY_PATH_OR_ADDRESS	NO -- the anchor is the incumbent lexRaise rendering only	sed -n '285,322p' src/lexer.c
+ACCEPTANCE_AUTHORITY_USES_THE_CLASSIFICATION_NOT_THE_DISPLAY	YES -- the predicate requires obs->expected_diagnostic_present and obs->sanitizer_finding, both produced by the streaming classifier, and obs->diagnostic_observation_complete	the acceptance predicate
+DISPLAY_TRUNCATION_CANNOT_CONCEAL_ADVERSE_EVIDENCE	YES -- a truncated display does not remove a sanitizer finding, because the finding is a streaming classification fact	the streaming collector
