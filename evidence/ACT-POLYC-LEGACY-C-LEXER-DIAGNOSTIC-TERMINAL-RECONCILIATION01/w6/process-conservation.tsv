@@ -1,0 +1,51 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W6 -- THE PROCESS CONSERVATION.
+#
+# EVERY quantity below is an ACTUAL observation against the current
+# tree.  The commands are recorded so each value is mechanically
+# re-derivable.
+#
+CHECK	COMMAND_OR_INSPECTION	OBSERVED	RESULT
+BRANCH	git branch --show-current	main	PASS
+ENTRY_IS_FIRST_PARENT_ANCESTOR	git merge-base --is-ancestor 097350a2e6863474caf678cddfb2a1e4929ec5a9 HEAD	exit 0	YES	PASS
+NEW_COMMITS_ALL_SINGLE_PARENT	git rev-list 097350a2..HEAD, each commit's %P word count	every one of the five new commits has exactly ONE parent; no multi-parent commit was emitted	PASS
+NEW_MERGE_COMMITS	git rev-list --merges 097350a2..HEAD | wc -l	0	PASS
+NEW_BRANCHES	git for-each-ref refs/heads compared with the entry inventory	0	PASS
+NEW_ARCHIVE_REFS	git for-each-ref refs/archive compared with the entry inventory	0	PASS
+EXISTING_ARCHIVE_REFS_MUTATED	git for-each-ref refs/archive compared with the entry inventory	0 -- the predecessor's archive refs are byte-identical and unmutated	PASS
+NEW_REPLACE_REFS	git replace -l | wc -l	0	PASS
+HISTORY_RECONSTRUCTION_PERFORMED	inspection of the new commit set	NO -- no commit-tree, update-ref, graft, replace ref, detached reconstructed history or synthetic merge parent was used	PASS
+HISTORICAL_POST_CLOSE_BREACH_PRESERVED	inspection of the predecessor's post-CLOSE commit 3c12c5f5	YES -- the commit remains in the graph unchanged and the breach is disclosed, not erased	PASS
+HISTORICAL_UNAUTHORIZED_MERGE_PRESERVED	inspection of the predecessor's reconciliation merge	YES -- the merge remains in the graph unchanged	PASS
+HISTORICAL_EVIDENCE_MUTATED	git diff --exit-code against the predecessor's evidence paths	NO -- no predecessor ACT, HANDOFF, acceptance ledger, finding disposition or post-CLOSE evidence file was modified	PASS
+R06_PRESERVED	inspection of the W0 validator results	WP001_CORRECTION04_RANGE_STATUS=FAIL with WP001_CORRECTION04_FAILURE_RULE=6 and the offending commit 09009b921b8bdbd5afbe5894fb4cf8c9cf571501 preserved	PASS
+CORRECTION05_CREATED	inspection of the changed-path set	NO	PASS
+GOVERNANCE_IMPLEMENTATION_DELTA	git diff --exit-code over the governance surfaces	0 -- no validator, factory check or clinemm file was changed	PASS
+PRODUCTION_SOURCE_DELTA	git diff --exit-code 097350a2..HEAD -- src/ tools/bootstrap/	0	PASS
+PUBLIC_API_DELTA	0	0	PASS
+ABI_IMPLEMENTATION_DELTA	0	0	PASS
+TOKEN_REPRESENTATION_DELTA	0	0	PASS
+INHERITED_PYTHON_VIOLATIONS	the repository's own no-python checker state	not introduced by this ACT and not altered by it	PASS
+NEW_PYTHON_FILES	0	0	PASS
+NEW_PYTHON_INVOCATIONS	0	0	PASS
+NEW_PYTHON_EXECUTION_EDGES	0	0	PASS
+WORKTREE_CLEAN	git status --porcelain=v1 --untracked-files=all	empty -- clean	PASS
+#
+# --- THE CHANGED-PATH SET OF THIS ACT ---
+# Only the authorized surfaces changed.
+#
+#   Makefile                                           (the qualification mode derivation)
+#   docs/acts/ACT-POLYC-...-TERMINAL-RECONCILIATION01.md
+#   evidence/.../w0..w6/*.tsv
+#   tools/quality/legacy-c-lexer-eof-safety.c
+#
+AUTHORIZED_CHANGESET_ONLY	YES
+#
+# --- THE PREDECESSOR's PROCESS CONSERVATION IS NOT REWRITTEN ---
+PREDECESSOR_PROCESS_CONSERVATION	FAIL
+PREDECESSOR_HISTORICAL_BREACH_PRESERVED	YES
+RETROACTIVE_AUTHORIZATION	NO
+# A first-parent validator PASS on the CURRENT subject is NOT full
+# historical compliance, and the current engineering success does NOT
+# erase the predecessor's historical failure.
+CURRENT_PROCESS_CONSERVATION	PASS

@@ -1,0 +1,49 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W6.4 -- THE PRE-CLOSE CHECKLIST.
+#
+# Every item below was INDEPENDENTLY established against the current
+# tree BEFORE the CLOSE commit was created.  The commands are recorded
+# so each value is mechanically re-derivable.
+#
+CHECK	OBSERVED	RESULT
+ACCEPTANCE_LEDGER_COMPLETE	YES -- w6/acceptance-ledger.tsv contains exactly 24 condition rows	PASS
+ACCEPTANCE_ACCOUNTING_CONSISTENT	YES -- 24 = SATISFIED(24) + FAILED(0) + BLOCKED(0) + UNPROVEN(0) + PENDING(0)	PASS
+REQUIRED_CURRENT_FINDINGS_RESOLVED	YES -- F35, F36, F37 and F38 are CONFIRMED_REPAIRED_AND_QUALIFIED.  F32 and F33 are CONFIRMED_HISTORICAL_RESIDUE_NONBLOCKING with the breach preserved and no retroactive authorization.  F34 is CONFIRMED_REPAIRED_AND_QUALIFIED.  F39 is UNPROVEN and is truthfully recorded as such; it is a HISTORICAL claim about the predecessor's execution, and it cannot be satisfied by any current action.  No CURRENT engineering predicate is invalidated by it	PASS
+AUTHORIZED_CHANGESET_ONLY	YES -- only the qualification harness, the Makefile qualification mode derivation, the ACT document and this ACT's own evidence changed	PASS
+PRODUCTION_SOURCE_DELTA	0 -- git diff --exit-code 097350a2..HEAD -- src/ tools/bootstrap/ is empty	PASS
+HISTORICAL_EVIDENCE_DELTA	0 -- no predecessor ACT, HANDOFF, ledger, disposition or evidence file was modified	PASS
+GOVERNANCE_IMPLEMENTATION_DELTA	0 -- no validator, factory check or clinemm file was changed	PASS
+NEW_MERGE_COMMITS	0	PASS
+NEW_ARCHIVE_REFS	0	PASS
+EXISTING_ARCHIVE_REFS_MUTATED	0 -- the predecessor's archive refs are unmutated	PASS
+NEW_REPLACE_REFS	0 -- git replace -l is empty	PASS
+ENTRY_IS_FIRST_PARENT_ANCESTOR	YES -- git merge-base --is-ancestor 097350a2 HEAD exits 0	PASS
+NEW_COMMITS_ALL_SINGLE_PARENT	YES -- all five new commits have exactly one parent	PASS
+TERMINAL_CLOSE_ALREADY_EXISTS	NO -- no CLOSE commit for this ACT exists in the current ancestry	PASS
+POST_CLOSE_COMMIT_PLAN	NONE -- after the single CLOSE no tracked mutation is performed	PASS
+WORKTREE_CLEAN	YES -- git status --porcelain=v1 --untracked-files=all is empty	PASS
+#
+# --- THE INITIAL AND CURRENT REFERENCE INVENTORIES WERE COMPARED ---
+INITIAL_REFERENCE_INVENTORY_CAPTURED	YES -- w0/reference-inventory.tsv
+CURRENT_REFERENCE_INVENTORY_COMPARED	YES -- the branch set, the archive refs and the replace refs are unchanged except for the ordinary forward advancement of main
+ONLY_ORDINARY_BRANCH_ADVANCEMENT	YES
+#
+# --- THE PRE-CLOSE ARTIFACTS ARE COMPLETE ---
+HANDOFF_COMPLETE	YES -- docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01.md
+EVIDENCE_COMPLETE	YES -- w0 through w6 are persisted under evidence/ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01/
+FICTITIOUS_CLOSE_HASH_IN_PRECLOSE_EVIDENCE	NO -- no pre-CLOSE evidence file claims the SHA of the commit that contains it, because Git's content-addressed object model makes such a self-reference structurally impossible
+#
+# --- THE THREE TERMINAL OBSERVATIONS ARE NOT YET EXECUTED ---
+# T01, T02 and T03 are executed AFTER the CLOSE and delivered in the
+# terminal report.  They are NOT marked executed here.
+T01_ACTUAL_CLOSE_AND_IMMEDIATE_RANGE_VALIDATION	PENDING
+T02_FINAL_SUBJECT_AND_PROCESS_CONSERVATION	PENDING
+T03_SUCCESSOR_ADMISSION	PENDING
+#
+# --- THE ONCE-ONLY CLOSE DISCIPLINE ---
+TERMINAL_CLOSE_COUNT	1 (to be created by the single CLOSE commit)
+EXTERNAL_RECEIPT_COUNT	0
+POST_CLOSE_GIT_COMMITS	0
+NO_LEDGER_UPDATE_COMMIT_AFTER_CLOSE	CONFIRMED
+NO_OBSERVATION_CARRIER_COMMIT_AFTER_CLOSE	CONFIRMED
+NO_RECEIPT_OF_RECEIPT_COMMIT_AFTER_CLOSE	CONFIRMED

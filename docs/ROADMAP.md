@@ -10482,3 +10482,72 @@ Evidence:
 `evidence/ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01/`.
 Handoff:
 `docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01.md`.
+
+## ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01 (PASS)
+
+`VERDICT=PASS`.
+
+`DISPOSITION=LEGACY_C_LEXER_DIAGNOSTIC_DEPENDENCY_READY_WITH_HISTORICAL_PROCESS_RESIDUE`.
+
+The predecessor's engineering work is conserved. Eight findings (F32-F39)
+were adjudicated against actual observation and the load-bearing remaining
+qualification predicates were completed:
+
+- **F32/F33 (historical, nonblocking residue).** The predecessor's
+  unauthorized merge and lineage reconstruction are PRESERVED and disclosed.
+  No repair was attempted and none is possible. The predecessor's committed
+  `NO_MERGE_OCCURRED` assertion is preserved unchanged; its meaning is
+  corrected additively. `PREDECESSOR_PROCESS_CONSERVATION=FAIL`,
+  `PREDECESSOR_HISTORICAL_BREACH_PRESERVED=YES`, `RETROACTIVE_AUTHORIZATION=NO`.
+  A first-parent validator PASS is not full historical compliance.
+- **F34.** The reported identities were resolved into their explicit roles
+  against the immutable commit objects.
+- **F35/F36 (observer lifecycle).** Both channels are collected concurrently
+  under ONE monotonic deadline with nonblocking descriptors, incremental
+  parsing with explicit partial-record state, and nonblocking child-status
+  collection. The unbounded blocking `waitpid()` is GONE; cleanup escalates
+  SIGTERM to SIGKILL and reaps within a bounded budget. An observer-terminated
+  child can never satisfy the normal-completion test. FLOW01-FLOW04 and
+  LIFE01-LIFE05 pass through the actual observer.
+- **F37 (whole-observer roster).** The OBS01-OBS16 roster is now PERMANENT in
+  the qualification authority; every entry runs a real child over the actual
+  transport, collected by the actual collector, with a frozen expected class.
+  OBS12 exercises a permanent collection failure and OBS13 transports
+  malformed protocol data. `WHOLE_OBSERVER_CONTROLS_EXECUTED=16`,
+  `PASSED=16`, `PREDICATE_ONLY_SUBSTITUTIONS=0`,
+  `MISSING_REQUIRED_COLLECTOR_CONTROLS=0`.
+- **F38 (canonical mode authority).** The mode was derived only from the
+  presented-object override, so any alternate selected source received
+  `CANONICAL_QUALIFICATION`; this was reproduced executably. The canonical
+  mode now requires no override AND the selected source to be the current
+  production source. MODE01-MODE06 pass, including the mandatory
+  byte-identical-alternate discriminator and a different source that SATISFIES
+  the roster.
+- **F39.** `UNPROVEN`, and truthfully so: the predecessor's cited receipt
+  contains a `GATE_FAST` row but NO `GATE_PUSH` row. No historical PASS was
+  manufactured. The current ACT's own gate-push passes.
+
+`CURRENT_ACT_ADMISSION=LEGAL`, `CURRENT_ENGINEERING_QUALIFICATION=PASS`,
+`CURRENT_PROCESS_CONSERVATION=PASS`. The mandatory pre-CLOSE acceptance
+ledger carries all 24 conditions discharged by actual observation, with zero
+failed, blocked, unproven or pending. `PRODUCTION_SOURCE_DELTA=0`:
+`src/lexer.c` and `src/lexer.h` are byte-identical to the entry head, so the
+public API, the ABI and the token representation are unchanged and the
+predecessor's measured production symbol removal is conserved exactly.
+
+The LEXER07 broad-corpus residue reproduces the predecessor's exact figures
+(`FAIL_S0=15`, `FAIL_S1=6`, `FAIL_S2=6`, `FAIL_S3=6`, `REGRESSION=0`,
+`DIVERGED=0`, `PASS_MISMATCH=9`) while the direct differential qualification
+passes 89/89 on the same subject and run. It is preserved as disclosed
+nonblocking residue; broad-corpus repair was out of scope.
+
+Recommended next ACT (not authorized here):
+`ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01` (the remaining direct cursor
+reads, the lookahead boundaries, the block-comment scanner boundaries and the
+source-frame cursor invariants). It is admissible but NOT authorized, and it
+was not started.
+
+Evidence:
+`evidence/ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01/`.
+Handoff:
+`docs/factory/HANDOFF-ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01.md`.
