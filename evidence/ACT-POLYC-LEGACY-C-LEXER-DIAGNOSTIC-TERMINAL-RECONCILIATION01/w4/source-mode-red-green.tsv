@@ -1,0 +1,49 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W4.3 -- THE SOURCE-MODE CONTROLS (MODE01..MODE06).
+#
+# EVERY control is an ACTUAL invocation of `make
+# legacy-c-lexer-eof-qualification` with the stated subject selection.
+# The mode decision and the semantic result are BOTH recorded: a
+# historical-mode refusal alone cannot substitute for observing the
+# historical production defect, and a semantic PASS alone cannot
+# substitute for the mode decision.
+#
+CONTROL_ID	SELECTED_SUBJECT	SUBJECT_SHA256	REQUIRED_CANONICAL_DECISION	OBSERVED_MODE	CANONICAL_PASS_ELIGIBLE	CANONICAL_PASS_REFUSED	EXIT_STATUS	SEMANTIC_RESULT	RESULT
+MODE01	default current production source (src/lexer.c)	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930	ELIGIBLE	CANONICAL_QUALIFICATION	YES	0	0	STATUS=PASS; EOF_SAFETY_FAILURES=0	PASS
+MODE02	alternate file containing BYTE-IDENTICAL current lexer source	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930	NONCANONICAL_OR_REFUSED	HISTORICAL_SUBJECT_CONTROL	NO	1	2	STATUS=NOT_CANONICAL; the witness exited 1	PASS
+MODE03	historical defective lexer source (git show 1dc55c3b:src/lexer.c)	historical-subject-content	NOT_ELIGIBLE	HISTORICAL_SUBJECT_CONTROL	NO	1	2	the historical defect WAS observed: TOKEN_EMITTED=1, DIAGNOSTIC_PRESENT=0, RESULT=FAIL	PASS
+MODE04	a DIFFERENT source whose behavior SATISFIES the witness roster	0536161f9a49ca2170fb5fa69d8337597b407be6401938d8092d9f3e13e69270	NOT_ELIGIBLE	HISTORICAL_SUBJECT_CONTROL	NO	1	2	every case RESULT=PASS -- the refusal is a MODE decision, not a semantic artifact	PASS
+MODE05	valid canonical object supplied through EOF_QUAL_LEXER_OBJ_OVERRIDE	build/legacy-c-lexer-eof-qualification/lexer.sanitized.o	NOT_ELIGIBLE	ADVERSE_OBJECT_CONTROL	NO	1	2	LEXER_OBJECT_OVERRIDE_PRESENTED=1; the run exercised the machinery and was refused	PASS
+MODE06	restored fresh current production build (build/legacy-c-lexer-eof-qualification removed first)	e63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930	ELIGIBLE	CANONICAL_QUALIFICATION	YES	0	0	STATUS=PASS; EOF_SAFETY_FAILURES=0	PASS
+#
+# --- THE RED/GREEN OF THE REPAIR ITSELF ---
+# F38 was CONFIRMED EXECUTABLY BEFORE the repair.  MODE02 is the
+# mandatory discriminator: a historical source that happens to FAIL the
+# roster is not sufficient to establish mode discrimination, so the
+# byte-identical ALTERNATE source is the control that demonstrates it.
+#
+PHASE	CONTROL_ID	OBSERVED
+RED	MODE02	EXIT=0; QUALIFICATION_MODE=CANONICAL_QUALIFICATION; CANONICAL_PASS_ELIGIBLE=YES; SELECTED_LEXER_SOURCE=/tmp/w4probe/alternate-lexer.c -- an UNBOUND source was reported as a canonical production qualification
+GREEN	MODE02	EXIT=2; QUALIFICATION_MODE=HISTORICAL_SUBJECT_CONTROL; CANONICAL_PASS_ELIGIBLE=NO; CANONICAL_PASS_REFUSED=1; STATUS=NOT_CANONICAL
+#
+# --- A DEFECT INTRODUCED BY THE REPAIR AND REPAIRED DURING IT ---
+# The first repair placed `@#` comment lines INSIDE a shell continuation
+# in the Makefile recipe.  That broke the recipe shell: the run failed
+# with "/bin/sh: -c: line 1: syntax error: unexpected end of file" and
+# exit 2, which is INDISTINGUISHABLE from a correct canonical refusal by
+# exit status alone.  The comments were moved out of the shell
+# continuation.  The GREEN MODE02 observation above is the post-repair
+# run, and it reports the explicit STATUS=NOT_CANONICAL and
+# CANONICAL_PASS_REFUSED=1 markers, not merely a nonzero exit.
+#
+MODE_CONTROL_COUNT_EXPECTED	6
+MODE_CONTROL_COUNT_EXECUTED	6
+MODE_CONTROL_COUNT_PASSED	6
+MODE_CONTROL_COUNT_FAILED	0
+MODE_CONTROLS_RESULT	PASS
+#
+# --- THE ORIGINAL OBJ01..OBJ07 CONTROLS ARE PRESERVED ---
+# The object-control roster is NOT replaced by this source-mode roster.
+# The two rosters are distinct layers and are not unioned.
+OBJECT_CONTROLS_PRESERVED	YES
+OBJECT_CONTROLS_UNIONED_WITH_MODE_CONTROLS	NO

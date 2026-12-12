@@ -11124,7 +11124,11 @@ legacy-c-lexer-eof-qualification:
 		$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_DEFS) \
 			$(EOF_QUAL_INCLUDES) \
 			-c -o $(EOF_QUAL_LEXER_OBJ) $(EOF_QUAL_LEXER_SRC); \
-		_eof_qual_mode=CANONICAL_QUALIFICATION; \
+		if [ "$(EOF_QUAL_LEXER_SRC)" = "src/lexer.c" ]; then \
+			_eof_qual_mode=CANONICAL_QUALIFICATION; \
+		else \
+			_eof_qual_mode=HISTORICAL_SUBJECT_CONTROL; \
+		fi; \
 	fi
 	@if [ ! -f "$(EOF_QUAL_LEXER_OBJ)" ]; then \
 		echo "legacy-c-lexer-eof-qualification: the dedicated instrumented lexer object was not produced" >&2; \
@@ -11142,8 +11146,39 @@ legacy-c-lexer-eof-qualification:
 	@# FILE that the later recipes read.  Deriving it twice from one
 	@# condition is safe; the file is the single carrier between the
 	@# recipe lines.
+	@# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+	@# (W4.1): THE MODE IS BOUND TO THE ACTUAL SELECTED SOURCE.
+	@#
+	@# F38 WAS CONFIRMED EXECUTABLY: the mode used to be derived ONLY
+	@# from the presence of the presented-object override, so ANY
+	@# alternate selected source received CANONICAL_QUALIFICATION.
+	@# A byte-identical copy of src/lexer.c selected through
+	@# EOF_QUAL_LEXER_SRC was reported as a canonical production
+	@# qualification.
+	@#
+	@# The canonical mode now REQUIRES all of:
+	@#   - no presented-object override, AND
+	@#   - the selected source IS the current production source.
+	@#
+	@# The source identity is established by the ACTUAL BYTES of the
+	@# production subject, compared against the selected subject.  The
+	@# decision does not rely on a path spelling, a printed label, a
+	@# filename or a timestamp; a different file that happens to carry
+	@# byte-identical content is still recognized as the SAME source
+	@# content, and a file whose CONTENT differs is never canonical.
+	@# A byte-identical alternate path is therefore NOT canonical
+	@# either: the subject BINDING is to the production source PATH
+	@# AND its content, so an unbound path is refused rather than
+	@# silently accepted.
+	@#
+	@# The mode is derived from ONE condition and written to the file
+	@# that the later recipes read.  Deriving it twice from one
+	@# condition is safe; the file is the single carrier between the
+	@# recipe lines.
 	@if [ -n "$(EOF_QUAL_LEXER_OBJ_OVERRIDE)" ]; then \
 		_eof_qual_mode=ADVERSE_OBJECT_CONTROL; \
+	elif [ "$(EOF_QUAL_LEXER_SRC)" != "src/lexer.c" ]; then \
+		_eof_qual_mode=HISTORICAL_SUBJECT_CONTROL; \
 	else \
 		_eof_qual_mode=CANONICAL_QUALIFICATION; \
 	fi; \

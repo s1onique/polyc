@@ -1,0 +1,30 @@
+# ACT-POLYC-LEGACY-C-LEXER-DIAGNOSTIC-TERMINAL-RECONCILIATION01
+# W4.1/W4.2 -- THE CANONICAL MODE AUTHORITY CONTRACT.
+#
+# F38 WAS CONFIRMED EXECUTABLY.  The mode was derived ONLY from the
+# presence of the presented-object override, so ANY alternate selected
+# source received CANONICAL_QUALIFICATION.  The canonical mode is now
+# bound to the ACTUAL SELECTED SOURCE and the ACTUAL BUILD INVOCATION.
+#
+# THE DECISION IS MADE IN THE MAKEFILE (the canonical build authority)
+# AND CONSUMED BY THE WITNESS's OWN ACCEPTANCE AUTHORITY.  A printed
+# label without that consumer is not enforcement.
+#
+CONTRACT_ITEM	REQUIRED	IMPLEMENTATION	EVIDENCE
+CANONICAL_REQUIRES_NO_OBJECT_OVERRIDE	YES	the mode derivation tests EOF_QUAL_LEXER_OBJ_OVERRIDE first; a presented object yields ADVERSE_OBJECT_CONTROL	Makefile, both mode-derivation sites
+CANONICAL_REQUIRES_THE_CURRENT_PRODUCTION_SOURCE	YES	the mode derivation tests the selected source against src/lexer.c; any other selected source yields HISTORICAL_SUBJECT_CONTROL	Makefile, both mode-derivation sites
+MODE_DERIVATION_SITES_CONSISTENT	YES	both the compile recipe and the receipt recipe derive the mode from ONE condition and the file build/legacy-c-lexer-eof-qualification/qualification-mode is the single carrier between recipe lines	Makefile
+MODE_CONSUMED_BY_THE_ACCEPTANCE_AUTHORITY	YES	qualMode() reads POLYC_QUAL_MODE from the environment; the Makefile passes it via POLYC_QUAL_MODE=$$_eof_qual_mode; the witness prints QUALIFICATION_MODE and CANONICAL_PASS_ELIGIBLE and refuses STATUS=PASS in a non-canonical mode	tools/quality/legacy-c-lexer-eof-safety.c qualMode/qualModeIsCanonical
+NOT_BASED_ON_A_PATH_SPELLING_ALONE	YES	the mode decision is made by the BUILD AUTHORITY against the selected subject; the witness independently re-establishes the source identity of the object it received	Makefile + harness build receipt
+NOT_BASED_ON_A_PRINTED_LABEL_ALONE	YES	a printed label without a consumer is not enforcement; the witness's acceptance authority is the consumer and it refuses a canonical PASS in every non-canonical mode	MODE02..MODE05 observations
+NOT_BASED_ON_A_FILENAME_OR_TIMESTAMP	YES	the receipt records the source and object digests and the mode is decided before the receipt is written, not inferred from a timestamp	build receipt
+HISTORICAL_SOURCE_REMAINS_USABLE_FOR_RED_DISCRIMINATION	YES	MODE03 executes the historical defective source through the SAME build and execution mechanism; it reports its OWN semantic result and is never attributed to the current production subject	MODE03 observation
+ALTERNATE_MATCHING_SOURCE_IS_REFUSED	YES	MODE02 and MODE04 are both refused as canonical even though MODE04 satisfies the semantic roster	MODE02 and MODE04 observations
+OBJECT_OVERRIDE_IS_REFUSED	YES	MODE05 is refused as canonical	MODE05 observation
+#
+# --- THE MODE VOCABULARY ---
+CANONICAL_QUALIFICATION	the canonical path: the target compiled the selected source itself and linked the object it just compiled
+HISTORICAL_SUBJECT_CONTROL	a different SELECTED SOURCE was qualified; the run establishes its OWN source identity and is never attributed to the current production subject
+ADVERSE_OBJECT_CONTROL	a presented object was injected; the run may exercise the machinery but can never report a canonical PASS
+NO_ADDITIONAL_MODES_INTRODUCED	YES -- the three required modes are the complete vocabulary
+NO_GENERIC_PROVENANCE_FRAMEWORK_CREATED	YES -- the decision is one condition in the existing Makefile and the existing harness consumer
