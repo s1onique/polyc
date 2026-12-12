@@ -1,3 +1,41 @@
+# W1.5 THE LEGAL RED SUBJECT.
+#
+# RED_SUBJECT is recorded in the RED COMMIT's own message and trailer
+# (ACT: ..., ACT-Phase: RED), NOT here: this file is committed BY that
+# subject, so it cannot contain its own container's hash
+# (docs/factory/GIT-METADATA.md section 4, F-GIT-IDENTITY).
+#
+# The RED subject's own identity is therefore obtained mechanically:
+#
+#   git log --first-parent --format='%H %s' \
+#       6f2e5f4c52b4f31a3921cffcd291aeaa55458b58..HEAD \
+#       | grep 'ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01'
+#
+# and the RED tree with `git rev-parse <red-subject>^{tree}`.
+#
+# WHAT THE RED SUBJECT CONTAINS:
+#   - the frozen contracts (w1/frozen-observer-roster.tsv,
+#     w1/fixture-byte-contract.tsv, w1/string-semantics-contract.tsv);
+#   - the reproduced entry-defect record (this file, w1/observer-red.tsv);
+#   - the entry baseline (w1/entry-baseline.tsv);
+#   - the F22-F31 entry adjudication (w1/finding-adjudication.tsv);
+#   - the W0 recon and admission record (w0/*.tsv).
+#
+# WHAT THE RED SUBJECT DOES NOT CONTAIN:
+#   - ANY repair.  No production source, no harness source and no
+#     Makefile target is modified by the RED subject.  The production
+#     digests at the RED subject are the UNCHANGED entry digests:
+#     src/lexer.c sha256
+#     d45541370252245d8022570b0e3931c96b755e131e98966f644d8e8102e6e5f9
+#     src/lexer.h sha256
+#     6bc46f3be938c6fae99095d8cf0b1f07104bbf9fc1dfb248aaa3cd5dd721c5f9
+#
+# FINDING_INVENTORY=F22,F23,F24,F25,F26,F27,F28,F29,F30,F31
+# ENTRY_DEFECTS_ACTUALLY_REPRODUCED=F22,F23,F24,F25,F26 (F27,F28,F31 structural; F29,F30 deferred to W4)
+# FROZEN_OBSERVER_ROSTER=16 scenarios (OBS01..OBS16), none deleted or weakened
+# FROZEN_STRING_CONTRACT=see w1/string-semantics-contract.tsv
+# FROZEN_FIXTURE_BYTE_CONTRACT=see w1/fixture-byte-contract.tsv
+#
 # W1.2 The RED reproduction at the ACTUAL collector boundary.
 # MECHANISM: build/w1probe/obsprobe.c #includes the tracked harness
 # tools/quality/legacy-c-lexer-eof-safety.c with `main` renamed, so the
