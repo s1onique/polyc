@@ -20,35 +20,46 @@
 #include "util.h"
 
 /*
- * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.10):
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01-CORRECTION01
+ * (W5.1): THE SOURCE-OBJECT BINDING MARKER HAS BEEN REMOVED.
  *
- * THE SOURCE-OBJECT BINDING MARKER.
+ * ACT-POLYC-LEGACY-C-LEXER-UNTERMINATED-STRING-DIAGNOSTIC01 (W2.10)
+ * introduced a compile-time digest marker here:
  *
- * The permanent EOF qualification compiles THIS production translation
- * unit into a dedicated sanitizer-instrumented object and must prove
- * that the object it links is the object it compiled from the SELECTED
- * source.  A test-only object-override seam existed, and an object
- * unrelated to the selected source could satisfy the structural
- * instrumentation checks.
+ *     #ifdef ECC_QUAL_LEXER_SOURCE_SHA256
+ *     const char ecc_qual_lexer_source_binding[] = ECC_QUAL_LEXER_SOURCE_SHA256;
+ *     #else
+ *     const char ecc_qual_lexer_source_binding[] = "";
+ *     #endif
  *
- * The bounded provenance mechanism is a compile-time digest marker: the
- * qualification target passes the SHA-256 of the SELECTED source in the
- * macro below, and the object carries that digest as an ordinary data
- * symbol.  The target then independently recomputes the digest of the
- * selected source and requires the object to carry the SAME digest.  An
- * instrumented object with an unproven or mismatched source identity
- * therefore cannot qualify the selected production source.
+ * FINDING F27: that marker is a NON-STATIC, EXTERNALLY LINKED data
+ * symbol, so it was present in the ORDINARY production lexer object
+ * (build/CMakeFiles/hcc.dir/lexer.c.o) and in the final compiler
+ * artifact (build/hcc), where it is observable as
  *
- * When the macro is not defined (the ordinary production build), the
- * marker is an empty string and this translation unit is byte-for-byte
- * the ordinary production behaviour: no lexer state, no token, no
- * diagnostic and no control flow depends on it.
+ *     00000001000815ad S _ecc_qual_lexer_source_binding
+ *
+ * The ordinary production build therefore acquired a qualification-only
+ * externally visible symbol.  The predecessor's conservation claims
+ * omitted it, and it was a new external data symbol that the ordinary
+ * production ABI did not need.
+ *
+ * WHY IT IS REDUNDANT NOW.  The marker existed only to give the
+ * qualification target SOME evidence that the object it linked came
+ * from the selected source.  The canonical build authority established
+ * by W5.2 provides that evidence DIRECTLY: the target compiles the
+ * selected source itself, links the object it just compiled, and binds
+ * the executed executable to that compile operation.  The marker is
+ * therefore no longer the provenance authority, and keeping it would
+ * preserve a qualification-only symbol in the ordinary production ABI
+ * for no benefit.
+ *
+ * The removal is a pure scope reduction: this translation unit no
+ * longer defines any symbol that the ordinary production build did not
+ * define before the qualification mechanism was introduced.  No lexer
+ * state, no token, no diagnostic and no control flow depended on the
+ * marker, so the production behaviour is unchanged.
  */
-#ifdef ECC_QUAL_LEXER_SOURCE_SHA256
-const char ecc_qual_lexer_source_binding[] = ECC_QUAL_LEXER_SOURCE_SHA256;
-#else
-const char ecc_qual_lexer_source_binding[] = "";
-#endif
 
 typedef struct {
     char *name;

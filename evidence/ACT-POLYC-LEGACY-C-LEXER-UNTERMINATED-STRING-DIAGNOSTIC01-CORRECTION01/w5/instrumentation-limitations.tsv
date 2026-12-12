@@ -1,0 +1,38 @@
+# W5.5 THE INSTRUMENTATION LIMITATIONS (F20, F21).
+#
+# The predecessor disclosed two limitations.  The ACT requires that
+# they be CONSERVED unless repaired within the bounded canonical-build
+# changes, and that the actual compatibility of the qualification
+# compile definitions with the current production configuration be
+# VERIFIED.  Neither limitation is repaired by this ACT, and neither
+# is claimed away.
+LIMITATION\tPREDECESSOR_DISCLOSURE\tSTATUS_AFTER_THIS_ACT\tEVIDENCE
+F20\tFUNCTION_LOCAL_INSTRUMENTATION_HEURISTIC\tCONSERVED -- the discriminator remains a function-scoped inspection of the dedicated lexer object's disassembly\tthe target's otool -tvV / awk check for the lexNextChar function
+F21\tFIXED_QUALIFICATION_COMPILE_DEFINITION_MAINTENANCE_RISK\tCONSERVED -- the qualification still uses a FIXED compile-definition list copied from the ordinary build\tEOF_QUAL_DEFS in the Makefile
+#
+# WHAT THE HEURISTIC ACTUALLY CHECKS, AND WHAT IT DOES NOT.
+HEURISTIC\tWHAT IT PROVES\tWHAT IT DOES NOT PROVE\tOBSERVED
+object-wide ASan reference census (nm -u | grep -c __asan_report >= 1)\tthe dedicated lexer object REFERENCES the AddressSanitizer report machinery\tthat EVERY function in the object is instrumented\tthe observed LEXER_OBJECT_ASAN_REPORT_REFS=6
+function-scoped check (otool -tvV disassembly of lexNextChar must show at least 3 calls)\tthe production function lexNextChar -- the function that reads the next source character, and therefore the one that can walk off the end of the input -- contains instrumentation calls\tthat the INLINED callees of lexNextChar, or any other production function, are instrumented\tthe observed LEXER_OBJECT_LEXNEXTCHAR_CALLS
+executable-level check (nm | grep -cE ' [Tt] _lexNextChar$' == 1)\tthe qualification executable contains exactly ONE authoritative lexer implementation\tthat every translation unit in the executable is instrumented\tthe observed EXECUTABLE_LEXNEXTCHAR_DEFS=1
+#
+# THE EXPLICIT NON-CLAIMS.  These are reproduced here so that no
+# downstream reader can mistake the checks for more than they are.
+NON_CLAIM\tSTATUS\tEVIDENCE
+FULL_COMPILER_SANITIZER_COVERAGE\tNOT CLAIMED -- only the dedicated lexer object is compiled with the sanitizer flags; the harness, the production subjects and the ordinary production objects are linked as they are\tEOF_QUAL_SAN_FLAGS applies to the dedicated compile and to the link; the ordinary production objects are not recompiled
+SYMBOL_COUNTING_PROVES_COMPLETE_INSTRUMENTATION\tNOT CLAIMED -- the counts are FLOORS that separate "the harness is instrumented" from "the production lexer is instrumented", not proofs of completeness\tthe two checks above
+FORMAL_PROOF_OF_CORRECTNESS\tNOT CLAIMED -- the qualification is an execution-and-observation mechanism\tthe whole qualification
+COMPLETE_REPL_OR_LSP_QUALIFICATION\tNOT CLAIMED -- the permissive roster qualifies the production lexer boundary the diagnostic renderer uses, not an end-to-end REPL or LSP session\tw4/diagnostic-rendering-witness.tsv
+GENERAL_LEXER_MEMORY_SAFETY\tNOT CLAIMED -- the qualification covers the string and EOF witness contracts; the cursor-safety ACT remains unimplemented\tthe successor ACT is ACT-POLYC-LEGACY-C-LEXER-CURSOR-SAFETY01 and was NOT started
+#
+# THE ACTUAL COMPATIBILITY OF THE QUALIFICATION COMPILE DEFINITIONS
+# WITH THE CURRENT PRODUCTION CONFIGURATION (required by W5.5).
+COMPARISON\tVALUE\tRESULT
+production build definitions (build/CMakeFiles/hcc.dir/flags.make C_DEFINES)\t-DHCC_ENABLE_JIT -DHCC_GIT_HASH=... -DHCC_USE_SELFHOST_A64_CMP_CC -DHCC_USE_SELFHOST_ABI_CPA -DHCC_USE_SELFHOST_CORE_OPERATOR_CLASSIFY -DHCC_USE_SELFHOST_DRIVER_WP001 -DHCC_USE_SELFHOST_PARSER_AST_BINOP -DHCC_USE_SELFHOST_PARSER_AST_UNARY -DHCC_USE_SELFHOST_PARSER_COMPOUND_BLOCK_APPEND -DHCC_USE_SELFHOST_PARSER_CONTROL_FLOW_TOKEN -DHCC_USE_SELFHOST_PARSER_DEFAULT_ARM_TERMINATES -DHCC_USE_SELFHOST_PARSER_OPERATOR_PRECEDENCE -DHCC_USE_SELFHOST_PARSER_PADDING -DHCC_USE_SELFHOST_PARSER_STATEMENT_DISPATCH -DHCC_USE_SELFHOST_PARSER_SWITCH_ARM -DINSTALL_PREFIX="/usr/local"\tTHE ORDINARY PRODUCTION CONFIGURATION
+qualification compile definitions (EOF_QUAL_DEFS)\tTHE SAME LIST, reproduced verbatim in the Makefile\tCOMPATIBLE -- the qualified lexer is the SAME production translation unit built with the SAME configuration, not an accidental alternative build
+the removed marker macro\t-DECC_QUAL_LEXER_SOURCE_SHA256 was passed to the dedicated compile and is NO LONGER passed, because the marker no longer exists in the production source\tthe canonical branch of the recipe compiles src/lexer.c with no qualification-specific macro
+COMPATIBILITY_VERDICT\tCOMPATIBLE -- the only qualification-specific compile difference (the marker macro) was removed, so the dedicated compile now differs from the ordinary production compile ONLY in the optimization level, the debug flag and the sanitizer flags\tthe canonical branch of the recipe versus build/CMakeFiles/hcc.dir/flags.make
+#
+# THE HISTORICAL RED01 DISCRIMINATION REMAINS MANDATORY.
+RED01_REQUIREMENT\tSTATUS\tEVIDENCE
+HISTORICAL_RED01_DISCRIMINATION\tRETAINED -- the durable sentinel-free regression witness is still executed through the SAME driver and judged by the SAME oracle, and the target still requires its case line to be present\tCASE=RED01_sentinel_free_input ... RESULT=PASS; the target's grep for the RED01 case line

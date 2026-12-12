@@ -1,0 +1,62 @@
+# W5.2 THE CANONICAL BUILD RECEIPT (F28).
+#
+# FINDING F28.  The predecessor's canonical source-object provenance
+# derived from a DIGEST MARKER:
+#
+#   - the selected source's SHA-256 was passed into the dedicated
+#     compile as -DECC_QUAL_LEXER_SOURCE_SHA256="<digest>";
+#   - the target then searched the resulting object for ANY 64-character
+#     lowercase hex string and compared it with the recomputed digest.
+#
+# That mechanism is INSUFFICIENT for three independent reasons:
+#
+#   (a) it was a PROPERTY OF A STRING, not authority over the actual
+#       build operation, so a stale object compiled earlier from the
+#       same source still satisfied it;
+#   (b) the search was for ANY hex string in the object rather than for
+#       the marker symbol specifically, so an unrelated object that
+#       merely CONTAINED the matching digest satisfied the binding;
+#   (c) the marker was a qualification-only symbol that leaked into
+#       the ordinary production object and the final compiler artifact
+#       (finding F27).
+#
+# THE REPLACEMENT.  The provenance now derives from AUTHORITY OVER THE
+# ACTUAL BUILD OPERATION, in the same recipe:
+#
+#   SELECTED_SOURCE
+#     -> ACTUAL_DEDICATED_COMPILE_COMMAND
+#     -> FRESH_DEDICATED_OBJECT
+#     -> ACTUAL_QUALIFICATION_LINK
+#     -> ACTUAL_EXECUTABLE
+#     -> ACTUAL_WITNESS_EXECUTION
+#
+# The canonical path compiles the selected source ITSELF and links the
+# object it just compiled.  There is no window in which a stale,
+# substituted or unrelated object can be presented: the canonical path
+# never accepts a presented object at all.
+LINK\tVALUE\tSOURCE
+SELECTED_SOURCE\tsrc/lexer.c\tEOF_QUAL_LEXER_SRC
+ACTUAL_DEDICATED_COMPILE_COMMAND\t$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_DEFS) $(EOF_QUAL_INCLUDES) -c -o build/legacy-c-lexer-eof-qualification/lexer.sanitized.o src/lexer.c\tthe canonical branch of the qualification recipe
+PRODUCTION_LEXER_SOURCE_SHA256\te63261e1e90a775c1edd190e2b268f23b0fce6ab5e9a0d696a05d5defd472930\tshasum -a 256 src/lexer.c
+DEDICATED_OBJECT\tbuild/legacy-c-lexer-eof-qualification/lexer.sanitized.o\tthe canonical branch of the qualification recipe
+DEDICATED_OBJECT_SHA256\t19d060c3162d5f11f639de38165d5ac4419f6f77f1ae2d385945fb9bc1ef9dbb\tshasum -a 256 of the dedicated object
+DEDICATED_OBJECT_MTIME\t1797046132\tstat of the dedicated object
+DEDICATED_OBJECT_SIZE\t559192\tstat of the dedicated object
+ACTUAL_QUALIFICATION_LINK\t$(C_COMPILER) -std=c99 -O0 -g $(EOF_QUAL_SAN_FLAGS) -w $(EOF_QUAL_INCLUDES) -o build/legacy-c-lexer-eof-qualification/eof-qualification-asan tools/quality/legacy-c-lexer-eof-safety.c build/legacy-c-lexer-eof-qualification/lexer.sanitized.o $(EOF_QUAL_OBJECTS) $(EOF_QUAL_SUBJECTS) build/asm/libtasm.a -lm -lpthread -ldl\tthe link recipe of the qualification target
+ACTUAL_EXECUTABLE\tbuild/legacy-c-lexer-eof-qualification/eof-qualification-asan\tthe link recipe
+ACTUAL_WITNESS_EXECUTION\tbuild/legacy-c-lexer-eof-qualification/eof-qualification-asan with POLYC_QUAL_MODE=CANONICAL_QUALIFICATION ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1\tthe execution recipe
+# THE BINDING IS ESTABLISHED BY THE BUILD AUTHORITY, NOT BY A MARKER.
+BINDING_PROPERTY\tRESULT\tEVIDENCE
+CANONICAL_SOURCE_OBJECT_BINDING\tESTABLISHED -- the target compiled the selected source in the same recipe and linked that object\tSOURCE_OBJECT_BINDING=ESTABLISHED_BY_CANONICAL_COMPILE_AUTHORITY
+CANONICAL_OBJECT_EXECUTABLE_BINDING\tESTABLISHED -- the executable is linked FROM the dedicated object in the same recipe, and the target requires it to define lexNextChar exactly once\tEXECUTABLE_LEXNEXTCHAR_DEFS=1
+EXECUTED_BINARY_IDENTITY_BOUND\tYES -- the executed binary IS the linked artifact at build/legacy-c-lexer-eof-qualification/eof-qualification-asan; the recipe runs that exact path\tthe execution recipe
+ORDINARY_PRODUCTION_LEXER_OBJECT_EXCLUDED\tYES -- the ordinary production lexer object is filtered out of the link inputs\tEOF_QUAL_OBJECTS filters out build/CMakeFiles/hcc.dir/lexer.c.o
+SINGLE_AUTHORITATIVE_LEXER_IMPLEMENTATION\tYES -- the dedicated object defines lexNextChar exactly once and the executable defines it exactly once\tthe nm -cE checks in the target
+SANITIZER_RUNTIME_LINKED\tYES -- the target requires the ASan runtime to be linked\totool -L check for libclang_rt.asan_osx_dynamic.dylib
+# THE INSUFFICIENT MECHANISMS ARE NO LONGER THE AUTHORITY.
+MECHANISM\tSTATUS\tWHY
+MATCHING_SOURCE_DIGEST_STRING\tNO LONGER THE AUTHORITY -- the canonical path does not search the object for a digest at all; it compiles the source itself\tthe canonical branch of the recipe
+OBJECT_CONTAINS_SANITIZER_SYMBOLS\tRETAINED AS A FLOOR, NOT AS PROVENANCE -- the object-wide ASan census and the function-scoped lexNextChar check are INSTRUMENTATION checks, not provenance checks\tthe instrumentation checks in the target
+OBJECT_FILENAME_MATCHES_EXPECTATION\tNOT AN AUTHORITY -- the canonical path does not trust the object's path\tthe canonical branch of the recipe
+OBJECT_MTIME_IS_RECENT\tNOT AN AUTHORITY -- the mtime is RECORDED as receipt evidence, not used to decide provenance; a stale object is rejected by the mode gate, not by an mtime test\tDEDICATED_OBJECT_MTIME is a receipt field
+OVERRIDE_MODE_CANONICAL_PASS_ALLOWED=NO_PRINTED\tREPLACED BY ENFORCEMENT -- the mode is CONSUMED by the witness's own acceptance authority, which refuses to print STATUS=PASS and exits nonzero in a non-canonical mode\tCANONICAL_PASS_REFUSED=1, STATUS=NOT_CANONICAL

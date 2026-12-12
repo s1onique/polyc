@@ -1,0 +1,37 @@
+# W5.1 THE PRODUCTION SYMBOL INVENTORY (F27).
+#
+# FINDING F27: the predecessor's conservation claims omitted a NEW
+# EXTERNAL DATA SYMBOL that the ordinary production build acquired:
+#
+#     const char ecc_qual_lexer_source_binding[] =
+#         ECC_QUAL_LEXER_SOURCE_SHA256;   /* or "" */
+#
+# The symbol was NON-STATIC, so it was EXTERNALLY LINKED and therefore
+# appeared in the ordinary production lexer object and in the final
+# compiler artifact, where it is observable with nm -g.
+#
+# EVERY ROW BELOW IS AN ACTUAL MEASUREMENT.
+ARTIFACT\tBEFORE_THE_CORRECTION\tAFTER_THE_CORRECTION\tMEASUREMENT_COMMAND
+ordinary production lexer object (build/CMakeFiles/hcc.dir/lexer.c.o)\tPRESENT -- 000000000000409d S _ecc_qual_lexer_source_binding\tABSENT -- the symbol count is 0\tnm -g build/CMakeFiles/hcc.dir/lexer.c.o | grep -c ecc_qual_lexer_source_binding
+final compiler artifact (./hcc, the production-hcc product)\tPRESENT -- 00000001000815ad S _ecc_qual_lexer_source_binding\tABSENT -- the symbol count is 0\tnm -g hcc | grep -c ecc_qual_lexer_source_binding
+dedicated qualification lexer object\tPRESENT -- 00000000000311e0 S _ecc_qual_lexer_source_binding\tABSENT -- the symbol count is 0\tnm -g build/legacy-c-lexer-eof-qualification/lexer.sanitized.o | grep -c ecc_qual_lexer_source_binding
+production source declaration\tsrc/lexer.c lines 47-51 defined the symbol under #ifdef ECC_QUAL_LEXER_SOURCE_SHA256\tREMOVED -- the source no longer DEFINES the symbol; only an explanatory comment remains\tnm over the objects above, plus grep -rn ecc_qual_lexer_source_binding src/
+# THE STALE-ARTIFACT DISCRIMINATION.  build/hcc was a STALE artifact
+# from an earlier build (mtime 2026-12-12 05:02:54) and still carried
+# the symbol.  The CURRENT production product is ./hcc (mtime
+# 2026-12-12 06:29:18), which does not carry it.  The distinction was
+# made by MEASURING both artifacts, not by assuming.
+ARTIFACT\tMTIME\tSTATUS\tecc_qual_symbol_count
+build/hcc\t2026-12-12 05:02:54\tSTALE -- superseded by the current production-hcc product\tnm -g build/hcc | grep -c ecc_qual_lexer_source_binding -> 1
+./hcc\t2026-12-12 06:29:18\tCURRENT -- the production-hcc product\t0
+# THE REMOVAL IS A PURE SCOPE REDUCTION.
+PROPERTY\tRESULT\tEVIDENCE
+PUBLIC_API_DELTA\tNONE -- src/lexer.h was not modified; no function signature, type or constant changed\tgit diff --stat -- src/lexer.h
+ABI_DELTA\tTHE QUALIFICATION-ONLY EXTERNAL DATA SYMBOL IS REMOVED; no other symbol changed\tnm -g over the ordinary production object and the production binary
+TOKEN_REPRESENTATION_DELTA\tNONE -- no token kind, token length or token content representation was touched\tgit diff --stat -- src/lexer.h src/lexer.c shows only the marker removal in src/lexer.c
+PRODUCTION_BEHAVIOUR\tUNCHANGED -- the marker was never read by any production code path; no lexer state, token, diagnostic or control flow depended on it\tsrc/lexer.c, the removal site
+REPLACEMENT_PRODUCTION_API\tNONE INTRODUCED -- no replacement symbol, function or type was added\tthe src/ diff for this ACT
+# THE MARKER'S PURPOSE IS NOW DISCHARGED BY THE CANONICAL BUILD
+# AUTHORITY (W5.2), so the marker was redundant.
+F27_ADJUDICATION\tCONFIRMED_REPRODUCED
+F27_DISPOSITION\tREPAIRED_AND_QUALIFIED
